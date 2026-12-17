@@ -25,6 +25,10 @@ self.addEventListener("activate", event => {
 
 let repair;
 self.addEventListener("message", event => {
+  if (event.data === "apply-update") {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   const port = event.ports[0];
   if (event.data !== "offline-status" || !port) return;
   event.waitUntil((async () => {

@@ -131,3 +131,30 @@ h1 {
   background: #deeddf;
   color: #214c38;
 }
+
+.arcade-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .65rem;
+  margin-top: .75rem;
+}
+
+.arcade-status #offline-status { margin: 0; }
+
+#arcade-update {
+  min-height: 44px;
+  padding: .32rem .72rem;
+  border: 1px solid #c5d1c7;
+  border-radius: .75rem;
+  background: #fffdf8;
+  color: #214c38;
+  font-family: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#arcade-update:disabled { opacity: .65; cursor: default; }
+#arcade-update:focus-visible { outline: 2px solid #276444; outline-offset: 3px; }
+#update-status { color: #4c594f; font-size: .8rem; }

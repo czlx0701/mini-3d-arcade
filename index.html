@@ -16,7 +16,11 @@
     <header>
       <p lang="en">Mini 3D Arcade</p>
       <h1>3D 小游戏厅</h1>
-      <p id="offline-status" role="status">正在准备离线游戏…</p>
+      <div class="arcade-status">
+        <p id="offline-status" role="status">正在准备离线游戏…</p>
+        <button id="arcade-update" type="button" hidden>检查更新</button>
+        <span id="update-status" role="status"></span>
+      </div>
     </header>
     <ul class="games" aria-label="选择游戏">
       <li>
