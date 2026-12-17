@@ -249,3 +249,19 @@ button[disabled] { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .perch.invalid, .victory-symbol, #victory-animals, .confetti i { animation: none; }
 }
+
+.arcade-home {
+  display: inline-grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #dedbc6;
+  border-radius: 14px;
+  background: #fff9e7;
+  color: #263f31;
+  font: 700 23px/1 system-ui, sans-serif;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.arcade-home:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
