@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f5ee">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/arcade-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script type="module" src="./offline.js"></script>
   <title>3D 小游戏厅</title>
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -12,6 +16,7 @@
     <header>
       <p lang="en">Mini 3D Arcade</p>
       <h1>3D 小游戏厅</h1>
+      <p id="offline-status" role="status">正在准备离线游戏…</p>
     </header>
     <ul class="games" aria-label="选择游戏">
       <li>

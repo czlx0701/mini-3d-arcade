@@ -115,3 +115,19 @@ h1 {
   height: auto;
   filter: drop-shadow(0 7px 9px #18371972);
 }
+
+#offline-status {
+  display: inline-block;
+  margin: .85rem 0 0;
+  padding: .38rem .72rem;
+  border-radius: 1rem;
+  background: #ebe9df;
+  color: #4c594f;
+  font-size: .8rem;
+  letter-spacing: normal;
+}
+
+#offline-status[data-ready="true"] {
+  background: #deeddf;
+  color: #214c38;
+}
