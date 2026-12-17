@@ -5,3 +5,19 @@
 nav img{width:33px;height:33px;object-fit:contain;pointer-events:none;filter:drop-shadow(0 1px 1px #20262750)}
 
 .difficulty{display:flex;gap:5px}.difficulty button{min-width:44px;min-height:44px;padding:0 3px;border:1px solid #fff3;background:#ffffff12;border-radius:13px;color:#ffe089;font-size:13px;letter-spacing:-.06em;font-weight:850}.difficulty button[aria-pressed=true]{background:#ffe089;color:#3d3929;border-color:#fff2b0;box-shadow:0 2px 0 #a8793d}#task{inset:clamp(11px,3vh,30px) auto auto 50%;transform:translateX(-50%);padding:6px 13px;border-radius:99px;background:#223528d4;font-weight:800;font-size:clamp(13px,2.1vw,18px);white-space:nowrap;text-shadow:none}#next{font-size:17px;min-width:60px}.actions #shuffle{font-size:25px}@media(max-width:400px){footer{padding-inline:0}.actions{gap:5px}}@media(max-height:530px){#task{top:8px}}
+
+.arcade-home {
+  display: inline-grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #fff3;
+  border-radius: 14px;
+  background: #ffffff12;
+  color: #fdf6df;
+  font: 700 23px/1 system-ui, sans-serif;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.arcade-home:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
