@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#263f31">
+<title>动物搬搬队</title>
+<link rel="icon" href="assets/jungle-goal.png">
+<link rel="stylesheet" href="style.css?v=20261217-8">
+<script type="importmap">{"imports":{"three":"./vendor/build/three.module.js"}}</script>
+<script type="module" src="game.mjs?v=20261217-9"></script>
+</head>
+<body>
+<main id="game">
+  <header>
+    <div class="brand"><span class="paw" aria-hidden="true">🐾</span><h1>动物搬搬队</h1></div>
+    <nav aria-label="选择动物">
+      <button data-level="0" aria-label="雨林·大象" title="雨林·大象"><img src="assets/elephant-portrait-v2.png" alt=""></button>
+      <button data-level="1" aria-label="草原·屎壳郎" title="草原·屎壳郎"><img src="assets/beetle-portrait-v2.png" alt=""></button>
+      <button data-level="2" aria-label="海湾·海獭" title="海湾·海獭"><img src="assets/otter-portrait-v2.png" alt=""></button>
+    </nav>
+  </header>
+  <section class="stage" aria-label="游戏区">
+    <div class="cover"></div>
+    <h2 class="sr-only" id="habitat"></h2>
+    <p class="intro" id="task">👆 拖一格</p>
+    <div id="board" role="application" aria-label="拖动棋盘控制动物。也可以用方向键。" tabindex="0"></div>
+    <div id="confetti" aria-hidden="true"></div>
+    <section id="win" hidden aria-labelledby="win-title">
+      <h2 id="win-title" aria-label="搬到啦">🎉</h2>
+      <button id="next" title="下一关" aria-label="下一关">▶</button>
+    </section>
+  </section>
+  <footer>
+    <div class="difficulty" role="group" aria-label="难度">
+      <button data-difficulty="0" title="简单" aria-label="简单">★</button>
+      <button data-difficulty="1" title="进阶" aria-label="进阶">★★</button>
+      <button data-difficulty="2" title="挑战" aria-label="挑战">★★★</button>
+    </div>
+    <div class="actions">
+      <button id="undo" title="退一步" aria-label="退一步">↶</button>
+      <button id="reset" title="重来" aria-label="重来">⟳</button>
+      <button id="shuffle" title="换一关" aria-label="换一关">🎲</button>
+    </div>
+  </footer>
+  <div class="sr-only" id="status" aria-live="polite"></div>
+</main>
+</body>
+</html>

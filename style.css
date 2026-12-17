@@ -106,3 +106,12 @@ h1 {
 @media (hover: hover) {
   .card:hover .play { background: #327451; }
 }
+
+.animal-push {
+  background: #a7c8a2 url("./games/animal-push/assets/jungle.jpg") center 50% / cover no-repeat;
+}
+.animal-push img {
+  width: clamp(5.5rem, 15vw, 9rem);
+  height: auto;
+  filter: drop-shadow(0 7px 9px #18371972);
+}
