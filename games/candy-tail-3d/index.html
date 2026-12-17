@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e8defb">
+  <meta name="description" content="连接同色糖果，填满 3D 棋盘，看小蛇游起来。">
+  <title>糖果小蛇 3D</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="game.mjs"></script>
+</head>
+<body>
+  <main class="game" aria-label="糖果小蛇 3D">
+    <header class="top">
+      <nav class="sizes" aria-label="棋盘大小" id="sizes"></nav>
+      <div class="levels" role="group" aria-label="难度" id="levels"></div>
+    </header>
+    <section class="stage" id="stage" aria-label="游戏棋盘">
+      <canvas id="board" tabindex="0" aria-label="棋盘。连接同色糖果并填满格子。可拖动，或用方向键移动，按空格开始或收笔。"></canvas>
+      <p id="fallback" hidden>请用支持 WebGL 2 的浏览器打开游戏。</p>
+    </section>
+    <footer class="dock">
+      <button class="action reset" id="reset" aria-label="重玩本关" title="重玩本关">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7.4 11.3a10 10 0 1 1-.7 8.2M7.1 5.5l.3 6.5 6.6-.4"/></svg>
+      </button>
+      <div class="meter">
+        <div class="progress" id="progress" role="group" aria-label="连线进度"></div>
+        <p class="gap-hint" id="gap-hint" aria-hidden="true" hidden></p>
+      </div>
+      <button class="action next" id="next" aria-label="下一关" title="下一关" disabled>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9.2 8.9a1 1 0 0 0-1.6.8v12.6a1 1 0 0 0 1.6.8l9.6-6.3a1 1 0 0 0 0-1.6zM22 9.3h2.2v13.4H22z"/></svg>
+      </button>
+    </footer>
+    <p id="status" class="sr" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
