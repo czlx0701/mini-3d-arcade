@@ -26,7 +26,8 @@ let levelIndex, capacity, board, opening, history, selected, hinted, moves;
 let active = false;
 let round = 0;
 let renderer = null;
-let audio = null;
+const audio = new Audio(new URL('./assets/sound-enabled.wav',import.meta.url));
+audio.preload = 'auto';
 let pendingVisual = false;
 
 function remember() {
@@ -45,25 +46,19 @@ function levelFor(kind) {
   return Number.isInteger(index) && LEVELS[index] ? index : 0;
 }
 
-function play(tones) {
+async function play(effect) {
   if (!soundEnabled) return;
-  const Context = window.AudioContext || window.webkitAudioContext;
-  if (!Context) return;
-  audio ||= new Context();
-  if (audio.state === 'suspended') void audio.resume().catch(() => {});
-  tones.forEach((freq,i) => {
-    const t = audio.currentTime + i*.095;
-    const wave = audio.createOscillator();
-    const volume = audio.createGain();
-    wave.type = 'sine';
-    wave.frequency.value = freq;
-    volume.gain.setValueAtTime(.0001,t);
-    volume.gain.exponentialRampToValueAtTime(.095,t+.016);
-    volume.gain.exponentialRampToValueAtTime(.0001,t+.19);
-    wave.connect(volume).connect(audio.destination);
-    wave.start(t);
-    wave.stop(t+.20);
-  });
+  const url = new URL(`./assets/sound-${effect}.wav`,import.meta.url).href;
+  if (audio.src !== url) audio.src = url;
+  else if (audio.readyState > 0) audio.currentTime = 0;
+  try {
+    await audio.play();
+  } catch (error) {
+    // Rapid touches and turning sound off can interrupt a pending effect.
+    if (effect === 'enabled' && soundEnabled && error.name !== 'AbortError') {
+      announce('音效未能播放，请再点一次音效按钮重试。');
+    }
+  }
 }
 
 function refreshVisual() {
@@ -192,7 +187,7 @@ async function touch(index) {
       return;
     }
     selected = index;
-    play([600]);
+    void play('select');
     renderUI();
     announce(`选中了${info.kinds[board[index].at(-1)].name}。点空${info.place}或同类后面。`);
     return;
@@ -221,14 +216,14 @@ async function touch(index) {
   selected = null;
   hinted = null;
   active = true;
-  play([500,690]);
+  void play('move');
   element('undo').disabled = true;
   element('hint').disabled = true;
   for (const item of targets.children) item.classList.remove('selected','legal','hint','to');
   await renderer?.change(from,index,count);
   if (token !== round) return;
   if (result.complete) {
-    play([620,800,1040]);
+    void play('complete');
     await renderer?.release(index);
     if (token !== round) return;
   }
@@ -304,14 +299,15 @@ element('level').onclick = () => {
 };
 element('close-levels').onclick = () => difficulty.close();
 const sound = element('sound');
-sound.hidden = !(window.AudioContext || window.webkitAudioContext);
+sound.hidden = !audio.canPlayType('audio/wav');
 sound.setAttribute('aria-pressed',String(soundEnabled));
 sound.onclick = () => {
   soundEnabled = !soundEnabled;
   save.sound = soundEnabled;
   sound.setAttribute('aria-pressed',String(soundEnabled));
   remember();
-  play([700,920]);
+  if (soundEnabled) void play('enabled');
+  else audio.pause();
 };
 document.addEventListener('keydown',event => {
   if (event.key !== 'Escape' || active || selected === null) return;
