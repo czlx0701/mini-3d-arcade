@@ -1,4 +1,4 @@
-# 3D 小游戏厅
+# Arcade
 
 在 GitHub Pages 里选择 **Deploy from a branch → main → /(root)**。
 
