@@ -46,6 +46,28 @@ self.addEventListener("message", event => {
   })());
 });
 
+async function audioRange(response, range) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range);
+  if (!match || (!match[1] && !match[2])) return response;
+
+  const audio = await response.blob();
+  const start = match[1] ? Number(match[1]) : Math.max(0, audio.size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), audio.size - 1) : audio.size - 1;
+  if (start > end) {
+    return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${audio.size}` } });
+  }
+  const slice = audio.slice(start, end + 1);
+  return new Response(slice, {
+    status: 206,
+    headers: {
+      "Accept-Ranges": "bytes",
+      "Content-Range": `bytes ${start}-${end}/${audio.size}`,
+      "Content-Length": String(slice.size),
+      "Content-Type": response.headers.get("Content-Type") || "audio/wav",
+    },
+  });
+}
+
 self.addEventListener("fetch", event => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -67,6 +89,8 @@ self.addEventListener("fetch", event => {
         !new URL(request.url).pathname.endsWith(".html")) {
       return Response.redirect(new URL("./", url).href, 302);
     }
+    const range = request.headers.get("Range");
+    if (cached && range && url.pathname.endsWith(".wav")) return audioRange(cached, range);
     return cached || fetch(request);
   })());
 });
