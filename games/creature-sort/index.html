@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f2df">
+  <title>小小归队</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/build/three.module.js","three/addons/":"./vendor/examples/jsm/"}}</script>
+  <script type="module" src="./game.mjs"></script>
+</head>
+<body>
+  <main class="game" aria-label="小小归队">
+    <header class="masthead">
+      <nav id="themes" aria-label="切换动物">
+        <button type="button" data-theme="bird" aria-pressed="true" aria-label="小鸟"><span aria-hidden="true">🐦</span></button>
+        <button type="button" data-theme="frog" aria-pressed="false" aria-label="青蛙"><span aria-hidden="true">🐸</span></button>
+        <button type="button" data-theme="crab" aria-pressed="false" aria-label="螃蟹"><span aria-hidden="true">🦀</span></button>
+      </nav>
+      <button class="sound" type="button" id="sound" aria-label="音效" aria-pressed="false" hidden><span aria-hidden="true">♪</span></button>
+    </header>
+    <section class="stage" id="stage" data-habitat="bird" aria-label="动物排序棋盘">
+      <div class="stage-shade" aria-hidden="true"></div>
+      <div class="board-top">
+        <button class="level-badge" id="level" type="button" aria-label="选择关卡" aria-haspopup="dialog"></button>
+        <div class="progress" id="progress" role="img" aria-label="归队进度"></div>
+      </div>
+      <div class="scene" id="scene" aria-hidden="true"></div>
+      <div class="targets" id="targets" aria-label="可选择的栖息地"></div>
+      <div class="sr-only" id="message" role="status" aria-live="polite"></div>
+      <section class="victory" id="victory" hidden aria-label="通关">
+        <div class="confetti" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <span class="victory-symbol" aria-hidden="true">✦</span>
+        <div id="victory-animals" aria-hidden="true"></div>
+        <p id="result" class="sr-only"></p>
+        <button type="button" id="next" aria-label="下一关"><span aria-hidden="true">▶</span></button>
+      </section>
+      <dialog id="difficulty" aria-label="选择关卡">
+        <div class="level-grid" id="level-options"></div>
+        <button class="close" type="button" id="close-levels" aria-label="关闭"><span aria-hidden="true">×</span></button>
+      </dialog>
+    </section>
+    <footer class="tools" aria-label="游戏操作">
+      <button type="button" id="undo" aria-label="撤销" disabled><span aria-hidden="true">↶</span></button>
+      <button type="button" id="reset" aria-label="重来"><span aria-hidden="true">⟳</span></button>
+      <button type="button" id="hint" aria-label="提示"><span aria-hidden="true">✦</span></button>
+    </footer>
+  </main>
+</body>
+</html>
