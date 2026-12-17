@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="积木方块"><rect width="128" height="128" rx="28" fill="#27204f"/>
+<path d="M64 20 105 43 64 66 23 43Z" fill="#ffdf90"/>
+<path d="M23 43 64 66v46L23 88Z" fill="#bba8f7"/>
+<path d="M64 66 105 43v45l-41 24Z" fill="#8772dc"/>
+<path d="M44 55 85 32m-41 0 41 22M43.5 55v44.5M23 65.5l41 23.5m21-35v45M64 89l41-23.5" fill="none" stroke="#27204f" stroke-width="3" stroke-linecap="round"/>
+<path d="M85 54 105 43v22.5L85 77Z" fill="#a9e6c1" stroke="#27204f" stroke-width="3"/>
+</svg>
