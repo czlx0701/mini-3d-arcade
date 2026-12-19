@@ -65,6 +65,10 @@ h1 {
   place-items: center;
 }
 
+.garden-snake {
+  background: #d7e5b2 url("./games/garden-snake/cover.webp") center / cover no-repeat;
+}
+
 .candy {
   background: radial-gradient(ellipse at 40% 20%, #fff2db, transparent 72%), #efbfd6;
 }
