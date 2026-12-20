@@ -69,6 +69,10 @@ h1 {
   background: #d7e5b2 url("./games/garden-snake/cover.webp") center / cover no-repeat;
 }
 
+.tank-arena {
+  background: #87986b url("./games/tank-arena/cover.webp") center / cover no-repeat;
+}
+
 .candy {
   background: radial-gradient(ellipse at 40% 20%, #fff2db, transparent 72%), #efbfd6;
 }
