@@ -1,18 +1,57 @@
 importScripts("./precache.js");
 
-const { version, paths } = self.ARCADE_PRECACHE;
+const { version, hashes } = self.ARCADE_PRECACHE;
 const scope = new URL(self.registration.scope);
 const prefix = `mini-3d-arcade:${scope.pathname}:`;
 const cacheName = prefix + version;
-const assetURLs = new Set(paths.map(path => new URL(path, scope).href));
+const assets = new Map(Object.entries(hashes).map(([path, hash]) =>
+  [new URL(path, scope).href, hash]));
+const assetURLs = new Set(assets.keys());
 
-async function cacheAssets() {
-  const cache = await caches.open(cacheName);
-  // Bypass the HTTP cache so this snapshot uses the deployed asset versions.
-  await cache.addAll([...assetURLs].map(url => new Request(url, { cache: "reload" })));
+async function matches(response, hash) {
+  if (!response?.ok) return false;
+  const bytes = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("") === hash;
 }
 
-self.addEventListener("install", event => event.waitUntil(cacheAssets()));
+// Read legacy snapshots too. Verify the actual bytes, even during a partial Pages rollout.
+async function cacheAssets(install = false) {
+  const names = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName);
+  const sources = install ? await Promise.all(names.map(name => caches.open(name))) : [];
+  const target = await caches.open(cacheName);
+  const pending = [...assets];
+  let failure;
+  async function copy() {
+    while (pending.length && !failure) {
+      const [url, hash] = pending.pop();
+      try {
+        let response = await target.match(url);
+        if (response && (!install || await matches(response, hash))) continue;
+        response = undefined;
+        for (const source of sources) {
+          response = await source.match(url);
+          if (await matches(response, hash)) break;
+          response = undefined;
+        }
+        if (!response) {
+          response = await fetch(url, { cache: "reload" });
+          if (!await matches(response, hash)) throw new Error("Invalid asset: " + url);
+        }
+        await target.put(url, response);
+      } catch (error) {
+        failure = error;
+      }
+    }
+  }
+  // Drain all writers before rolling back the candidate.
+  await Promise.all(Array.from({ length: 5 }, copy));
+  if (failure) {
+    if (install) await caches.delete(cacheName);
+    throw failure;
+  }
+}
+
+self.addEventListener("install", event => event.waitUntil(cacheAssets(true)));
 
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {

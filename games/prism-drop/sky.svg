@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 850" preserveAspectRatio="none">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a4deff"/><stop offset=".55" stop-color="#e2ecff"/><stop offset="1" stop-color="#ffe0ef"/></linearGradient>
+<path id="cloud" d="M0 65q-10-50 43-42a50 50 0 0 1 94 11q48-5 41 31Q90 80 0 65" fill="#fff"/>
+<path id="star" d="M0-19Q3-3 15 0 3 3 0 19-3 3-15 0-3-3 0-19" fill="white"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h1000v850H0z"/>
+<g opacity=".65"><use href="#cloud" x="-35" y="92"/><use href="#cloud" x="884" y="210"/><use href="#cloud" x="738" y="480"/><use href="#cloud" x="124" y="405"/></g>
+<use href="#star" x="180" y="214"/><use href="#star" x="785" y="129"/><use href="#star" x="87" y="530"/><use href="#star" x="910" y="405"/><use href="#star" x="232" y="35"/>
+<path fill="#c9bbff" d="M0 665Q130 504 300 700T780 702Q930 550 1000 589V850H0"/>
+<path fill="#ffe3f2" d="M0 710Q146 563 370 760T800 740Q948 642 1000 682V850H0"/>
+<path fill="#fffaf8" d="M0 730Q80 670 155 755Q270 690 367 810H616Q710 703 837 756Q886 676 1000 733V850H0"/>
+</svg>
