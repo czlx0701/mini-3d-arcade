@@ -167,3 +167,7 @@ h1 {
 #arcade-update:focus-visible { outline: 2px solid #276444; outline-offset: 3px; }
 #update-status { color: #4c594f; font-size: .8rem; }
 .prism { background: #191954 url("./games/prism-drop/night.svg") center/cover; grid-template-rows: 100%; }
+
+.wonder-island {
+  background: #a7dcef url("./games/wonder-island/cover.webp") center / cover no-repeat;
+}

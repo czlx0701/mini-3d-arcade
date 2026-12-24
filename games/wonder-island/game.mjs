@@ -1,0 +1,983 @@
+import { shore } from './shore.mjs';
+import { createClues } from './clues.mjs';
+import * as T from '../candy-tail-3d/vendor/three.module.min.js';
+import { createAnimal } from './animals.mjs';
+import { buildIsland, river, garden, trees } from './island.mjs';
+import { group, ball, ring, toy, sin, cos, PI, tau } from './toys.mjs';
+import { sound, unlock, setMuted } from './sounds.mjs';
+
+const canvas = document.querySelector('canvas');
+let renderer;
+try {
+  renderer = new T.WebGLRenderer({ canvas, antialias: true });
+} catch (error) {
+  document.querySelector('#fallback').hidden = false;
+  throw error;
+}
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(),
+  camera = new T.OrthographicCamera(-9, 9, 6, -6, 0.1, 120);
+scene.background = new T.Color(0x73dadf);
+const sun = new T.DirectionalLight(0xfff0db, 2.05);
+sun.position.set(-6, 12, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 0.5, far: 36 });
+sun.shadow.normalBias = 0.028;
+sun.shadow.bias = -0.00035;
+const sky = new T.HemisphereLight(0xfff8f8, 0xffdfc6, 1.93);
+const lantern = new T.PointLight(0xffb82a, 0, 4);
+const houseLight = new T.PointLight(0xffbc4f, 0, 6);
+houseLight.position.set(3.7, 1.6, -0.75);
+scene.add(sun, sky, lantern, houseLight);
+const world = buildIsland(scene);
+const beach = shore(scene);
+const key = 'wonder-island-v1';
+let saved;
+try {
+  saved = JSON.parse(localStorage.getItem(key));
+} catch {}
+let night = !!saved?.night,
+  mute = !!saved?.mute,
+  doorOpen = !!saved?.doorOpen;
+let flowers = garden.map((_, i) => Number(saved?.flowers?.[i] ?? i === 1));
+const play = (name) => {
+  if (!mute) sound(name);
+};
+const clamp = T.MathUtils.clamp;
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const positions = [
+  ['rabbit', -4.97, 0.16],
+  ['bear', -2.66, 2.01],
+  ['squirrel', -3.24, -1.54],
+  ['cat', 5.27, -0.02],
+  ['duck', -0.25, 2.1],
+  ['dog', 2.64, 1.78],
+  ['stone', -1.07, -4.68],
+  ['bridge', -1.8, 0.3],
+  ['can', 6.17, 1.63],
+  ['apple', -5.72, -1.45],
+  ['pear', -2.1, -2.25],
+  ['carrot', -6.48, 0.24],
+  ['carrot', -4.38, 1.55],
+  ['acorn', -4.35, -1.38],
+  ['honey', -3.51, 3.6],
+  ['fish', 4.02, 0.51],
+  ['bone', 1.78, 3.24],
+  ['ball', 3.86, 1.75],
+  ['hat', -5.85, 3.77],
+  ['boat', -0.78, 4.34],
+  ['basket', -4.89, 3.77],
+  ['apple', -5.86, 2.72],
+  ['lamp', 6.76, -0.46],
+  ['seed', 6.75, 0.79],
+  ['mushroom', -6.92, -0.99],
+  ['mushroom', -2.32, 3.53],
+  ['block', -6.61, 1.94],
+  ['drum', -3.72, -0.08],
+  ['acorn', -1.61, 1.68],
+  ['pear', 5.64, 4.69],
+];
+const foods = ['apple', 'pear', 'carrot', 'acorn', 'honey', 'fish', 'bone'];
+const favorite = {
+  rabbit: 'carrot',
+  bear: 'honey',
+  squirrel: 'acorn',
+  cat: 'fish',
+  duck: 'pear',
+  dog: 'bone',
+};
+const items = positions.map(([kind, x, z], id) => {
+  const animal = id < 6,
+    g = group(scene),
+    model = animal ? createAnimal(kind) : new T.Group();
+  if (!animal) toy(model, kind);
+  g.add(model);
+  if (animal) {
+    model.scale.setScalar(1.18);
+    model.traverse((part) => {
+      if (part.isMesh) part.castShadow = true;
+    });
+  }
+  const a = saved?.items?.[id];
+  const valid = a?.kind === kind && Number.isFinite(a.x) && Number.isFinite(a.z);
+  const item = {
+    kind,
+    g,
+    model,
+    id,
+    animal,
+    home: { x, z },
+    x: valid ? a.x : x,
+    z: valid ? a.z : z,
+    grown: !!a?.grown,
+    owner: valid ? a.owner : null,
+    sleep: !!a?.sleep,
+    height: animal
+      ? 0.96
+      : ({ bridge: 0.16, stone: 0.47, boat: 0.59, can: 0.47, bone: 0.16, hat: 0.22 }[kind] ?? 0.38),
+    action: 'idle',
+    until: 0,
+    bounce: 0,
+  };
+  g.position.set(item.x, 0, item.z);
+  return item;
+});
+const animals = items.slice(0, 6);
+const get = (k) => items.find((i) => i.kind === k);
+const stone = get('stone'),
+  bridge = get('bridge'),
+  boat = get('boat');
+// Stacks always go from a lighter object to a heavier base.
+function fits(i, j) {
+  if (!j || i === j) return false;
+  if (j.animal) return i.kind === 'hat';
+  if (j === boat) return i.animal;
+  if (j.kind === 'basket') return foods.includes(i.kind);
+  return j.kind === 'block' && ![bridge, stone, boat].includes(i);
+}
+const occupied = new Set();
+for (const i of items) {
+  if (!Number.isInteger(i.owner) || !fits(i, items[i.owner]) || occupied.has(i.owner)) i.owner = null;
+  else occupied.add(i.owner);
+}
+const clues = createClues(scene, get, animals);
+function save() {
+  try {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        night,
+        mute,
+        flowers,
+        doorOpen,
+        items: items.map(({ kind, x, z, owner, sleep, grown }) => ({
+          kind,
+          x,
+          z,
+          owner,
+          sleep,
+          grown,
+        })),
+      }),
+    );
+  } catch {}
+}
+let zoom = 1,
+  px = 0,
+  pz = 0,
+  angle,
+  unit,
+  w,
+  h,
+  time = 0,
+  drag = null,
+  focus = null,
+  focusEnd = 0,
+  flow = 0,
+  turn = 0;
+// Turn the island toward the long side of the device. All saved positions
+// stay in world coordinates, including on a rotation in the middle of a game.
+let portrait,
+  centerY,
+  lightMode = false,
+  slowFrames = 0;
+function view() {
+  angle = portrait ? 0.94 : 0.72;
+  centerY = portrait ? 0.83 : 1.56;
+  const spanX = portrait ? 15.6 : 16.85,
+    spanZ = portrait ? 12.02 : 12.16;
+  unit =
+    Math.min(innerWidth / (portrait ? spanZ : spanX), innerHeight / (portrait ? spanX : spanZ)) * zoom;
+  w = innerWidth / unit;
+  h = innerHeight / unit;
+  const limitX = Math.max(0, (spanX - (portrait ? h : w)) / 2) / (portrait ? sin(angle) : 1);
+  const limitZ = Math.max(0, (spanZ - (portrait ? w : h)) / 2) / (portrait ? 1 : sin(angle));
+  px = clamp(px, -limitX, limitX);
+  pz = clamp(pz, -limitZ, limitZ);
+  Object.assign(camera, { left: -w / 2, right: w / 2, bottom: -h / 2, top: h / 2 });
+  camera.position.set(
+    px - (portrait ? 43 * cos(angle) : 0),
+    centerY + sin(angle) * 43,
+    pz + (portrait ? 0 : 43 * cos(angle)),
+  );
+  camera.lookAt(px, centerY, pz);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+function resize() {
+  portrait = innerWidth < innerHeight * 0.93;
+  const facing = portrait ? -PI / 2 : 0;
+  world.house.rotation.y = world.gear.rotation.y = world.wheel.rotation.y = facing;
+  world.house.scale.setScalar(portrait ? 0.79 : 1);
+  world.house.position.set(portrait ? 4.54 : 3.59, 0, portrait ? -3.19 : -3.54);
+  world.crowns.forEach((tree, k) => {
+    tree.rotation.y = facing;
+    tree.scale.setScalar(portrait ? (k ? 0.68 : 0.89) : 1);
+    tree.position.y = portrait && k ? 0.96 : 1.3;
+  });
+  world.flowers.forEach((f) => (f.rotation.y = facing));
+  world.gear.position.set(portrait ? 0.74 : 1.48, 1.02, portrait ? -0.75 : -1.65);
+  houseLight.position.set(portrait ? 2.57 : 3.7, 1.6, portrait ? -3.05 : -0.75);
+  for (const i of items) i.model.rotation.y = i === bridge ? 0 : facing;
+  renderer.setPixelRatio(
+    Math.min(
+      devicePixelRatio,
+      lightMode ? 1 : 2,
+      Math.sqrt((lightMode ? 620000 : 1800000) / (innerWidth * innerHeight)),
+    ),
+  );
+  renderer.setSize(innerWidth, innerHeight, false);
+  view();
+}
+addEventListener('resize', resize);
+resize();
+function project(x, y, z) {
+  const u = portrait ? z - pz : x - px;
+  const v = portrait ? px - x : z - pz;
+  return {
+    x: innerWidth / 2 + u * unit,
+    y: innerHeight / 2 + unit * (v * sin(angle) + (centerY - y) * cos(angle)),
+  };
+}
+function offset(dx, dy) {
+  const u = dx / unit,
+    v = dy / (unit * sin(angle));
+  return portrait ? { x: -v, z: u } : { x: u, z: v };
+}
+function ground(p, y = 0) {
+  const d = offset(p.x - innerWidth / 2, p.y - innerHeight / 2 - unit * (centerY - y) * cos(angle));
+  return { x: px + d.x, z: pz + d.z };
+}
+function center(i) {
+  const p = i.g.position;
+  return project(p.x, p.y + i.height, p.z);
+}
+export function screen(kind) {
+  if (kind === 'leftEnd' || kind === 'rightEnd') {
+    const p = { x: bridge.x + (kind === 'leftEnd' ? -1.17 : 1.17), z: bridge.z };
+    return project(p.x, boardHeight(p), p.z);
+  }
+  if (kind === 'garden') return project(garden[0][0], 0.48, garden[0][1]);
+  if (kind === 'river') return project(river(0.28), 0, 0.28);
+  return center(get(kind));
+}
+function zoomTo(value, p = { x: innerWidth / 2, y: innerHeight / 2 }) {
+  const before = ground(p);
+  zoom = clamp(value, 1, 3.4);
+  view();
+  const after = ground(p);
+  px += before.x - after.x;
+  pz += before.z - after.z;
+  view();
+}
+function ui() {
+  setMuted(mute);
+  for (const [id, v] of Object.entries({ night, mute }))
+    document.getElementById(id).setAttribute('aria-pressed', v);
+  sun.color.set(night ? 0x9cafff : 0xfff0db);
+  sky.color.set(night ? 0x849eff : 0xfff8f8);
+  sky.groundColor.set(night ? 0x947eb7 : 0xffdfc6);
+  sky.intensity = night ? 1.39 : 1.93;
+  sun.intensity = night ? 1.21 : 2.05;
+  save();
+}
+document.addEventListener('pointerdown', unlock, { passive: true });
+document.querySelector('#night').onclick = () => {
+  night = !night;
+  animals.forEach((a) => (a.sleep = night));
+  ui();
+  play('chime');
+};
+document.querySelector('#mute').onclick = () => {
+  mute = !mute;
+  ui();
+  unlock();
+  play('pick');
+};
+document.querySelector('#plus').onclick = () => zoomTo(zoom * 1.38);
+document.querySelector('#minus').onclick = () => zoomTo(zoom / 1.38);
+document.querySelector('#fit').onclick = () => zoomTo(1);
+ui();
+const effects = [],
+  pool = [];
+const glowing = (c) => new T.MeshBasicMaterial({ color: c });
+const gold = glowing(0xffff84),
+  pink = glowing(0xff537c),
+  blue = glowing(0x9cffff),
+  white = glowing(0xfff6df);
+function burst(p, mat = gold, n = 9, base = 0.52) {
+  for (let i = 0; i < n; i++) {
+    let b = pool.pop();
+    if (!b) {
+      b = ball(scene, mat, 0, 0, 0, 0.07);
+      b.castShadow = b.receiveShadow = false;
+    }
+    b.visible = true;
+    b.material = mat;
+    b.position.set(p.x, base, p.z);
+    const a = (i * tau) / n;
+    effects.push({
+      b,
+      dx: cos(a) * 0.91,
+      dz: sin(a) * 0.91,
+      dy: 1.5 + Math.random() * 1.92,
+      life: 0.76,
+    });
+  }
+}
+const target = ring(scene, white, 0, 0, 0, 0.64, 0.044);
+target.rotation.x = PI / 2;
+target.visible = target.castShadow = false;
+const tracks = Array.from({ length: 14 }, () => {
+  const t = ball(scene, 0x82b942, 0, 0.016, 0, 0.098, 0.016, 0.145);
+  t.castShadow = t.visible = false;
+  return t;
+});
+let track = 0;
+function water(p) {
+  return Math.abs(p.x - river(p.z)) < 1.08;
+}
+function overBridge(p) {
+  return (
+    p !== stone &&
+    bridge !== p &&
+    drag?.item !== bridge &&
+    Math.abs(p.z - bridge.z) < 0.57 &&
+    Math.abs(p.x - bridge.x) < 1.53
+  );
+}
+// On land the same plank balances on the stone. Lever arms and toy
+// weights determine which end tips. Positions remain draggable on both ends.
+let tilt = 0,
+  speed = 0;
+function seesaw() {
+  return (
+    drag?.item !== stone && drag?.item !== bridge && !water(stone) && distance(stone, bridge) < 0.08
+  );
+}
+function boardHeight(p) {
+  return seesaw() ? 1.16 + (p.x - bridge.x) * Math.tan(tilt) : 0.27;
+}
+function balance(dt) {
+  if (!seesaw()) {
+    speed = tilt = 0;
+    return;
+  }
+  let torque = 0;
+  for (const i of items) {
+    if (!overBridge(i) || i === drag?.item || i.owner != null || i.eaten) continue;
+    const weight = i.kind === 'bear' ? 2 : i.animal ? 1 : 0.54;
+    torque += (i.x - bridge.x) * weight;
+  }
+  const target = clamp(-torque * 0.31, -0.4, 0.4);
+  speed += ((target - tilt) * 45 - speed * 8) * dt;
+  tilt = clamp(tilt + speed * dt, -0.45, 0.45);
+}
+function react(a, action = 'happy', length = 1.13) {
+  a.sleep = false;
+  a.action = action;
+  a.until = time + length;
+}
+function bounce(i) {
+  i.bounce = time + 0.63;
+}
+// Preserve the chosen bank, favouring a nearby free spot over stacking
+// unrelated objects. A bridge can carry many objects side by side.
+function separate(i) {
+  if (i === bridge || (i === stone && water(i))) return;
+  const gap = (a, b) => (a.animal || b.animal ? 1.08 : 0.72);
+  const free = (p) =>
+    items.every((j) => j === i || j === bridge || j.owner != null || distance(p, j) >= gap(i, j));
+  if (free(i)) return;
+  for (const radius of [0.74, 1.02, 1.31, 1.65]) {
+    for (let k = 0; k < 12; k++) {
+      const p = { x: i.x + radius * sin((k * PI) / 6), z: i.z + radius * cos((k * PI) / 6) };
+      if (Math.abs(p.x) > 7.18 || Math.abs(p.z) > 4.81 || (p.z < -1.53 && p.x > -1.28 && p.x < 6.15))
+        continue;
+      if (water(p) === water(i) && free(p)) {
+        Object.assign(i, p);
+        return;
+      }
+    }
+  }
+}
+function unseat(i) {
+  for (const j of items)
+    if (j.owner === i.id) {
+      j.owner = null;
+      j.x = clamp(i.x + 0.79, -7.2, 7.2);
+      j.z = clamp(i.z + 0.72, -4.87, 4.87);
+      separate(j);
+      bounce(j);
+    }
+}
+function waterGarden(k, toggle = false) {
+  const [x, z] = garden[k];
+  flowers[k] = toggle ? 1 - flowers[k] : 1;
+  burst({ x, z }, blue, 6, 1.36);
+  play('water');
+  if (flowers.every(Boolean)) {
+    for (const a of animals) react(a);
+    burst({ x: 4.61, z: 3.43 }, gold, 7, 1.68);
+    play('bird');
+  }
+}
+function drum(i) {
+  play('drum');
+  bounce(i);
+  animals.forEach((a) => {
+    if (distance(a, i) < 5.5) react(a);
+  });
+  burst(i, gold);
+}
+function tap(i) {
+  if (i.animal) {
+    if (i.sleep || i.until < time) react(i);
+    else {
+      i.sleep = true;
+      i.until = 0;
+    }
+    play(['cat', 'dog', 'duck'].includes(i.kind) ? i.kind : 'nibble');
+    if (!i.sleep) i.love = time + 1.26;
+  } else if (i === bridge && seesaw()) {
+    speed = 2;
+    play('pick');
+  } else if (i.kind === 'drum') drum(i);
+  else if (i.kind === 'basket' || i.kind === 'boat') {
+    unseat(i);
+    bounce(i);
+    play('pick');
+  } else if (i.kind === 'can') {
+    const gaps = garden.map(([x, z]) => distance(i, { x, z }));
+    const closest = Math.min(...gaps);
+    if (closest < 2.3) waterGarden(gaps.indexOf(closest));
+    else {
+      burst({ x: i.x - (portrait ? 0 : 0.92), z: i.z - (portrait ? 0.92 : 0) }, blue, 6, 0.68);
+      play('water');
+    }
+    i.pour = time + 0.73;
+  } else if (i.kind === 'stone') {
+    if (water(i) && i.z < -2.6) {
+      i.x = 1.26;
+      i.z = -0.92;
+      separate(i);
+    } else Object.assign(i, i.home);
+    bounce(i);
+    play('water');
+  } else if (i.kind === 'lamp') document.querySelector('#night').click();
+  else if (i.kind === 'seed') {
+    i.grown = !i.grown;
+    bounce(i);
+    play('bird');
+  } else {
+    bounce(i);
+    play('pick');
+    burst(i, i.kind === 'mushroom' ? pink : gold, 5);
+  }
+}
+function shake(g) {
+  g.userData.shake = time + 0.73;
+}
+function scenery(p) {
+  const { x, z } = ground(p);
+  const sea = ground(p, -1);
+  if (Math.abs(sea.x) > 8.55 || Math.abs(sea.z) > 6.48) {
+    beach.jump(sea, time);
+    play('water');
+    return;
+  }
+  const near = (a, b, y, r) =>
+    Math.hypot(p.x - project(a, y, b).x, p.y - project(a, y, b).y) < unit * r;
+  for (const [k, [a, b]] of trees.entries())
+    if (near(a, b, 2.22, 1.48)) {
+      const fruit = items.filter((it) => it.kind === (k ? 'pear' : 'apple'));
+      const i = fruit.find((it) => it.owner == null && !it.eaten);
+      if (!i) {
+        shake(world.crowns[k]);
+        play('bird');
+        return;
+      }
+      i.x = a + 0.51;
+      i.z = b + 1.42;
+      i.fall = time + 1;
+      separate(i);
+      shake(world.crowns[k]);
+      burst(i, gold, 7, 2.06);
+      play('bird');
+      return;
+    }
+  for (const [k, [a, b]] of garden.entries())
+    if (near(a, b, 0.69, 0.79)) {
+      waterGarden(k, true);
+      return;
+    }
+  if (near(0.05, -2.15, 0.86, 1.25) || near(world.gear.position.x, world.gear.position.z, 1, 0.56)) {
+    turn = time + 2.4;
+    play('water');
+    burst({ x: 0, z: -1.8 }, blue);
+    return;
+  }
+  if (near(world.house.position.x, world.house.position.z, 1.86, 2.21)) {
+    doorOpen = !doorOpen;
+    play('chime');
+    burst(houseLight.position, gold, 7, 1.1);
+    return;
+  }
+  for (const b of world.bushes)
+    if (near(b.position.x, b.position.z, 0.45, 0.86)) {
+      shake(b);
+      burst(b.position);
+      play('bird');
+      return;
+    }
+  if (water({ x, z }) || Math.abs(x) > 7.7 || Math.abs(z) > 5.38) {
+    play('water');
+    burst({ x, z }, blue, 9, -0.34);
+  }
+}
+function nearest(p, available, radius = 0.62) {
+  let best = null,
+    d = Infinity;
+  for (const i of items) {
+    if (!available(i)) continue;
+    const c = center(i);
+    const dx = Math.max(0, Math.abs(c.x - p.x) - (i === bridge && !portrait ? unit * 1.04 : 0));
+    const dy = Math.max(
+      0,
+      Math.abs(c.y - p.y) - (i.animal ? unit * 0.26 : i === bridge && portrait ? unit * 0.88 : 0),
+    );
+    const gap = Math.hypot(dx, dy);
+    if (gap < d && gap < Math.max(18, unit * (i.animal ? 0.74 : radius))) {
+      best = i;
+      d = gap;
+    }
+  }
+  return best;
+}
+function interact(i, j) {
+  if (i.kind === 'can' && j.kind === 'seed') {
+    j.grown = true;
+    i.pour = time + 0.73;
+    burst(j, blue, 6, 1.14);
+    play('water');
+  } else if (j.animal && foods.includes(i.kind)) {
+    const loved = favorite[j.kind] === i.kind;
+    react(j, 'eat', 1.38);
+    if (loved) j.love = time + 1.65;
+    i.eaten = time + 1.41;
+    i.mouth = j;
+    Object.assign(i, i.home);
+    play('nibble');
+    burst(j, loved ? pink : gold, loved ? 7 : 4, 1.72);
+  } else if (fits(i, j)) {
+    unseat(j);
+    i.owner = j.id;
+    i.bounce = i.fall = 0;
+    i.x = j.x;
+    i.z = j.z;
+    if (j.animal) react(j);
+    play('chime');
+    burst(j);
+  } else if (j.kind === 'mushroom' || j.kind === 'drum') {
+    if (j.kind === 'drum') drum(j);
+    else play('chime');
+    i.fall = time + 1;
+    i.z = clamp(j.z + 0.81, -4.9, 4.9);
+    if (i.animal) react(i);
+  } else if (j.animal) {
+    react(j);
+    if (i.animal) react(i);
+    if (i.kind === 'ball') {
+      const sign = j.x > 4.8 ? -1 : 1;
+      if (j.owner == null) j.walk = { x: j.x + sign * 1.14, z: j.z };
+      i.x = j.x + sign * 2.24;
+      i.z = j.z;
+      i.roll = { x: j.x, start: time };
+      play(j.kind === 'dog' ? 'dog' : 'drop');
+    } else if (i.kind === 'can') {
+      burst(j, blue, 7, 1.45);
+      play('water');
+    } else {
+      burst(j, pink, 7, 1.35);
+      play('chime');
+    }
+  } else return false;
+  return true;
+}
+function destination(i, p) {
+  const support = i === bridge ? stone : i === stone ? bridge : null;
+  if (support && !water(support) && Math.abs(support.x) < 6.12) {
+    const c = center(support);
+    if (Math.hypot(c.x - p.x, c.y - p.y) < unit * 0.78) return { x: support.x, z: support.z };
+  }
+  if (!support && seesaw()) {
+    for (const side of [-1, 1]) {
+      const end = { x: bridge.x + side * 1.17, z: bridge.z };
+      const c = project(end.x, boardHeight(end), end.z);
+      if (Math.hypot(c.x - p.x, c.y - p.y) < unit * 0.74) return end;
+    }
+  }
+  const t = ground(p);
+  t.x = clamp(t.x, -7.24, 7.24);
+  t.z = clamp(t.z, -4.84, 4.84);
+  if (i === bridge) {
+    if (Math.abs(t.x - river(t.z)) < 1.65) t.x = river(t.z);
+    else t.x = clamp(t.x, -6.1, 6.1);
+  }
+  if (i === stone && t.z < -2.85 && Math.abs(t.x - river(t.z)) < 1.5) return { ...stone.home };
+  if ((i !== stone || t.x > -0.28) && t.z < -1.48 && t.x > -1.3 && t.x < 6.13) t.z = -1.39;
+  if (t.z < -2.29 && t.x < -1.91 && t.x > -7) t.z = -2.21;
+  return t;
+}
+function drop(i, p) {
+  const t = destination(i, p);
+  Object.assign(i, t);
+  if ((i === stone || i === bridge) && seesaw()) {
+    speed = 1.8;
+    play('chime');
+    return;
+  }
+  if (i !== stone && i !== bridge && seesaw() && overBridge(i)) {
+    const occupiedEnd = items.some(
+      (other) => other !== i && other.owner == null && overBridge(other) && distance(i, other) < 0.63,
+    );
+    if (!occupiedEnd) {
+      if (i.animal) react(i, 'happy', 0.68);
+      play('drop');
+      return;
+    }
+  }
+  const gap = garden.map(([x, z]) => distance({ x, z }, i));
+  const k = Math.min(...gap) < 1.32 ? gap.indexOf(Math.min(...gap)) : -1;
+  const j = nearest(
+    p,
+    (j) =>
+      j !== i &&
+      j.owner !== i.id &&
+      !j.eaten &&
+      (fits(i, j) ||
+        j.animal ||
+        j.kind === 'drum' ||
+        j.kind === 'mushroom' ||
+        (i.kind === 'can' && j.kind === 'seed')),
+    0.85,
+  );
+  if ((i.kind === 'can' || i.kind === 'seed') && k >= 0 && j?.kind !== 'seed') {
+    if (i.kind === 'seed') i.grown = true;
+    waterGarden(k);
+    i.z = 2.28;
+    if (i.kind === 'can') i.pour = time + 0.7;
+  } else if (i !== bridge && i !== stone && j && interact(i, j)) {
+    if (!i.eaten && i.owner == null && distance(i, j) < 0.79) i.x = j.x > 0.1 ? j.x - 0.97 : j.x + 0.97;
+  } else if (i === bridge && water(i)) {
+    burst(i, gold, 8);
+    play('chime');
+  } else if (water(i) && !overBridge(i)) {
+    burst(i, blue);
+    play('water');
+    if (i.animal) react(i);
+    if (i.kind === 'can') i.pour = time + 0.7;
+    if (i.kind === 'seed') i.grown = true;
+  } else {
+    if (i.animal) react(i);
+    play('drop');
+    if (i.kind === 'ball') i.fall = time + 0.84;
+  }
+  if (i.owner == null && !i.eaten) {
+    separate(i);
+    bounce(i);
+  }
+}
+const pointers = new Map();
+let pinch = null;
+function pair() {
+  const [a, b] = pointers.values();
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+}
+function cancel() {
+  if (drag?.moving && drag.item) Object.assign(drag.item, drag.original);
+  drag = null;
+  pinch = null;
+  target.visible = false;
+}
+canvas.oncontextmenu = (e) => e.preventDefault();
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  const p = { x: e.clientX, y: e.clientY };
+  pointers.set(e.pointerId, p);
+  if (pointers.size >= 2) {
+    cancel();
+    pinch = pair();
+    return;
+  }
+  const i = nearest(p, (i) => !i.eaten);
+  drag = { item: i, p, id: e.pointerId, px, pz, original: i && { x: i.x, z: i.z, owner: i.owner } };
+  focus = ground(p);
+  focusEnd = time + 1.5;
+};
+canvas.onpointermove = (e) => {
+  const p = { x: e.clientX, y: e.clientY };
+  focus = ground(p);
+  focusEnd = time + 1.72;
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, p);
+  if (pinch && pointers.size > 1) {
+    const next = pair();
+    zoomTo((zoom * next.d) / pinch.d, next);
+    const d = offset(pinch.x - next.x, pinch.y - next.y);
+    px += d.x;
+    pz += d.z;
+    view();
+    pinch = next;
+    return;
+  }
+  if (!drag || drag.id !== e.pointerId) return;
+  const dx = p.x - drag.p.x,
+    dy = p.y - drag.p.y;
+  if (!drag.moving && Math.hypot(dx, dy) < 4) return;
+  const i = drag.item;
+  if (!i) {
+    drag.moving = true;
+    const d = offset(dx, dy);
+    px = drag.px - d.x;
+    pz = drag.pz - d.z;
+    view();
+    return;
+  }
+  if (!drag.moving) {
+    i.owner = null;
+    i.walk = null;
+    i.roll = null;
+    i.sleep = false;
+    i.fall = 0;
+    play('pick');
+    drag.moving = true;
+  }
+  Object.assign(i, destination(i, p));
+  target.visible = true;
+  target.position.set(i.x, overBridge(i) ? boardHeight(i) + 0.02 : water(i) ? -0.19 : 0.067, i.z);
+  if (i.animal && (!drag.last || distance(drag.last, i) > 0.5)) {
+    if (!water(i)) {
+      const t = tracks[track++ % tracks.length];
+      t.position.set(i.x + (track % 2 ? 0.13 : -0.13), 0.022, i.z);
+      t.end = time + 2.5;
+    }
+    drag.last = { x: i.x, z: i.z };
+  }
+};
+canvas.onpointerup = (e) => {
+  pointers.delete(e.pointerId);
+  if (!drag || drag.id !== e.pointerId) {
+    pinch = null;
+    return;
+  }
+  const { item: i, moving, p } = drag;
+  drag = null;
+  target.visible = false;
+  if (moving) {
+    if (i) drop(i, { x: e.clientX, y: e.clientY });
+  } else if (i) tap(i);
+  else scenery(p);
+  save();
+};
+canvas.onpointercancel = (e) => {
+  pointers.delete(e.pointerId);
+  cancel();
+};
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  zoomTo(zoom * Math.exp(-e.deltaY * 0.0015), e);
+};
+addEventListener('pagehide', () => {
+  cancel();
+  pointers.clear();
+  save();
+});
+addEventListener('resize', () => {
+  cancel();
+  pointers.clear();
+});
+function updateItem(i, dt) {
+  const held = drag?.item === i && drag.moving;
+  const g = i.g,
+    base = items[i.owner];
+  if (i.walk) {
+    i.x += (i.walk.x - i.x) * dt * 4;
+    if (distance(i, i.walk) < 0.055) {
+      i.walk = null;
+      separate(i);
+      save();
+    }
+  }
+  const wet = water(i) && !overBridge(i) && i !== bridge && i !== stone;
+  if (i === boat && wet && !held && flow > 0.15) {
+    if (i.z > 4.79) i.direction = -1;
+    else if (i.z < 1.1) i.direction = 1;
+    i.z += dt * flow * (i.direction || 1) * 0.55;
+    i.x = river(i.z);
+  }
+  let y = overBridge(i) ? boardHeight(i) : wet ? -0.23 + 0.06 * sin(time * 3 + i.id) : 0;
+  if (i === stone && water(i)) y = -0.15;
+  if (i === bridge && seesaw()) y = 0.91;
+  if (base) {
+    i.x = base.x;
+    i.z = base.z;
+    if (base === boat) {
+      i.x -= portrait ? 0.23 : 0;
+      i.z += portrait ? 0 : 0.23;
+    }
+    y =
+      base.g.position.y +
+      (base.animal
+        ? base.sleep
+          ? 1.46
+          : 1.59
+        : base === boat
+          ? 0.32
+          : base.kind === 'basket'
+            ? 0.48
+            : 0.72);
+  }
+  if (held) y = 1.05 + Math.min(0.7, 18 / unit);
+  if (i.fall > time) y += 2.04 * sin(PI * (i.fall - time));
+  if (i.bounce > time) y += Math.abs(sin((i.bounce - time) * 10)) * (i.bounce - time) * 0.53;
+  let scale = i.grown ? 1.37 : 1;
+  if (i.eaten) {
+    const t = (i.eaten - time) / 1.41;
+    if (t > 0) {
+      g.position.set(
+        i.mouth.x - (portrait ? 0.61 : 0),
+        i.mouth.g.position.y + 0.96 + 0.09 * sin(time * 13),
+        i.mouth.z + (portrait ? 0 : 0.61),
+      );
+      g.scale.setScalar(t * 0.81);
+      return;
+    }
+    i.eaten = null;
+    separate(i);
+    bounce(i);
+  }
+  g.position.set(i.x, y, i.z);
+  if (i.roll) {
+    const phase = clamp((time - i.roll.start) * 1.8, 0, 1);
+    g.position.x += (i.roll.x - i.x) * (1 - phase) ** 2;
+    g.rotation.z = (i.roll.x - i.x) * phase * 2.45;
+    if (phase === 1) i.roll = null;
+  }
+  g.scale.setScalar(scale * (held ? 1.12 : 1));
+  if (!i.roll) {
+    const tilt =
+      i.pour > time
+        ? 0.73 * sin((i.pour - time) * 4.48)
+        : held
+          ? 0.09 * sin(time * 6)
+          : wet
+            ? 0.06 * sin(time * 3)
+            : 0;
+    g.rotation.set(portrait ? -tilt : 0, 0, portrait ? 0 : tilt);
+  }
+  if (i === bridge && seesaw()) g.rotation.z = tilt;
+  if (i.animal) {
+    const action = held
+      ? 'held'
+      : i.sleep
+        ? 'sleep'
+        : i.walk
+          ? 'walk'
+          : i.until > time
+            ? i.action
+            : wet && !base
+              ? 'swim'
+              : 'idle';
+    const look = focus && focusEnd > time && !held;
+    i.model.userData.animate(time, {
+      action,
+      lookX: look
+        ? clamp((portrait ? focus.z - i.z : focus.x - i.x) * 0.46, -1, 1)
+        : 0.14 * sin(time + i.id),
+      lookY: look ? clamp((portrait ? focus.x - i.x : i.z - focus.z) * 0.38, -1, 1) : 0,
+    });
+  }
+}
+let last = performance.now(),
+  powered = false;
+function animate(now) {
+  // Reduce fill rate and shadow updates after sustained slow frames.
+  // Keep touch projection in CSS pixels and avoid resizing during a grab.
+  if (!lightMode && !document.hidden) {
+    slowFrames = now - last > 55 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames >= 8 && !drag && !pinch) {
+      lightMode = true;
+      resize();
+    }
+  }
+  const dt = Math.min((now - last) / 1000, 0.08);
+  last = now;
+  time += dt;
+  balance(dt);
+  beach.update(time, portrait);
+  const open = !(stone.z < -2.6 && water(stone)) || turn > time;
+  flow += (Number(open) - flow) * dt * 2.1;
+  world.wheel.rotation.z -= flow * dt * 1.71;
+  world.gear.rotation.z += flow * dt * 3.62;
+  world.door.rotation.y += (-1.62 * Number(doorOpen) - world.door.rotation.y) * dt * 6;
+  if (powered !== flow > 0.66) {
+    powered = !powered;
+    if (powered) {
+      play('chime');
+      burst(houseLight.position, gold, 8, 2.82);
+    }
+  }
+  world.glass.emissive.set(powered ? 0xffb332 : 0);
+  houseLight.intensity = powered ? 4 : 0;
+  lantern.position.copy(get('lamp').g.position);
+  lantern.position.y += 0.81;
+  lantern.intensity = night ? 5 : 0;
+  for (const [k, f] of world.flowers.entries()) {
+    f.scale.setScalar(f.scale.x + ((flowers[k] ? 1 : 0.29) - f.scale.x) * dt * 5);
+    f.rotation.z = 0.093 * sin(time * 2 + k);
+  }
+  for (const c of [...world.bushes, ...world.crowns]) {
+    c.rotation.z =
+      0.033 * sin(time * 1.6 + c.position.x) +
+      Math.max(0, (c.userData.shake || 0) - time) * 0.42 * sin(time * 24);
+  }
+  for (const c of world.clouds) c.position.x += dt * 0.29 * cos(time * 0.25 + c.position.z);
+  for (const r of world.ripples) {
+    r.phase = (r.phase + dt * (0.24 + flow * 1.48)) % 11;
+    r.b.position.z = r.phase - 5.5;
+    r.b.position.x = river(r.b.position.z) + r.side;
+  }
+  world.fish.forEach((f, k) => {
+    const z = 4.98 * sin(0.41 * time + k * 1.71);
+    f.position.set(river(z) + 0.61 * sin(k * 3 + time * 1.6), -0.24, z);
+    f.rotation.y = (cos(0.41 * time + k * 1.71) > 0 ? PI : 0) + 0.52 * sin(time * 5 + k);
+  });
+  for (let k = effects.length - 1; k >= 0; k--) {
+    const e = effects[k];
+    e.life -= dt;
+    if (e.life <= 0) {
+      e.b.visible = false;
+      pool.push(e.b);
+      effects.splice(k, 1);
+      continue;
+    }
+    e.dy -= dt * 8.1;
+    e.b.position.x += e.dx * dt;
+    e.b.position.z += e.dz * dt;
+    e.b.position.y += e.dy * dt;
+    e.b.scale.setScalar(e.life * 0.154);
+  }
+  for (const t of tracks) t.visible = t.end > time;
+  for (const i of items) if (i.owner == null) updateItem(i, dt);
+  for (const i of items) if (i.owner != null && items[i.owner].owner == null) updateItem(i, dt);
+  for (const i of items) if (i.owner != null && items[i.owner].owner != null) updateItem(i, dt);
+  clues(time, night, flowers, flow, portrait);
+  renderer.shadowMap.autoUpdate = !lightMode;
+  if (lightMode && (drag || Math.floor(time * 10) !== Math.floor((time - dt) * 10)))
+    renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(animate);

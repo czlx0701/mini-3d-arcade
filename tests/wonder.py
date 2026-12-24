@@ -1,0 +1,87 @@
+"""Test real touch gestures, WebGL, local saves and the offline Arcade entry."""
+import shutil
+import sys
+from playwright.sync_api import sync_playwright
+
+base = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:3060/'
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=shutil.which('chromium'),
+                                 args=['--enable-unsafe-swiftshader'])
+    ctx = browser.new_context(has_touch=True, is_mobile=True,
+                              viewport={'width': 844, 'height': 390})
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.set_default_timeout(75000)
+    page.goto(base)
+    page.get_by_text('可离线游玩').wait_for()
+    page.locator('.wonder-island').tap()
+    page.wait_for_function("localStorage.getItem('wonder-island-v1')")
+    session = ctx.new_cdp_session(page)
+
+    def state():
+        return page.evaluate("JSON.parse(localStorage.getItem('wonder-island-v1'))")
+
+    def item(kind):
+        return next(obj for obj in state()['items'] if obj['kind'] == kind)
+
+    def point(kind):
+        return page.evaluate("async k=>(await import('./game.mjs')).screen(k)", kind)
+
+    def touches(action, *points):
+        session.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': list(points)})
+
+    def drag(name, dest):
+        a, b = point(name), point(dest) if isinstance(dest, str) else dest
+        touches('touchStart', a)
+        for i in range(1, 7):
+            touches('touchMove', {k:a[k]+(b[k]-a[k])*i/6 for k in ('x','y')})
+        touches('touchEnd')
+        page.wait_for_timeout(400)
+
+    page.wait_for_timeout(900)
+    assert len(state()['items']) >= 30
+    stone = item('stone')
+    drag('stone', point('rabbit'))
+    assert item('stone') != stone, state()
+    drag('bridge', 'river')
+    assert abs(item('bridge')['x']) < 1
+    flowers = state()['flowers']
+    drag('can', 'garden')
+    assert flowers != state()['flowers']
+    print('River, bridge and watering OK')
+
+    page.locator('#night').tap()
+    page.locator('#mute').tap()
+    assert state()['mute'] and state()['night']
+    ctx.set_offline(True)
+    before = state()
+    page.reload()
+    page.wait_for_selector('#mute[aria-pressed=true]')
+    restored = state()
+    # The current keeps the boat moving between the last tap and pagehide.
+    for data in [before, restored]:
+        for obj in data["items"]:
+            if obj["kind"] == "boat":
+                del obj["x"], obj["z"]
+    assert restored == before, (restored, before)
+    page.locator('#night').tap()
+    page.locator('#mute').tap()
+    print('Offline restore, sound and night OK')
+
+    for w,h in [(390,844),(844,390),(768,1024),(1024,768),(320,568),(568,320)]:
+        page.set_viewport_size(dict(width=w, height=h))
+        page.wait_for_timeout(500)
+        assert page.evaluate("""()=>[...document.querySelectorAll('a,button,canvas')]
+          .every(e=>{const r=e.getBoundingClientRect()
+            return r.x>=0 && r.y>=0 && r.right<=innerWidth && r.bottom<=innerHeight})""")
+        assert page.locator('#fallback').is_hidden()
+        before = point('bear')
+        page.locator('#plus').tap()
+        assert point('bear') != before
+        page.locator('#fit').tap()
+        print(w, h, 'OK')
+    page.locator('a').tap()
+    page.get_by_text('可离线游玩').wait_for()
+    assert not errors, errors
+    browser.close()

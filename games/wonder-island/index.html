@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#82ddd9" />
+    <title>奇妙探索岛 3D · Wonder Island</title>
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="../../icons/arcade-cube-192.png" />
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #80dcde;
+        overscroll-behavior: none;
+        color: #315471;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        inset: 0;
+      }
+      header,
+      footer {
+        display: flex;
+        gap: 9px;
+        position: fixed;
+        pointer-events: none;
+      }
+      header {
+        top: max(12px, env(safe-area-inset-top));
+        left: max(14px, env(safe-area-inset-left));
+        right: max(14px, env(safe-area-inset-right));
+      }
+      footer {
+        right: max(14px, env(safe-area-inset-right));
+        bottom: max(16px, env(safe-area-inset-bottom));
+      }
+      a,
+      button {
+        pointer-events: auto;
+        display: grid;
+        place-items: center;
+        border: 2px solid #fff;
+        background: #fffbea;
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        box-shadow:
+          0 4px #c4e5d9,
+          0 6px 10px #195f7133;
+        color: inherit;
+        cursor: pointer;
+        padding: 0;
+      }
+      a {
+        margin-right: auto;
+      }
+      :is(a, button):active {
+        transform: translateY(3px);
+        box-shadow: 0 1px #c4e5d9;
+      }
+      svg {
+        width: 26px;
+        height: 26px;
+        stroke: currentColor;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+      [aria-pressed='true'] .off,
+      [aria-pressed='false'] .on {
+        display: none;
+      }
+      #fallback {
+        position: fixed;
+        top: 40%;
+        width: 100%;
+        text-align: center;
+      }
+      @media (max-height: 500px) {
+        footer {
+          flex-direction: column;
+        }
+        a,
+        button {
+          width: 44px;
+          height: 44px;
+        }
+      }
+    </style>
+    <script type="module" src="game.mjs"></script>
+  </head>
+  <body>
+    <canvas aria-label="奇妙探索岛。拖动小动物和玩具，点击探索，双指缩放。"></canvas>
+    <p id="fallback" hidden>请使用支持 WebGL 2 的浏览器打开游戏。</p>
+    <header>
+      <a href="../../" aria-label="返回游戏厅"
+        ><svg viewBox="0 0 24 24"><path d="M11 5 4 12l7 7M4 12h16" /></svg
+      ></a>
+      <button id="night" aria-pressed="false" aria-label="夜晚">
+        <svg viewBox="0 0 24 24">
+          <g class="off" stroke="#ee9426">
+            <circle cx="12" cy="12" r="5" fill="#ffd550" />
+            <path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1" />
+          </g>
+          <path class="on" d="M20 15A9 9 0 019 3a9.1 9.1 0 1011 12Z" fill="#ffdc70" />
+        </svg>
+      </button>
+      <button id="mute" aria-pressed="false" aria-label="静音">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor" />
+          <path class="off" d="M16 9q2 3 0 6m3-10q5 7 0 14" />
+          <path class="on" d="m16 9 6 6m0-6-6 6" />
+        </svg>
+      </button>
+    </header>
+    <footer>
+      <button id="fit" aria-label="查看全岛">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
+      </button>
+      <button id="minus" aria-label="缩小">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+      </button>
+      <button id="plus" aria-label="放大">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
+      </button>
+    </footer>
+  </body>
+</html>
