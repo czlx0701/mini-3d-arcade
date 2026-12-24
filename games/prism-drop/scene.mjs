@@ -126,22 +126,23 @@ export function createScene(canvas) {
 }
 
 export function celebrate(canvas, rows) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const rect = canvas.getBoundingClientRect();
   for (const row of rows)
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 3; i++) {
       const star = document.createElement("i");
-      star.style.cssText = `position:fixed;pointer-events:none;left:${rect.left + (rect.width * (i + 0.5)) / 24}px;top:${rect.bottom - ((row + 0.5) * rect.height) / 8}px;width:19px;height:19px;background:${["#fff", "#ffe446", "#ff709b", "#43ffc8"][i % 4]};clip-path:polygon(50% 0,63% 33%,100% 40%,73% 65%,79% 100%,50% 82%,20% 100%,27% 65%,0 40%,37% 33%)`;
+      star.style.cssText = `position:fixed;pointer-events:none;left:${rect.left + (rect.width * (i + 0.5)) / 3}px;top:${rect.bottom - ((row + 0.5) * rect.height) / 8}px;width:19px;height:19px;background:${["#fff", "#ffe446", "#ff709b", "#43ffc8"][i % 4]};clip-path:polygon(50% 0,63% 33%,100% 40%,73% 65%,79% 100%,50% 82%,20% 100%,27% 65%,0 40%,37% 33%)`;
       document.body.append(star);
       star.animate(
         [
           { transform: "scale(0)" },
-          { transform: "scale(1.4)", offset: 0.2 },
+          { transform: "scale(1)", offset: 0.2 },
           {
-            transform: `translate(${Math.random() * 140 - 70}px,-${50 + Math.random() * 155}px) rotate(250deg)`,
+            transform: `translate(${Math.random() * 18 - 9}px,-${20 + Math.random() * 8}px) rotate(30deg)`,
             opacity: 0,
           },
         ],
-        { duration: 650 + Math.random() * 300, easing: "ease-out" },
+        { duration: 420, easing: "ease-out" },
       ).onfinish = () => star.remove();
     }
 }

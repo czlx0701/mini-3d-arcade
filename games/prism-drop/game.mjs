@@ -300,6 +300,7 @@ function menu() {
     pets.slice(0, Math.min(pets.length, save.wins)).join("") || "消除整行，收集小动物！",
     [
       ["选关", levels],
+      ["自由拼搭", () => location.replace("./")],
       [
         save.sound ? "🔊 音效" : "🔇 静音",
         () => {
