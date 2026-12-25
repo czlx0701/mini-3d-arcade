@@ -332,7 +332,6 @@ function ui() {
   sun.intensity = night ? 1.21 : 2.05;
   save();
 }
-document.addEventListener('pointerdown', unlock, { passive: true });
 document.querySelector('#night').onclick = () => {
   night = !night;
   animals.forEach((a) => (a.sleep = night));
@@ -342,8 +341,10 @@ document.querySelector('#night').onclick = () => {
 document.querySelector('#mute').onclick = () => {
   mute = !mute;
   ui();
-  unlock();
-  play('pick');
+  if (!mute) {
+    unlock();
+    play('chime');
+  }
 };
 document.querySelector('#plus').onclick = () => zoomTo(zoom * 1.38);
 document.querySelector('#minus').onclick = () => zoomTo(zoom / 1.38);
@@ -538,7 +539,7 @@ function tap(i) {
       i.sleep = true;
       i.until = 0;
     }
-    play(['cat', 'dog', 'duck'].includes(i.kind) ? i.kind : 'nibble');
+    play(['cat', 'dog', 'duck'].includes(i.kind) ? i.kind : 'pick');
     if (!i.sleep) i.love = time + 1.26;
   } else if (i === bridge && seesaw()) {
     speed = 2;
@@ -689,7 +690,7 @@ function offer(item, animal) {
       friend.interest = item;
       friend.interestEnd = time + 1.56;
     }
-    play('drop');
+    play('pushback');
     return;
   }
   const fetch = result === 'fetch';
@@ -700,7 +701,7 @@ function offer(item, animal) {
   item.mouth = animal;
   if (fetch) beside(item, animal);
   else Object.assign(item, item.home);
-  play(fetch ? 'dog' : 'nibble');
+  play(fetch ? 'gnaw' : ['honey', 'fish'].includes(item.kind) ? 'nibble' : 'crunch');
   burst(animal, loved ? pink : gold, loved ? 7 : 4, 1.72);
 }
 function interact(i, j) {
@@ -868,6 +869,7 @@ function stroll(dt) {
       stride += step;
       if (stride > 0.48) {
         stride = 0;
+        if (!water(hero) || overBridge(hero)) play('paw');
         const t = tracks[track++ % tracks.length];
         t.position.set(hero.x, 0.02, hero.z + (track % 2 ? 0.12 : -0.12));
         t.end = time + 1.55;
