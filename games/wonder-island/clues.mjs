@@ -1,5 +1,6 @@
+import { favorite } from './feeding.mjs';
 import * as T from '../candy-tail-3d/vendor/three.module.min.js';
-import { group, ball, blossom, bake, sin, cos, PI, tau } from './toys.mjs';
+import { group, ball, toy, blossom, bake, sin, cos, PI, tau } from './toys.mjs';
 import { garden } from './island.mjs';
 
 function butterfly(scene, color) {
@@ -54,7 +55,30 @@ export function createClues(scene, get, animals) {
       0,
       0.1,
     );
-    return { a, love, bubble };
+    // Use the same model as the object on the ground so children can match it.
+    const wish = group(scene);
+    const white = new T.MeshBasicMaterial({ color: 0xfffdf0 });
+    ball(wish, white, 0, 0, 0, 0.59, 0.52, 0.11);
+    ball(wish, white, -0.39, -0.4, 0, 0.12);
+    ball(wish, white, -0.58, -0.54, 0, 0.065);
+    const icon = group(wish, 0, -0.27, 0.34);
+    toy(icon, favorite(a.kind));
+    icon.scale.setScalar(0.76);
+    if (a.kind === 'dog') {
+      icon.position.y = -0.1;
+      icon.rotation.x = 0.48;
+      icon.rotation.z = 0.32;
+      ball(wish, 0x70cdd6, 0, 0, 0.06, 0.54, 0.47, 0.08);
+    }
+    if (a.kind === 'rabbit') {
+      icon.position.x = -0.09;
+      icon.scale.setScalar(0.65);
+    }
+    wish.traverse((m) => {
+      m.castShadow = false;
+      m.receiveShadow = false;
+    });
+    return { a, love, bubble, wish };
   });
   const glints = Array.from({ length: 12 }, (_, k) => {
     const b = ball(
@@ -69,7 +93,7 @@ export function createClues(scene, get, animals) {
     return b;
   });
   const beads = Array.from({ length: 5 }, () => ball(scene, 0xc9fcff, 0, 0, 0, 0.073));
-  return (t, night, flowers, flow, portrait) => {
+  return (t, night, flowers, flow, portrait, center, unit) => {
     bloom.rotation.set(-0.75, portrait ? -PI / 2 : 0, 0, 'YXZ');
     bloom.visible = sprout.grown;
     const k = flowers.every(Boolean) ? Math.floor(t * 0.3) % 3 : flowers.indexOf(1);
@@ -82,7 +106,19 @@ export function createClues(scene, get, animals) {
       -2 + 0.32 * sin(t),
       portrait,
     );
-    for (const { a, love, bubble } of sprites) {
+    for (const { a, love, bubble, wish } of sprites) {
+      const left = a.wish - t;
+      wish.visible = left > 0 && !a.sleep;
+      if (wish.visible) {
+        const point = center(a);
+        const side = point.x < innerWidth / 2 ? 1 : -1;
+        const size = Math.min(1, left * 4, (2.35 - left) * 6);
+        wish.position.copy(a.g.position);
+        wish.position.x += 1.13 * side;
+        wish.position.y += Math.min(1.99, (point.y / unit - 0.56) / 0.88 + 0.96) + 0.035 * sin(t * 5);
+        wish.rotation.x = -0.49;
+        wish.scale.set(size * side, size, size);
+      }
       const lift = a.love - t;
       love.visible = lift > 0;
       if (love.visible) {

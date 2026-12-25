@@ -262,7 +262,10 @@ export function createAnimal(kind) {
     } else o(duck ? fur : bib, 0, 0.049, -0.088, 0.151, 0.151, 0.151);
   });
   const phase = Object.keys(coats).indexOf(kind) * 1.07;
-  root.userData.animate = (time, { lookX = 0, lookY = 0, action = 'idle' } = {}) => {
+  root.userData.animate = (
+    time,
+    { lookX = 0, lookY = 0, action = 'idle', preview = null, remaining = 0 } = {},
+  ) => {
     const t = time + phase;
     const sleep = action === 'sleep',
       happy = action === 'happy',
@@ -289,6 +292,17 @@ export function createAnimal(kind) {
       x * 0.337 + 0.042 * Math.sin(t * 2),
       sleep ? -0.253 : 0.055 * Math.sin(t * 1.93) + x * 0.076,
     );
+    if (action === 'decline') {
+      const progress = 1 - Math.max(0, Math.min(1, remaining / 0.74));
+      const ease = Math.sin(progress * Math.PI);
+      head.rotation.y = 0.57 * Math.sin(progress * 4 * Math.PI) * ease;
+      body.rotation.x -= 0.13 * ease;
+    } else if (preview === 'decline') {
+      head.rotation.z += 0.25;
+    } else if (preview) {
+      body.rotation.x += 0.14;
+      if (preview !== 'eat') body.position.y += 0.13 * Math.abs(Math.sin(time * 8));
+    }
     head.scale.y = 1 + 0.019 * chew;
     eyes.position.set(x * 0.024, 0.014 + y * 0.028, 0);
     const blink = Math.min(1, Math.abs(((t + 1.6) % 3.59) - 1.8) * 10);

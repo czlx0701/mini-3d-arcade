@@ -1,3 +1,4 @@
+import { favorite, foods, response } from './feeding.mjs';
 import { clearings } from './clearings.mjs';
 import { shore } from './shore.mjs';
 import { createClues } from './clues.mjs';
@@ -137,15 +138,6 @@ for (const side of [-1, 1]) {
   }
 }
 bake(meadow);
-const foods = ['apple', 'pear', 'carrot', 'acorn', 'honey', 'fish', 'bone'];
-const favorite = {
-  rabbit: 'carrot',
-  bear: 'honey',
-  squirrel: 'acorn',
-  cat: 'fish',
-  duck: 'pear',
-  dog: 'bone',
-};
 const items = positions.map(([kind, x, z], id) => {
   const animal = id < 6,
     g = group(scene),
@@ -671,6 +663,46 @@ function nearest(p, available, radius = 0.62) {
   }
   return best;
 }
+// Leave declined items and the dog's bone within reach, even near a shore.
+function beside(item, animal) {
+  const side =
+    Math.abs(animal.x) > limitX - 1.12
+      ? -Math.sign(animal.x)
+      : center(animal).x < innerWidth / 2
+        ? 1
+        : -1;
+  item.x = clamp(animal.x + side * 1.12, -limitX, limitX);
+  item.z = clamp(animal.z + 0.65, -limitZ, limitZ);
+  separate(item);
+}
+function offer(item, animal) {
+  const result = response(animal.kind, item.kind);
+  animal.love = animal.wish = 0;
+  if (result === 'decline') {
+    react(animal, 'decline', 0.74);
+    animal.wish = time + 2.35;
+    beside(item, animal);
+    item.push = { x: animal.x, z: animal.z, start: time };
+    // A nearby friend perks up after the item lands, without taking it.
+    const friend = animals.find((a) => favorite(a.kind) === item.kind);
+    if (friend && !friend.sleep && distance(friend, item) < 4.5) {
+      friend.interest = item;
+      friend.interestEnd = time + 1.56;
+    }
+    play('drop');
+    return;
+  }
+  const fetch = result === 'fetch';
+  const loved = fetch || result === 'favorite';
+  react(animal, fetch ? 'happy' : 'eat', fetch ? 0.95 : 1.38);
+  if (loved) animal.love = time + 1.65;
+  item.eaten = time + 1.41;
+  item.mouth = animal;
+  if (fetch) beside(item, animal);
+  else Object.assign(item, item.home);
+  play(fetch ? 'dog' : 'nibble');
+  burst(animal, loved ? pink : gold, loved ? 7 : 4, 1.72);
+}
 function interact(i, j) {
   if (i.kind === 'can' && j.kind === 'seed') {
     j.grown = true;
@@ -678,14 +710,7 @@ function interact(i, j) {
     burst(j, blue, 6, 1.14);
     play('water');
   } else if (j.animal && foods.includes(i.kind)) {
-    const loved = favorite[j.kind] === i.kind;
-    react(j, 'eat', 1.38);
-    if (loved) j.love = time + 1.65;
-    i.eaten = time + 1.41;
-    i.mouth = j;
-    Object.assign(i, i.home);
-    play('nibble');
-    burst(j, loved ? pink : gold, loved ? 7 : 4, 1.72);
+    offer(i, j);
   } else if (fits(i, j)) {
     unseat(j);
     i.owner = j.id;
@@ -747,6 +772,21 @@ function destination(i, p) {
 
   return t;
 }
+function receiver(i, p) {
+  return nearest(
+    p,
+    (j) =>
+      j !== i &&
+      j.owner !== i.id &&
+      !j.eaten &&
+      (fits(i, j) ||
+        j.animal ||
+        j.kind === 'drum' ||
+        j.kind === 'mushroom' ||
+        (i.kind === 'can' && j.kind === 'seed')),
+    0.85,
+  );
+}
 function drop(i, p) {
   const t = destination(i, p);
   Object.assign(i, t);
@@ -767,19 +807,7 @@ function drop(i, p) {
   }
   const gap = garden.map(([x, z]) => distance({ x, z }, i));
   const k = Math.min(...gap) < 1.32 ? gap.indexOf(Math.min(...gap)) : -1;
-  const j = nearest(
-    p,
-    (j) =>
-      j !== i &&
-      j.owner !== i.id &&
-      !j.eaten &&
-      (fits(i, j) ||
-        j.animal ||
-        j.kind === 'drum' ||
-        j.kind === 'mushroom' ||
-        (i.kind === 'can' && j.kind === 'seed')),
-    0.85,
-  );
+  const j = receiver(i, p);
   if ((i.kind === 'can' || i.kind === 'seed') && k >= 0 && j?.kind !== 'seed') {
     if (i.kind === 'seed') i.grown = true;
     waterGarden(k);
@@ -924,12 +952,14 @@ canvas.onpointermove = (e) => {
   if (!drag.moving) {
     i.owner = null;
     i.walk = null;
-    i.roll = null;
+    i.roll = i.push = null;
+    i.wish = 0;
     i.sleep = false;
     i.fall = 0;
     play('pick');
     drag.moving = true;
   }
+  if (foods.includes(i.kind)) drag.receiver = receiver(i, p);
   Object.assign(i, destination(i, p));
   target.visible = true;
   target.position.set(i.x, overBridge(i) ? boardHeight(i) + 0.02 : water(i) ? -0.19 : 0.067, i.z);
@@ -1032,7 +1062,14 @@ function updateItem(i, dt) {
         i.mouth.g.position.y + 0.96 + 0.09 * sin(time * 13),
         i.mouth.z + (portrait ? 0 : 0.61),
       );
-      g.scale.setScalar(t * 0.81);
+      if (i.kind === 'bone') {
+        // Hold the bone crosswise, then put it down intact.
+        const release = 1 - Math.min(1, t * 4);
+        g.position.x += (i.x - g.position.x) * release;
+        g.position.z += (i.z - g.position.z) * release;
+        g.position.y *= 1 - release;
+        g.scale.setScalar(0.86 + 0.14 * release);
+      } else g.scale.setScalar(t * 0.81);
       return;
     }
     i.eaten = null;
@@ -1040,6 +1077,13 @@ function updateItem(i, dt) {
     bounce(i);
   }
   g.position.set(i.x, y, i.z);
+  if (i.push) {
+    const t = Math.min(1, (time - i.push.start) / 0.34);
+    g.position.x += (i.push.x - i.x) * (1 - t) ** 2;
+    g.position.z += (i.push.z - i.z) * (1 - t) ** 2;
+    g.position.y += 0.51 * (1 - t);
+    if (t === 1) i.push = null;
+  }
   if (i.roll) {
     const phase = clamp((time - i.roll.start) * 1.8, 0, 1);
     g.position.x += (i.roll.x - i.x) * (1 - phase) ** 2;
@@ -1071,12 +1115,25 @@ function updateItem(i, dt) {
             : wet && !base
               ? 'swim'
               : 'idle';
+    const preview = drag?.receiver === i && !i.sleep ? response(i.kind, drag.item.kind) : null;
+    const curious =
+      i.interestEnd > time &&
+      i.interestEnd - time < 1.2 &&
+      !i.sleep &&
+      !held &&
+      !drag &&
+      !i.interest.eaten &&
+      distance(i, i.interest) < 4.5;
     const look = focus && focusEnd > time && !held;
     i.model.userData.animate(time, {
       action,
-      lookX: look
-        ? clamp((portrait ? focus.z - i.z : focus.x - i.x) * 0.46, -1, 1)
-        : 0.14 * sin(time + i.id),
+      preview: preview ?? (curious ? 'favorite' : null),
+      remaining: i.until - time,
+      lookX: curious
+        ? clamp(i.interest.x - i.x, -1, 1)
+        : look
+          ? clamp((portrait ? focus.z - i.z : focus.x - i.x) * 0.46, -1, 1)
+          : 0.14 * sin(time + i.id),
       lookY: look ? clamp((portrait ? focus.x - i.x : i.z - focus.z) * 0.38, -1, 1) : 0,
     });
   }
@@ -1167,7 +1224,7 @@ function animate(now) {
   halo.position.copy(hero.g.position);
   halo.position.y += 0.055;
   halo.visible = hero.owner == null && drag?.item !== hero;
-  clues(time, night, flowers, flow, portrait);
+  clues(time, night, flowers, flow, portrait, center, unit);
   renderer.shadowMap.autoUpdate = !lightMode;
   if (lightMode && (drag || Math.floor(time * 10) !== Math.floor((time - dt) * 10)))
     renderer.shadowMap.needsUpdate = true;
