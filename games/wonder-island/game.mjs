@@ -105,6 +105,29 @@ for (const [id, x, z] of [
   positions[id][2] = z;
 }
 // Append new objects so existing saves keep their item ids.
+const oldHomes = [...positions, ...places.oldHomes];
+// Leave clear walking lanes between the smaller groups in the village.
+for (const [id, x, z] of [
+  [1, -14.4, 0.2],
+  [3, 8.4, -0.1],
+  [9, -17.5, -1.8],
+  [10, -3, -7.8],
+  [11, -10.4, 4.8],
+  [13, -18, 2],
+  [14, -16.5, 4.5],
+  [15, 10.9, -1.2],
+  [18, -11.2, -1.3],
+  [20, -14.1, 5.2],
+  [21, -20, 0.5],
+  [22, 6.9, -6.2],
+  [24, -20.5, -3.1],
+  [25, -7.5, 7],
+  [26, 15, 1],
+  [27, 18, 4],
+  [28, 13, 5],
+  [29, 3.2, 7.3],
+])
+  positions[id] = [positions[id][0], x, z];
 positions.push(...places.toys);
 const meadow = group(scene);
 const grove = [];
@@ -151,7 +174,17 @@ const items = positions.map(([kind, x, z], id) => {
     });
   }
   const a = saved?.items?.[id];
-  const valid = a?.kind === kind && Number.isFinite(a.x) && Number.isFinite(a.z);
+  // Only migrate untouched defaults once. Keep every hand-placed object and stack.
+  const [, oldX, oldZ] = oldHomes[id];
+  const untouched =
+    !saved?.wideIsland &&
+    a?.owner == null &&
+    !a?.grown &&
+    !a?.sleep &&
+    a?.x === oldX &&
+    a?.z === oldZ &&
+    !saved.items.some((other) => other?.owner === id);
+  const valid = !untouched && a?.kind === kind && Number.isFinite(a.x) && Number.isFinite(a.z);
   const item = {
     kind,
     g,
@@ -198,6 +231,7 @@ function save() {
     localStorage.setItem(
       key,
       JSON.stringify({
+        wideIsland: true,
         hero: hero.kind,
         night,
         mute,
@@ -845,7 +879,27 @@ function go(p) {
   goal = destination(hero, p);
   follow = true;
 }
+// Scroll the world under a stationary finger. Limit speed independently of
+// the distance to the character so releasing at an edge cannot snap the view.
+function edgeMotion(value, size) {
+  const band = Math.min(76, size * 0.16);
+  const speed = clamp((value - size + band) / band, 0, 1) - clamp((band - value) / band, 0, 1);
+  return speed * Math.abs(speed);
+}
+function scrollDrag(dt) {
+  const p = pointers.get(drag.id);
+  const dx = edgeMotion(p.x, innerWidth),
+    dz = edgeMotion(p.y, innerHeight);
+  if (!dx && !dz) return;
+  const i = drag.item;
+  const speed = (dt * 4.6) / Math.max(1, Math.hypot(dx, dz));
+  if (i.x * Math.sign(dx) < limitX - 0.01) px += speed * dx;
+  if (i.z * Math.sign(dz) < limitZ - 0.01) pz += speed * dz;
+  view();
+  positionDrag(i, p);
+}
 function stroll(dt) {
+  if (drag?.moving && drag.item?.animal) scrollDrag(dt);
   if (drag && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
     const start = ground(drag.p);
     drag.steering = Math.abs(start.x) < edgeX && Math.abs(start.z) < edgeZ;
@@ -877,9 +931,14 @@ function stroll(dt) {
     }
   } else hero.model.rotation.y *= Math.exp(-dt * 9);
   if (follow && (!drag || drag.steering) && !pinch) {
-    const ease = 1 - Math.exp(-dt * 5);
-    px += (hero.x - px) * ease;
-    pz += (hero.z - pz) * ease;
+    // At the shore let the animal approach the screen edge, keeping land in view.
+    const boundX = Math.max(0, limitX - w * 0.3),
+      boundZ = Math.max(0, limitZ - (h * 0.19) / sin(angle));
+    const dx = clamp(hero.x, -boundX, boundX) - px,
+      dz = clamp(hero.z, -boundZ, boundZ) - pz;
+    const ease = Math.min(1 - Math.exp(-dt * 5), (dt * 4.3) / Math.max(0.001, Math.hypot(dx, dz)));
+    px += dx * ease;
+    pz += dz * ease;
     view();
   }
 }
@@ -890,7 +949,10 @@ function pair() {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
 }
 function cancel() {
-  if (drag?.moving && drag.item) Object.assign(drag.item, drag.original);
+  if (drag?.moving && drag.item) {
+    Object.assign(drag.item, drag.original);
+    if (drag.item.animal) follow = false;
+  }
   drag = null;
   pinch = null;
   target.visible = false;
@@ -961,6 +1023,17 @@ canvas.onpointermove = (e) => {
     play('pick');
     drag.moving = true;
   }
+  positionDrag(i, p);
+};
+function heldPoint(p) {
+  // Keep the held animal and the shadow inside the visible play area.
+  return {
+    x: clamp(p.x, 0.72 * unit, innerWidth - 0.72 * unit),
+    y: clamp(p.y, Math.min(innerHeight * 0.52, 2.6 * unit), innerHeight - 0.32 * unit),
+  };
+}
+function positionDrag(i, point) {
+  const p = i.animal ? heldPoint(point) : point;
   if (foods.includes(i.kind)) drag.receiver = receiver(i, p);
   Object.assign(i, destination(i, p));
   target.visible = true;
@@ -973,7 +1046,7 @@ canvas.onpointermove = (e) => {
     }
     drag.last = { x: i.x, z: i.z };
   }
-};
+}
 canvas.onpointerup = (e) => {
   pointers.delete(e.pointerId);
   if (!drag || drag.id !== e.pointerId) {
@@ -983,11 +1056,14 @@ canvas.onpointerup = (e) => {
   const { item: i, moving, p, steering } = drag;
   drag = null;
   target.visible = false;
-  if (steering) goal = null;
-  else if (moving) {
+  if (steering) {
+    goal = null;
+    follow = false;
+  } else if (moving) {
     if (i) {
-      drop(i, { x: e.clientX, y: e.clientY });
-      if (i === hero) follow = true;
+      const point = { x: e.clientX, y: e.clientY };
+      drop(i, i.animal ? heldPoint(point) : point);
+      if (i.animal) follow = false;
     }
   } else if (i) tap(i);
   else scenery(p);

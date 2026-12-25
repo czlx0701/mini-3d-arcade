@@ -129,7 +129,7 @@ self.addEventListener("fetch", event => {
       return Response.redirect(new URL("./", url).href, 302);
     }
     const range = request.headers.get("Range");
-    if (cached && range && url.pathname.endsWith(".wav")) return audioRange(cached, range);
+    if (cached && range && /\.(wav|mp3)$/i.test(url.pathname)) return audioRange(cached, range);
     return cached || fetch(request);
   })());
 });

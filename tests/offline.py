@@ -38,6 +38,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     p.evaluate("localStorage.existing = 'saved'")
     keys = 'caches.keys()'
     original = p.evaluate(keys)
+    p.wait_for_function('navigator.serviceWorker.controller !== null')
+    p.context.set_offline(True)
+    for extension in ['mp3','wav']:
+        assert p.evaluate('''async ext => {
+          const r = await fetch('./games/wonder-island/sounds/pick.'+ext, {headers: {Range: 'bytes=0-1'}})
+          return r.status===206 && (await r.arrayBuffer()).byteLength===2
+        }''', extension)
+    p.context.set_offline(False)
     assert len(original)==1
     requests.clear()
     old.unlink()

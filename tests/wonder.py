@@ -60,6 +60,16 @@ with sync_playwright() as pw:
     page.touchscreen.tap(745,292)
     page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).items[5].x > 7")
     assert state()['hero']=='dog'
+    # The camera moves while holding the edge and stays put on release.
+    touches('touchStart', point('dog'))
+    touches('touchMove', {'x': 838, 'y': 248})
+    page.wait_for_timeout(650)
+    touches('touchEnd')
+    page.wait_for_timeout(300)
+    still = point('cat')
+    page.wait_for_timeout(700)
+    assert point('cat') == still
+    assert point('dog')['x'] > 600
     page.locator('#night').tap()
     page.locator('#mute').tap()
     assert state()['mute'] and state()['night']

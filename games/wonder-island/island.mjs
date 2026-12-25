@@ -21,8 +21,8 @@ import {
   tau,
 } from './toys.mjs';
 
-export const edgeX = 23.73,
-  edgeZ = 14.3;
+export const edgeX = 34,
+  edgeZ = 21;
 export const river = (z) => -0.35 + 0.51 * cos(0.91 * z);
 export const garden = [
   [3.15, 3.42],
@@ -44,7 +44,7 @@ export function buildIsland(scene) {
     ripples = [],
     fish = [],
     clouds = [];
-  const sea = mesh(scene, new T.PlaneGeometry(110, 110), 0x55d6df, 0, -1, 0);
+  const sea = mesh(scene, new T.PlaneGeometry(160, 160), 0x55d6df, 0, -1, 0);
   sea.rotation.x = -PI / 2;
   sea.castShadow = false;
   // A narrow rim of shallows follows the sand.
@@ -63,8 +63,8 @@ export function buildIsland(scene) {
   }
   const glint = new T.CircleGeometry(1, 8).rotateX(-PI / 2);
   for (let i = 0; i < 380; i++) {
-    const x = 70 * (random() - 0.5),
-      z = 68 * (random() - 0.5);
+    const x = 96 * (random() - 0.5),
+      z = 84 * (random() - 0.5);
     if (Math.abs(x) < edgeX && Math.abs(z) < edgeZ) continue;
     mesh(surf, glint, i % 3 ? 0x8ae7ec : 0xb0ffff, x, -0.985, z).scale.set(
       0.18 + random() * 0.33,
@@ -87,8 +87,8 @@ export function buildIsland(scene) {
       shape.quadraticCurveTo(x, -edgeZ, x, 1.18 - edgeZ);
       shape.lineTo(x, edgeZ - 1.18);
       shape.quadraticCurveTo(x, edgeZ, inset, edgeZ);
-      for (let k = 0; k <= 112; k++) {
-        const z = -edgeZ + (2 * edgeZ * k) / 112;
+      for (let k = 0; k <= 168; k++) {
+        const z = -edgeZ + (2 * edgeZ * k) / 168;
         shape.lineTo(river(z) + side * 1.26, -z);
       }
       const geo = new T.ExtrudeGeometry(shape, {

@@ -23,6 +23,38 @@ let context,
   muted = false,
   generation = 0;
 
+// iPadOS may present a desktop Mac user agent. Use media playback on
+// Apple touch devices so effects don't rely on the Web Audio output route.
+const appleTouch =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const media = new Map();
+let useMedia = appleTouch || !(window.AudioContext || window.webkitAudioContext);
+let priorSession;
+function session(on) {
+  if (!appleTouch || !navigator.audioSession) return;
+  try {
+    if (on && priorSession === undefined) {
+      priorSession = navigator.audioSession.type;
+      navigator.audioSession.type = 'playback';
+    } else if (!on && priorSession !== undefined) {
+      navigator.audioSession.type = priorSession;
+      priorSession = undefined;
+    }
+  } catch {
+    /* Older Safari releases can expose a read-only session. */
+  }
+}
+function player(name) {
+  if (!media.has(name)) {
+    const el = new Audio();
+    el.preload = 'auto';
+    el.playsInline = true;
+    el.src = new URL('./sounds/' + name + '.mp3', import.meta.url).href;
+    media.set(name, el);
+  }
+  return media.get(name);
+}
 function load(name) {
   if (!samples.has(name)) {
     const url = new URL('./sounds/' + name + '.wav', import.meta.url);
@@ -67,7 +99,13 @@ function resume() {
 // the game processes the drop, and retry after an iOS audio interruption.
 export function unlock() {
   const Audio = window.AudioContext || window.webkitAudioContext;
-  if (muted || document.hidden || !Audio) return;
+  if (muted || document.hidden) return;
+  session(true);
+  if (useMedia) {
+    for (const name of Object.keys(levels)) player(name);
+    // Keep Web Audio ready for gestures where native media playback is denied.
+    if (!Audio) return;
+  }
   if (!context || context.state === 'closed') {
     try {
       context = new Audio();
@@ -82,7 +120,7 @@ export function unlock() {
     output.release.value = 0.13;
     output.connect(context.destination);
     resume();
-    for (const name of Object.keys(levels)) load(name);
+    if (!useMedia) for (const name of Object.keys(levels)) load(name);
   } else resume();
 }
 for (const event of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
@@ -95,6 +133,8 @@ export function setMuted(value) {
 
 function silence() {
   generation++;
+  session(false);
+  for (const el of media.values()) if (!el.paused) el.pause();
   for (const node of active) node.stop();
   active.clear();
   recent.clear();
@@ -109,12 +149,26 @@ window.addEventListener('pageshow', () => {
 });
 
 export async function sound(name) {
-  if (muted || !context || !levels[name] || document.hidden) return;
+  if (muted || !levels[name] || document.hidden) return;
   const now = performance.now(),
     token = generation;
   const previous = recent.get(name) ?? -Infinity;
   if (now - previous < (name === 'pick' || name === 'drop' ? 85 : name === 'paw' ? 260 : 300)) return;
   recent.set(name, now);
+  if (useMedia) {
+    const el = player(name);
+    try {
+      if (el.currentTime) el.currentTime = 0;
+      await el.play();
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError' || token !== generation || muted) return;
+      // Safari may block audio started by the animation loop (footsteps).
+      // One blocked step shouldn't disable native playback for direct taps.
+      if (name !== 'paw' && context) useMedia = false;
+    }
+  }
+  if (!context) return;
   const buffer = await load(name);
   if (buffer && context.state !== 'running') await waitForActivation(context);
   if (
