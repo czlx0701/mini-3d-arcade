@@ -21,6 +21,8 @@ import {
   tau,
 } from './toys.mjs';
 
+export const edgeX = 23.73,
+  edgeZ = 14.3;
 export const river = (z) => -0.35 + 0.51 * cos(0.91 * z);
 export const garden = [
   [3.15, 3.42],
@@ -46,24 +48,24 @@ export function buildIsland(scene) {
   sea.rotation.x = -PI / 2;
   sea.castShadow = false;
   // A narrow rim of shallows follows the sand.
-  box(surf, 0x8ce8dc, 0, -1.39, 0, 17.32 + 16, 0.86, 12.64, 0.42);
-  box(surf, 0xd1ffeb, 0, -1.38, 0, 16.66 + 16, 0.94, 12, 0.46);
-  box(surf, 0xf6b65d, 0, -0.89, 0, 15.98 + 16, 0.94, 11.34, 0.45);
-  box(surf, 0xffdb85, 0, -0.68, 0, 15.89 + 16, 0.51, 11.21, 0.22);
-  box(surf, 0x2cbfe3, -0.4, -0.41, 0, 4.4, 0.31, 10.85, 0.15);
-  for (const z of [-5.57, 5.57]) {
-    box(surf, 0x2cbfe3, river(z), -0.41, z * 0.967, 2.32, 0.31, 0.62, 0.13);
+  box(surf, 0x8ce8dc, 0, -1.39, 0, 2 * edgeX + 1.86, 0.86, 2 * edgeZ + 2.04, 0.42);
+  box(surf, 0xd1ffeb, 0, -1.38, 0, 2 * edgeX + 1.2, 0.94, 2 * edgeZ + 1.4, 0.46);
+  box(surf, 0xf6b65d, 0, -0.89, 0, 2 * edgeX + 0.52, 0.94, 2 * edgeZ + 0.74, 0.45);
+  box(surf, 0xffdb85, 0, -0.68, 0, 2 * edgeX + 0.43, 0.51, 2 * edgeZ + 0.61, 0.22);
+  box(surf, 0x2cbfe3, -0.4, -0.41, 0, 4.4, 0.31, 2 * edgeZ + 0.25, 0.15);
+  for (const z of [-edgeZ - 0.27, edgeZ + 0.27]) {
+    box(surf, 0x2cbfe3, river(z), -0.41, z - Math.sign(z) * 0.18, 2.32, 0.31, 0.62, 0.13);
     for (let i = -5; i <= 5; i++) {
       const x = river(z) + 0.22 * i;
-      box(surf, i % 3 ? 0x33c6eb : 0x7debfa, x, -0.71, z * 1.025, 0.27, 0.91, 0.28, 0.11);
-      ball(surf, 0xddfff8, x, -0.91, z * 1.067, 0.27, random() * 0.16 + 0.13, 0.25);
+      box(surf, i % 3 ? 0x33c6eb : 0x7debfa, x, -0.71, z + Math.sign(z) * 0.14, 0.27, 0.91, 0.28, 0.11);
+      ball(surf, 0xddfff8, x, -0.91, z + Math.sign(z) * 0.37, 0.27, random() * 0.16 + 0.13, 0.25);
     }
   }
   const glint = new T.CircleGeometry(1, 8).rotateX(-PI / 2);
   for (let i = 0; i < 380; i++) {
-    const x = 38 * (random() - 0.5),
+    const x = 70 * (random() - 0.5),
       z = 68 * (random() - 0.5);
-    if (Math.abs(x) < 8.4 && Math.abs(z) < 6.4) continue;
+    if (Math.abs(x) < edgeX && Math.abs(z) < edgeZ) continue;
     mesh(surf, glint, i % 3 ? 0x8ae7ec : 0xb0ffff, x, -0.985, z).scale.set(
       0.18 + random() * 0.33,
       1,
@@ -78,13 +80,15 @@ export function buildIsland(scene) {
       [0xabe44e, 0.13, -0.13],
     ]) {
       const shape = new T.Shape();
-      shape.moveTo(river(5.3) + side * 1.26, -5.3);
-      shape.lineTo(side * 14.56, -5.3);
-      shape.quadraticCurveTo(side * 15.73, -5.3, side * 15.73, -4.12);
-      shape.lineTo(side * 15.73, 4.12);
-      shape.quadraticCurveTo(side * 15.73, 5.3, side * 14.56, 5.3);
-      for (let k = 0; k <= 42; k++) {
-        const z = -5.3 + (10.6 * k) / 42;
+      const x = side * edgeX,
+        inset = side * (edgeX - 1.18);
+      shape.moveTo(river(edgeZ) + side * 1.26, -edgeZ);
+      shape.lineTo(inset, -edgeZ);
+      shape.quadraticCurveTo(x, -edgeZ, x, 1.18 - edgeZ);
+      shape.lineTo(x, edgeZ - 1.18);
+      shape.quadraticCurveTo(x, edgeZ, inset, edgeZ);
+      for (let k = 0; k <= 112; k++) {
+        const z = -edgeZ + (2 * edgeZ * k) / 112;
         shape.lineTo(river(z) + side * 1.26, -z);
       }
       const geo = new T.ExtrudeGeometry(shape, {
@@ -108,7 +112,7 @@ export function buildIsland(scene) {
       0.12 + 0.25 * random(),
     );
     b.castShadow = false;
-    ripples.push({ b, side: random() * 1.92 - 0.96, phase: random() * 11 });
+    ripples.push({ b, side: random() * 1.92 - 0.96, phase: random() * 2 * edgeZ });
   }
   for (let i = 0; i < 4; i++) {
     const f = group(scene);
@@ -120,8 +124,8 @@ export function buildIsland(scene) {
     fish.push(f);
   }
   for (let i = 0; i < 190; i++) {
-    const x = random() * 14.8 - 7.4,
-      z = random() * 10.1 - 5.05;
+    const x = (random() - 0.5) * edgeX * 2,
+      z = (random() - 0.5) * edgeZ * 2;
     if (Math.abs(x - river(z)) < 1.39) continue;
     mesh(fixed, glint, i % 3 ? 0x96d43e : 0xc6f064, x, 0.012, z).scale.set(
       0.06 + random() * 0.13,
@@ -275,7 +279,7 @@ export function buildIsland(scene) {
     [-13, 4, -3],
     [14, 2, 2],
   ]) {
-    const c = group(scene, x, y, z);
+    const c = group(scene, x * 1.45, y, Math.sign(z) * (edgeZ + 7 + Math.abs(z) * 0.55));
     for (const s of [-1, 0, 1])
       ball(c, 0xfffef6, s * 1.28, 0, 0, 1.25, s ? 0.81 : 1.32, s ? 0.89 : 1.32);
     bake(c).castShadow = false;

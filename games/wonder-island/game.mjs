@@ -1,8 +1,9 @@
+import { clearings } from './clearings.mjs';
 import { shore } from './shore.mjs';
 import { createClues } from './clues.mjs';
 import * as T from '../candy-tail-3d/vendor/three.module.min.js';
 import { createAnimal } from './animals.mjs';
-import { buildIsland, river, garden, trees } from './island.mjs';
+import { buildIsland, edgeX, edgeZ, river, garden, trees } from './island.mjs';
 import { group, ball, box, bake, ring, toy, sin, cos, PI, tau } from './toys.mjs';
 import { sound, unlock, setMuted } from './sounds.mjs';
 
@@ -33,6 +34,9 @@ houseLight.position.set(3.7, 1.6, -0.75);
 scene.add(sun, sky, lantern, houseLight);
 const world = buildIsland(scene);
 const beach = shore(scene);
+const limitX = edgeX - 0.5,
+  limitZ = edgeZ - 0.5;
+const places = clearings(scene);
 const key = 'wonder-stroll-v1';
 let saved;
 try {
@@ -99,23 +103,29 @@ for (const [id, x, z] of [
   positions[id][1] = x;
   positions[id][2] = z;
 }
+// Append new objects so existing saves keep their item ids.
+positions.push(...places.toys);
 const meadow = group(scene);
+const grove = [];
 for (const side of [-1, 1]) {
   for (let j = 0; j < 5; j++) {
     const x = side * (8.3 + j * 1.7),
       z = -3.6 + 0.55 * cos(j * 2),
       r = 1 + 0.35 * sin(j * 4);
-    box(meadow, 0xa77148, x, 0.72, z, 0.42, 1.54, 0.44, 0.16);
+    const tree = group(scene, x, 0, z);
+    grove.push(tree);
+    box(tree, 0xa77148, 0, 0.72, 0, 0.42, 1.54, 0.44, 0.16);
     ball(
-      meadow,
+      tree,
       side < 0 ? [0x62c984, 0x32b785][j % 2] : [0xff9e98, 0xffc562][j % 2],
-      x,
+      0,
       1.85,
-      z,
+      0,
       r,
       r * 1.26,
       r,
     );
+    bake(tree);
     ball(meadow, 0x74cc52, x + 0.45, 0.32, z + 0.6, 0.74, 0.49, 0.64);
   }
   for (let j = 0; j < 21; j++) {
@@ -196,6 +206,7 @@ function save() {
     localStorage.setItem(
       key,
       JSON.stringify({
+        hero: hero.kind,
         night,
         mute,
         flowers,
@@ -212,7 +223,7 @@ function save() {
     );
   } catch {}
 }
-const hero = get('rabbit');
+let hero = animals.find((i) => i.kind === saved?.hero) ?? animals[0];
 let goal = null,
   follow = true,
   stride = 0;
@@ -240,8 +251,8 @@ function view() {
   unit = Math.min(innerWidth / 5.8, innerHeight / 5.7) * zoom;
   w = innerWidth / unit;
   h = innerHeight / unit;
-  px = clamp(px, -15, 15);
-  pz = clamp(pz, -2, 4.8);
+  px = clamp(px, -limitX, limitX);
+  pz = clamp(pz, -limitZ, limitZ);
   Object.assign(camera, { left: -w / 2, right: w / 2, bottom: -h / 2, top: h / 2 });
   camera.position.set(
     px - (portrait ? 43 * cos(angle) : 0),
@@ -351,6 +362,44 @@ document.querySelector('#fit').onclick = () => {
   pz = hero.z;
   view();
 };
+const friend = document.querySelector('#friend'),
+  friends = document.querySelector('#friends');
+const faces = ['🐰', '🐻', '🐿️', '🐱', '🦆', '🐶'];
+function menu(open) {
+  friends.hidden = !open;
+  friend.setAttribute('aria-expanded', open);
+}
+function select(i) {
+  goal = null;
+  hero.model.rotation.y = 0;
+  hero = i;
+  follow = true;
+  friend.textContent = faces[i.id];
+  for (const a of animals) friends.children[a.id].setAttribute('aria-pressed', a === i);
+  menu(false);
+}
+for (const a of animals) {
+  const button = document.createElement('button');
+  button.textContent = faces[a.id];
+  button.setAttribute('aria-label', ['小兔', '小熊', '松鼠', '小猫', '小鸭', '小狗'][a.id]);
+  button.onclick = () => {
+    select(a);
+    react(a);
+    a.love = time + 1;
+    px = a.x;
+    pz = a.z;
+    view();
+    play('pick');
+    save();
+  };
+  friends.append(button);
+}
+friend.onclick = () => menu(friends.hidden);
+canvas.addEventListener('pointerdown', () => menu(false));
+select(hero);
+const halo = ring(scene, 0xfff6aa, 0, 0, 0, 0.65, 0.042);
+halo.rotation.x = -PI / 2;
+halo.castShadow = false;
 ui();
 const effects = [],
   pool = [];
@@ -446,7 +495,11 @@ function separate(i) {
   for (const radius of [0.74, 1.02, 1.31, 1.65]) {
     for (let k = 0; k < 12; k++) {
       const p = { x: i.x + radius * sin((k * PI) / 6), z: i.z + radius * cos((k * PI) / 6) };
-      if (Math.abs(p.x) > 15.18 || Math.abs(p.z) > 4.81 || (p.z < -1.53 && p.x > -1.28 && p.x < 6.15))
+      if (
+        Math.abs(p.x) > limitX ||
+        Math.abs(p.z) > limitZ ||
+        (p.z > -5.4 && p.z < -1.53 && p.x > -1.28 && p.x < 6.15)
+      )
         continue;
       if (water(p) === water(i) && free(p)) {
         Object.assign(i, p);
@@ -459,8 +512,8 @@ function unseat(i) {
   for (const j of items)
     if (j.owner === i.id) {
       j.owner = null;
-      j.x = clamp(i.x + 0.79, -15.2, 15.2);
-      j.z = clamp(i.z + 0.72, -4.87, 4.87);
+      j.x = clamp(i.x + 0.79, -limitX, limitX);
+      j.z = clamp(i.z + 0.72, -limitZ, limitZ);
       separate(j);
       bounce(j);
     }
@@ -486,7 +539,9 @@ function drum(i) {
 }
 function tap(i) {
   if (i.animal) {
-    if (i.sleep || i.until < time) react(i);
+    const changed = hero !== i;
+    select(i);
+    if (changed || i.sleep || i.until < time) react(i);
     else {
       i.sleep = true;
       i.until = 0;
@@ -535,13 +590,19 @@ function shake(g) {
 function scenery(p) {
   const { x, z } = ground(p);
   const sea = ground(p, -1);
-  if (Math.abs(sea.x) > 16.55 || (Math.abs(z) > 5.38 && Math.abs(sea.z) > 6.48)) {
+  if (Math.abs(sea.x) > edgeX + 0.85 || (Math.abs(z) > edgeZ && Math.abs(sea.z) > edgeZ + 1.18)) {
     beach.jump(sea, time);
     play('water');
     return;
   }
   const near = (a, b, y, r) =>
     Math.hypot(p.x - project(a, y, b).x, p.y - project(a, y, b).y) < unit * r;
+  const spinner = places.spinners.find((f) => near(f.position.x, f.position.z, 1.35, 0.66));
+  if (spinner) {
+    places.spin(spinner, time);
+    play('pick');
+    return;
+  }
   for (const [k, [a, b]] of trees.entries())
     if (near(a, b, 2.22, 1.48)) {
       const fruit = items.filter((it) => it.kind === (k ? 'pear' : 'apple'));
@@ -571,7 +632,7 @@ function scenery(p) {
     burst({ x: 0, z: -1.8 }, blue);
     return;
   }
-  if (near(world.house.position.x, world.house.position.z, 1.86, 2.21)) {
+  if (world.house.scale.y > 0.8 && near(world.house.position.x, world.house.position.z, 1.86, 2.21)) {
     doorOpen = !doorOpen;
     play('chime');
     burst(houseLight.position, gold, 7, 1.1);
@@ -584,7 +645,7 @@ function scenery(p) {
       play('bird');
       return;
     }
-  if (water({ x, z }) || Math.abs(x) > 15.7 || Math.abs(z) > 5.38) {
+  if (water({ x, z }) || Math.abs(x) > edgeX || Math.abs(z) > edgeZ) {
     play('water');
     burst({ x, z }, blue, 9, -0.34);
   } else {
@@ -638,7 +699,7 @@ function interact(i, j) {
     if (j.kind === 'drum') drum(j);
     else play('chime');
     i.fall = time + 1;
-    i.z = clamp(j.z + 0.81, -4.9, 4.9);
+    i.z = clamp(j.z + 0.81, -limitZ, limitZ);
     if (i.animal) react(i);
   } else if (j.animal) {
     react(j);
@@ -662,7 +723,7 @@ function interact(i, j) {
 }
 function destination(i, p) {
   const support = i === bridge ? stone : i === stone ? bridge : null;
-  if (support && !water(support) && Math.abs(support.x) < 6.12) {
+  if (support && !water(support) && Math.abs(support.x) < limitX - 1.1) {
     const c = center(support);
     if (Math.hypot(c.x - p.x, c.y - p.y) < unit * 0.78) return { x: support.x, z: support.z };
   }
@@ -674,15 +735,16 @@ function destination(i, p) {
     }
   }
   const t = ground(p);
-  t.x = clamp(t.x, -15.24, 15.24);
-  t.z = clamp(t.z, -4.84, 4.84);
+  t.x = clamp(t.x, -limitX, limitX);
+  t.z = clamp(t.z, -limitZ, limitZ);
   if (i === bridge) {
     if (Math.abs(t.x - river(t.z)) < 1.65) t.x = river(t.z);
-    else t.x = clamp(t.x, -6.1, 6.1);
+    else t.x = clamp(t.x, 1.1 - limitX, limitX - 1.1);
   }
   if (i === stone && t.z < -2.85 && Math.abs(t.x - river(t.z)) < 1.5) return { ...stone.home };
-  if ((i !== stone || t.x > -0.28) && t.z < -1.48 && t.x > -1.3 && t.x < 6.13) t.z = -1.39;
-  if (t.z < -2.29 && t.x < -1.91 && t.x > -16) t.z = -2.21;
+  if (t.z > -5.4 && (i !== stone || t.x > -0.28) && t.z < -1.48 && t.x > -1.3 && t.x < 6.13)
+    t.z = -1.39;
+
   return t;
 }
 function drop(i, p) {
@@ -757,7 +819,7 @@ function go(p) {
 function stroll(dt) {
   if (drag && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
     const start = ground(drag.p);
-    drag.steering = Math.abs(start.x) < 15.7 && Math.abs(start.z) < 5.38;
+    drag.steering = Math.abs(start.x) < edgeX && Math.abs(start.z) < edgeZ;
   }
   if (drag?.steering) go(pointers.get(drag.id));
   mark.visible = !!goal;
@@ -931,7 +993,7 @@ function updateItem(i, dt) {
   }
   const wet = water(i) && !overBridge(i) && i !== bridge && i !== stone;
   if (i === boat && wet && !held && flow > 0.15) {
-    if (i.z > 4.79) i.direction = -1;
+    if (i.z > limitZ - 0.1) i.direction = -1;
     else if (i.z < 1.1) i.direction = 1;
     i.z += dt * flow * (i.direction || 1) * 0.55;
     i.x = river(i.z);
@@ -1035,6 +1097,15 @@ function animate(now) {
   last = now;
   time += dt;
   stroll(dt);
+  places.update(time, dt, hero);
+  // Lower foreground scenery when the followed animal walks behind it.
+  for (const tree of grove) {
+    const dz = tree.position.z - hero.z;
+    const hide = Math.abs(tree.position.x - hero.x) < 1.65 && dz > -0.5 && dz < 6;
+    tree.scale.y += ((hide ? 0.14 : 1) - tree.scale.y) * dt * 8;
+  }
+  const behind = hero.z < -4.8 && hero.z > -11.6 && Math.abs(hero.x - 3.59) < 3;
+  world.house.scale.y += ((behind ? 0.12 : 1) - world.house.scale.y) * dt * 8;
   balance(dt);
   beach.update(time, portrait);
   const open = !(stone.z < -2.6 && water(stone)) || turn > time;
@@ -1065,14 +1136,14 @@ function animate(now) {
   }
   for (const c of world.clouds) c.position.x += dt * 0.29 * cos(time * 0.25 + c.position.z);
   for (const r of world.ripples) {
-    r.phase = (r.phase + dt * (0.24 + flow * 1.48)) % 11;
-    r.b.position.z = r.phase - 5.5;
+    r.phase = (r.phase + dt * (0.24 + flow * 1.48)) % (2 * edgeZ);
+    r.b.position.z = r.phase - edgeZ;
     r.b.position.x = river(r.b.position.z) + r.side;
   }
   world.fish.forEach((f, k) => {
-    const z = 4.98 * sin(0.41 * time + k * 1.71);
+    const z = (edgeZ - 0.7) * sin(0.17 * time + k * 1.71);
     f.position.set(river(z) + 0.61 * sin(k * 3 + time * 1.6), -0.24, z);
-    f.rotation.y = (cos(0.41 * time + k * 1.71) > 0 ? PI : 0) + 0.52 * sin(time * 5 + k);
+    f.rotation.y = (cos(0.17 * time + k * 1.71) > 0 ? PI : 0) + 0.52 * sin(time * 5 + k);
   });
   for (let k = effects.length - 1; k >= 0; k--) {
     const e = effects[k];
@@ -1093,10 +1164,16 @@ function animate(now) {
   for (const i of items) if (i.owner == null) updateItem(i, dt);
   for (const i of items) if (i.owner != null && items[i.owner].owner == null) updateItem(i, dt);
   for (const i of items) if (i.owner != null && items[i.owner].owner != null) updateItem(i, dt);
+  halo.position.copy(hero.g.position);
+  halo.position.y += 0.055;
+  halo.visible = hero.owner == null && drag?.item !== hero;
   clues(time, night, flowers, flow, portrait);
   renderer.shadowMap.autoUpdate = !lightMode;
   if (lightMode && (drag || Math.floor(time * 10) !== Math.floor((time - dt) * 10)))
     renderer.shadowMap.needsUpdate = true;
+  sun.target.position.set(px, 0, pz);
+  sun.target.updateMatrixWorld();
+  sun.position.set(px - 6, 12, pz + 6);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);

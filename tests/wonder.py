@@ -40,7 +40,13 @@ with sync_playwright() as pw:
         page.wait_for_timeout(400)
 
     page.wait_for_timeout(900)
-    assert len(state()['items']) >= 30
+    assert len(state()['items']) >= 70
+    bear=point('bear')
+    page.touchscreen.tap(bear['x'], bear['y'])
+    assert state()['hero']=='bear'
+    page.locator('#friend').tap()
+    page.get_by_role('button', name='小兔').tap()
+    assert state()['hero']=='rabbit'
     hat = item('hat')
     drag('hat', {'x': 120, 'y': 310})
     assert item('hat') != hat
@@ -49,6 +55,11 @@ with sync_playwright() as pw:
     page.wait_for_function("async () => Math.abs((await import('./game.mjs')).screen('rabbit').x - 422) < 10")
     print('Drag, walk and camera follow OK')
 
+    page.locator('#friend').tap()
+    page.get_by_role('button', name='小狗').tap()
+    page.touchscreen.tap(745,292)
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).items[5].x > 7")
+    assert state()['hero']=='dog'
     page.locator('#night').tap()
     page.locator('#mute').tap()
     assert state()['mute'] and state()['night']

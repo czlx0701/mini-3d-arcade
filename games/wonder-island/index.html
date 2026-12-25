@@ -85,6 +85,40 @@
       [aria-pressed='false'] .on {
         display: none;
       }
+      aside {
+        position: fixed;
+        left: max(14px, env(safe-area-inset-left));
+        bottom: max(16px, env(safe-area-inset-bottom));
+      }
+      aside button {
+        font-size: 26px;
+      }
+      #friend::after {
+        content: '↔';
+        position: absolute;
+        right: -6px;
+        bottom: -5px;
+        font: bold 15px/20px sans-serif;
+        color: white;
+        background: #208697;
+        border-radius: 50%;
+        width: 20px;
+      }
+      #friends:not([hidden]) {
+        position: absolute;
+        bottom: 58px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        background: #fafff6ee;
+        border-radius: 24px;
+        padding: 12px;
+        box-shadow: 0 5px 20px #20365133;
+      }
+      #friends [aria-pressed='true'] {
+        background: #ffe68b;
+        border-color: #ffa939;
+      }
       #fallback {
         position: fixed;
         top: 40%;
@@ -128,8 +162,17 @@
         </svg>
       </button>
     </header>
+    <aside>
+      <button
+        id="friend"
+        aria-label="换一个小伙伴"
+        aria-expanded="false"
+        aria-controls="friends"
+      ></button>
+      <div id="friends" hidden></div>
+    </aside>
     <footer>
-      <button id="fit" aria-label="回到小兔身边">
+      <button id="fit" aria-label="回到当前动物身边">
         <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
       </button>
       <button id="minus" aria-label="缩小">
