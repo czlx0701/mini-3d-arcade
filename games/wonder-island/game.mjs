@@ -1,3 +1,4 @@
+import { createKitchen } from './kitchen.mjs';
 import { outings, buildOutings, makeProp, pairs } from './outings.mjs';
 import { favorite, foods, response } from './feeding.mjs';
 import { clearings } from './clearings.mjs';
@@ -48,8 +49,11 @@ try {
 } catch {}
 let night = !!saved?.night,
   mute = !!saved?.mute,
-  music = saved?.music ?? true,
-  doorOpen = !!saved?.doorOpen;
+  music = saved?.music ?? true;
+let kitchen,
+  inside = false,
+  cooking = saved?.cooking;
+const porch = document.querySelector('#porch');
 let flowers = garden.map((_, i) => Number(saved?.flowers?.[i] ?? i === 1));
 const play = (name) => {
   if (!mute) sound(name);
@@ -256,7 +260,7 @@ function save() {
         mute,
         music,
         flowers,
-        doorOpen,
+        cooking,
         items: items.map(({ kind, x, z, owner, sleep, grown, changed }) => ({
           kind,
           x,
@@ -311,6 +315,7 @@ function view() {
   camera.updateMatrixWorld();
 }
 function resize() {
+  kitchen?.resize();
   portrait = false;
   const facing = portrait ? -PI / 2 : 0;
   world.house.rotation.y = world.gear.rotation.y = world.wheel.rotation.y = facing;
@@ -359,6 +364,8 @@ function center(i) {
   return project(p.x, p.y + i.height, p.z);
 }
 export function screen(kind) {
+  if (inside) return kitchen.screen(kind);
+  if (kind === 'door') return project(3.59, 1, -1.92);
   if (kind === 'leftEnd' || kind === 'rightEnd') {
     const p = { x: bridge.x + (kind === 'leftEnd' ? -1.17 : 1.17), z: bridge.z };
     return project(p.x, boardHeight(p), p.z);
@@ -433,7 +440,7 @@ const stops = [
   outings[4],
   outings[1],
   ['🍄', '果树林', -9, 1],
-  ['🏡', '河边小屋', 3, 0.2],
+  ['🏡', '河边小屋', 2.6, 1.15],
   ['🌼', '风车草地', 28, 1],
   outings[2],
   outings[5],
@@ -463,7 +470,14 @@ for (const [icon, title, x, z] of stops) {
 }
 const faces = ['🐰', '🐻', '🐿️', '🐱', '🦆', '🐶'];
 function menu(open) {
-  if (open) showTrips(false);
+  if (open) {
+    showTrips(false);
+    for (const a of animals)
+      friends.children[a.id].classList.toggle(
+        'taster',
+        inside && kitchen.ready && kitchen.likes(a.kind),
+      );
+  }
   friends.hidden = !open;
   friend.setAttribute('aria-expanded', open);
 }
@@ -482,6 +496,13 @@ for (const a of animals) {
   button.setAttribute('aria-label', ['小兔', '小熊', '松鼠', '小猫', '小鸭', '小狗'][a.id]);
   button.onclick = () => {
     select(a);
+    if (inside) {
+      kitchen.select(a.kind);
+      document.body.classList.remove('asking');
+      play('pick');
+      save();
+      return;
+    }
     react(a);
     a.love = time + 1;
     px = a.x;
@@ -497,18 +518,86 @@ canvas.addEventListener('pointerdown', () => {
   menu(false);
   showTrips(false);
 });
+function enterHouse() {
+  if (inside || drag || pinch) return;
+  goal = null;
+  kitchen ??= createKitchen(play, cooking, (next) => {
+    cooking = next;
+    save();
+  });
+  kitchen.select(hero.kind);
+  kitchen.resize();
+  menu(false);
+  showTrips(false);
+  porch.hidden = true;
+  inside = true;
+  document.body.classList.add('inside');
+  canvas.setAttribute('aria-label', '森林厨房。选食材，点烤箱，做好后喂给小伙伴。');
+  renderer.shadowMap.autoUpdate = true;
+  renderer.shadowMap.needsUpdate = true;
+  play('chime');
+}
+function leaveHouse() {
+  if (!inside) return;
+  inside = false;
+  kitchen.cancel();
+  menu(false);
+  document.body.classList.remove('inside', 'asking');
+  canvas.setAttribute('aria-label', '奇妙探索岛。拖动小动物和玩具，点击探索，双指缩放。');
+  for (const b of friends.children) b.classList.remove('taster');
+  Object.assign(hero, { x: 3.59, z: -0.52, owner: null, walk: null, fall: 0 });
+  separate(hero);
+  px = 2.6;
+  pz = 1.15;
+  follow = false;
+  zoom = 1;
+  view();
+  hero.model.rotation.y = 0;
+
+  renderer.shadowMap.needsUpdate = true;
+  react(hero, 'happy', 0.62);
+  play('drop');
+  save();
+}
+function showDoor() {
+  const p = screen('door');
+  const top = p.y - unit * 1.3;
+  porch.hidden =
+    !!drag ||
+    !!pinch ||
+    world.house.scale.y < 0.85 ||
+    p.x < 30 ||
+    p.x > innerWidth - 30 ||
+    p.y < 55 ||
+    p.y > innerHeight - 34;
+  if (!porch.hidden) {
+    porch.style.left = p.x + 'px';
+    porch.style.top = Math.max(86, top) + 'px';
+  }
+}
+porch.onclick = enterHouse;
+document.querySelector('#leave').onclick = leaveHouse;
+document.querySelector('#undo').onclick = () => {
+  if (inside) kitchen.reset();
+};
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') leaveHouse();
+});
 // A drag can suppress the next synthesized click on touch screens. Handle the
 // release directly for fixed controls and retain keyboard/programmatic clicks.
-for (const button of document.querySelectorAll('header button, footer button, #friend, #map')) {
+for (const button of document.querySelectorAll(
+  'header button, footer button, #friend, #map, #leave, #undo, #porch',
+)) {
   const activate = button.onclick;
   button.onpointerup = (event) => {
     if (event.button !== 0 || !event.isPrimary) return;
     const { left, right, top, bottom } = button.getBoundingClientRect();
+    const padding = button === porch ? 16 : 5;
     if (
-      event.clientX >= left &&
-      event.clientX <= right &&
-      event.clientY >= top &&
-      event.clientY <= bottom
+      event.clientX >= left - padding &&
+      event.clientX <= right + padding &&
+      event.clientY >= top - padding &&
+      event.clientY <= bottom + padding
     )
       activate();
   };
@@ -788,9 +877,7 @@ function scenery(p) {
     return;
   }
   if (world.house.scale.y > 0.8 && near(world.house.position.x, world.house.position.z, 1.86, 2.21)) {
-    doorOpen = !doorOpen;
-    play('chime');
-    burst(houseLight.position, gold, 7, 1.1);
+    enterHouse();
     return;
   }
   for (const b of world.bushes)
@@ -1103,6 +1190,7 @@ function cancel() {
 }
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
+  if (inside) return kitchen.down(e);
   goal = null;
   canvas.setPointerCapture(e.pointerId);
   const p = { x: e.clientX, y: e.clientY };
@@ -1112,11 +1200,17 @@ canvas.onpointerdown = (e) => {
     pinch = pair();
     return;
   }
+  const doorway = screen('door');
+  const onDoor =
+    world.house.scale.y > 0.8 &&
+    Math.abs(p.x - doorway.x) < 0.56 * unit &&
+    Math.abs(p.y - doorway.y) < 0.76 * unit;
   const i = nearest(p, (i) => !i.eaten, 0.4);
   drag = {
     start: performance.now(),
     item: i,
     p,
+    onDoor,
     id: e.pointerId,
     px,
     pz,
@@ -1126,6 +1220,7 @@ canvas.onpointerdown = (e) => {
   focusEnd = time + 1.5;
 };
 canvas.onpointermove = (e) => {
+  if (inside) return kitchen.move(e);
   const p = { x: e.clientX, y: e.clientY };
   focus = ground(p);
   focusEnd = time + 1.72;
@@ -1192,12 +1287,13 @@ function positionDrag(i, point) {
   }
 }
 canvas.onpointerup = (e) => {
+  if (inside) return kitchen.up(e);
   pointers.delete(e.pointerId);
   if (!drag || drag.id !== e.pointerId) {
     pinch = null;
     return;
   }
-  const { item: i, moving, p, steering } = drag;
+  const { item: i, moving, p, steering, onDoor } = drag;
   drag = null;
   target.visible = false;
   if (steering) {
@@ -1209,11 +1305,14 @@ canvas.onpointerup = (e) => {
       drop(i, i.animal ? heldPoint(point) : point);
       if (i.animal) follow = false;
     }
-  } else if (i) tap(i);
+  } else if (onDoor && (!i || Math.hypot(center(i).x - p.x, center(i).y - p.y) > 0.54 * unit))
+    enterHouse();
+  else if (i) tap(i);
   else scenery(p);
   save();
 };
 canvas.onpointercancel = (e) => {
+  if (inside) return kitchen.cancel();
   goal = null;
   pointers.delete(e.pointerId);
   cancel();
@@ -1223,6 +1322,7 @@ canvas.onwheel = (e) => {
   zoomTo(zoom * Math.exp(-e.deltaY * 0.0015), e);
 };
 addEventListener('pagehide', () => {
+  kitchen?.cancel();
   cancel();
   pointers.clear();
   save();
@@ -1386,6 +1486,15 @@ function animate(now) {
   }
   const dt = Math.min((now - last) / 1000, 0.08);
   last = now;
+  if (inside) {
+    kitchen.draw(renderer, dt);
+    const ask = kitchen.refusal;
+    if (ask && !document.body.classList.contains('asking')) {
+      menu(true);
+    }
+    document.body.classList.toggle('asking', ask);
+    return;
+  }
   time += dt;
   stroll(dt);
   places.update(time, dt, hero);
@@ -1403,7 +1512,8 @@ function animate(now) {
   flow += (Number(open) - flow) * dt * 2.1;
   world.wheel.rotation.z -= flow * dt * 1.71;
   world.gear.rotation.z += flow * dt * 3.62;
-  world.door.rotation.y += (-1.62 * Number(doorOpen) - world.door.rotation.y) * dt * 6;
+  const atDoor = Math.hypot(hero.x - 3.59, hero.z + 1.92) < 2.3;
+  world.door.rotation.y += (-1.38 * Number(atDoor) - world.door.rotation.y) * dt * 6;
   if (powered !== flow > 0.66) {
     powered = !powered;
     if (powered) {
@@ -1471,6 +1581,7 @@ function animate(now) {
   sun.target.position.set(px, 0, pz);
   sun.target.updateMatrixWorld();
   sun.position.set(px - 6, 12, pz + 6);
+  showDoor();
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);

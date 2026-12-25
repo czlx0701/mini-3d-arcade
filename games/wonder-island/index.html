@@ -129,6 +129,43 @@
         background: #ffe68b;
         border-color: #ffa939;
       }
+      #porch {
+        position: fixed;
+        transform: translate(-50%, -50%);
+        font-size: 26px;
+        border-color: #ffc552;
+      }
+      #porch[hidden],
+      #leave,
+      #undo,
+      .inside #map,
+      .inside footer,
+      .inside #night {
+        display: none;
+      }
+      .inside #leave,
+      .inside #undo {
+        display: grid;
+      }
+      #leave {
+        position: absolute;
+        left: 58px;
+        bottom: 0;
+      }
+      #undo {
+        position: fixed;
+        right: max(14px, env(safe-area-inset-right));
+        bottom: max(16px, env(safe-area-inset-bottom));
+      }
+      #friends .taster {
+        background: #c9ffce;
+        border-color: #47bd83;
+        box-shadow: 0 0 0 3px #6cbf69;
+      }
+      .asking #friend {
+        background: #ffefad;
+        box-shadow: 0 0 0 5px #ffc048;
+      }
       #fallback {
         position: fixed;
         top: 40%;
@@ -151,6 +188,7 @@
   <body>
     <canvas aria-label="奇妙探索岛。拖动小动物和玩具，点击探索，双指缩放。"></canvas>
     <p id="fallback" hidden>请使用支持 WebGL 2 的浏览器打开游戏。</p>
+    <button id="porch" aria-label="进入森林厨房" hidden>🥧</button>
     <header>
       <a href="../../" aria-label="返回游戏厅"
         ><svg viewBox="0 0 24 24"><path d="M11 5 4 12l7 7M4 12h16" /></svg
@@ -189,6 +227,10 @@
         aria-expanded="false"
         aria-controls="friends"
       ></button>
+      <button id="leave" aria-label="走出小屋">🏝️</button>
+      <button id="undo" aria-label="撤回备料或清空成品">
+        <svg viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M4 9h10a6 6 0 0 1 0 12H9" /></svg>
+      </button>
       <div id="friends" hidden></div>
       <button id="map" aria-label="去别处玩" aria-controls="trips" aria-expanded="false">🗺️</button>
       <div id="trips" hidden></div>

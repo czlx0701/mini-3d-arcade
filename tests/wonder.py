@@ -111,6 +111,27 @@ with sync_playwright() as pw:
     page.reload()
     page.wait_for_selector('#music[aria-pressed=false]')
     assert item('sand')['changed']
+    # The same recipe should still be there after leaving and reloading offline.
+    page.locator('#map').tap()
+    page.get_by_role('button', name='河边小屋').tap()
+    page.locator('#porch').tap()
+    page.wait_for_selector('body.inside', state='attached')
+    drag('apple','board')
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).cooking?.recipe[0]==='apple'")
+    page.set_viewport_size(dict(width=390,height=844))
+    page.wait_for_timeout(500)
+    drag('board','oven')
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).cooking.ready")
+    page.locator('#leave').tap()
+    page.reload()
+    page.locator('#porch').tap()
+    assert state()['cooking']['ready']
+    assert state()['hero']=='dog'
+    drag('board','chef')
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).cooking.recipe.length===0")
+    page.locator('#leave').tap()
+    assert item('sand')['changed']
+    print('Door, kitchen drag, bake, offline restore, feeding and exit OK')
     page.locator('a').tap()
     page.get_by_text('可离线游玩').wait_for()
     assert not errors, errors
