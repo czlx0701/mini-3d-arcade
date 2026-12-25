@@ -16,11 +16,11 @@ with sync_playwright() as pw:
     page.goto(base)
     page.get_by_text('可离线游玩').wait_for()
     page.locator('.wonder-island').tap()
-    page.wait_for_function("localStorage.getItem('wonder-island-v1')")
+    page.wait_for_function("localStorage.getItem('wonder-stroll-v1')")
     session = ctx.new_cdp_session(page)
 
     def state():
-        return page.evaluate("JSON.parse(localStorage.getItem('wonder-island-v1'))")
+        return page.evaluate("JSON.parse(localStorage.getItem('wonder-stroll-v1'))")
 
     def item(kind):
         return next(obj for obj in state()['items'] if obj['kind'] == kind)
@@ -41,15 +41,13 @@ with sync_playwright() as pw:
 
     page.wait_for_timeout(900)
     assert len(state()['items']) >= 30
-    stone = item('stone')
-    drag('stone', point('rabbit'))
-    assert item('stone') != stone, state()
-    drag('bridge', 'river')
-    assert abs(item('bridge')['x']) < 1
-    flowers = state()['flowers']
-    drag('can', 'garden')
-    assert flowers != state()['flowers']
-    print('River, bridge and watering OK')
+    hat = item('hat')
+    drag('hat', {'x': 120, 'y': 310})
+    assert item('hat') != hat
+    page.touchscreen.tap(591, 261)
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).items[0].x > -7")
+    page.wait_for_function("async () => Math.abs((await import('./game.mjs')).screen('rabbit').x - 422) < 10")
+    print('Drag, walk and camera follow OK')
 
     page.locator('#night').tap()
     page.locator('#mute').tap()

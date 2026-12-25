@@ -46,10 +46,10 @@ export function buildIsland(scene) {
   sea.rotation.x = -PI / 2;
   sea.castShadow = false;
   // A narrow rim of shallows follows the sand.
-  box(surf, 0x8ce8dc, 0, -1.39, 0, 17.32, 0.86, 12.64, 0.42);
-  box(surf, 0xd1ffeb, 0, -1.38, 0, 16.66, 0.94, 12, 0.46);
-  box(surf, 0xf6b65d, 0, -0.89, 0, 15.98, 0.94, 11.34, 0.45);
-  box(surf, 0xffdb85, 0, -0.68, 0, 15.89, 0.51, 11.21, 0.22);
+  box(surf, 0x8ce8dc, 0, -1.39, 0, 17.32 + 16, 0.86, 12.64, 0.42);
+  box(surf, 0xd1ffeb, 0, -1.38, 0, 16.66 + 16, 0.94, 12, 0.46);
+  box(surf, 0xf6b65d, 0, -0.89, 0, 15.98 + 16, 0.94, 11.34, 0.45);
+  box(surf, 0xffdb85, 0, -0.68, 0, 15.89 + 16, 0.51, 11.21, 0.22);
   box(surf, 0x2cbfe3, -0.4, -0.41, 0, 4.4, 0.31, 10.85, 0.15);
   for (const z of [-5.57, 5.57]) {
     box(surf, 0x2cbfe3, river(z), -0.41, z * 0.967, 2.32, 0.31, 0.62, 0.13);
@@ -79,10 +79,10 @@ export function buildIsland(scene) {
     ]) {
       const shape = new T.Shape();
       shape.moveTo(river(5.3) + side * 1.26, -5.3);
-      shape.lineTo(side * 6.56, -5.3);
-      shape.quadraticCurveTo(side * 7.73, -5.3, side * 7.73, -4.12);
-      shape.lineTo(side * 7.73, 4.12);
-      shape.quadraticCurveTo(side * 7.73, 5.3, side * 6.56, 5.3);
+      shape.lineTo(side * 14.56, -5.3);
+      shape.quadraticCurveTo(side * 15.73, -5.3, side * 15.73, -4.12);
+      shape.lineTo(side * 15.73, 4.12);
+      shape.quadraticCurveTo(side * 15.73, 5.3, side * 14.56, 5.3);
       for (let k = 0; k <= 42; k++) {
         const z = -5.3 + (10.6 * k) / 42;
         shape.lineTo(river(z) + side * 1.26, -z);
@@ -133,13 +133,13 @@ export function buildIsland(scene) {
   for (const [x, z] of [
     [-7, -4.5],
     [-6.95, -1.98],
-    [-7.15, 1.18],
+    [-14.95, 3.85],
     [-6.85, 4.54],
     [-2.4, -4.7],
     [1.75, 4.82],
     [6.92, -4.51],
     [7, -1.86],
-    [7.29, 2.6],
+    [14.92, 1.9],
     [-2.19, 4.71],
   ]) {
     const b = group(scene, x, 0, z);
@@ -166,7 +166,7 @@ export function buildIsland(scene) {
     crowns.push(b);
   }
   for (const side of [-1, 1]) {
-    const x = side * 7.32;
+    const x = side * 15.32;
     for (let j = 0; j < 6; j++) box(fixed, cream, x, 0.46, -4.6 + 0.61 * j, 0.18, 1, 0.36, 0.09);
     for (const h of [0.25, 0.67]) box(fixed, 0xffcc80, x + 0.067 * side, h, -3, 0.17, 0.15, 3.89);
   }

@@ -3,7 +3,7 @@ import { createClues } from './clues.mjs';
 import * as T from '../candy-tail-3d/vendor/three.module.min.js';
 import { createAnimal } from './animals.mjs';
 import { buildIsland, river, garden, trees } from './island.mjs';
-import { group, ball, ring, toy, sin, cos, PI, tau } from './toys.mjs';
+import { group, ball, box, bake, ring, toy, sin, cos, PI, tau } from './toys.mjs';
 import { sound, unlock, setMuted } from './sounds.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -33,7 +33,7 @@ houseLight.position.set(3.7, 1.6, -0.75);
 scene.add(sun, sky, lantern, houseLight);
 const world = buildIsland(scene);
 const beach = shore(scene);
-const key = 'wonder-island-v1';
+const key = 'wonder-stroll-v1';
 let saved;
 try {
   saved = JSON.parse(localStorage.getItem(key));
@@ -79,6 +79,54 @@ const positions = [
   ['acorn', -1.61, 1.68],
   ['pear', 5.64, 4.69],
 ];
+// A picnic clearing to the west and a play area to the east.
+for (const [id, x, z] of [
+  [0, -9, 1],
+  [1, -12.1, -0.5],
+  [11, -10.9, 2.7],
+  [13, -14, 1],
+  [14, -13, 2],
+  [17, 10, 2],
+  [18, -10, -1],
+  [20, -11, 3.5],
+  [21, -13, -1],
+  [24, -14, -2],
+  [25, -8, 3.8],
+  [26, 12, -1],
+  [27, 13, 3],
+  [28, 9, -1],
+]) {
+  positions[id][1] = x;
+  positions[id][2] = z;
+}
+const meadow = group(scene);
+for (const side of [-1, 1]) {
+  for (let j = 0; j < 5; j++) {
+    const x = side * (8.3 + j * 1.7),
+      z = -3.6 + 0.55 * cos(j * 2),
+      r = 1 + 0.35 * sin(j * 4);
+    box(meadow, 0xa77148, x, 0.72, z, 0.42, 1.54, 0.44, 0.16);
+    ball(
+      meadow,
+      side < 0 ? [0x62c984, 0x32b785][j % 2] : [0xff9e98, 0xffc562][j % 2],
+      x,
+      1.85,
+      z,
+      r,
+      r * 1.26,
+      r,
+    );
+    ball(meadow, 0x74cc52, x + 0.45, 0.32, z + 0.6, 0.74, 0.49, 0.64);
+  }
+  for (let j = 0; j < 21; j++) {
+    const x = side * (5 + j * 0.46);
+    ball(meadow, 0xe7ed86, x, 0.012, 1.1 + 0.46 * sin(x), 0.18, 0.018, 0.15);
+    if (j % 3 === 0)
+      for (let k = 0; k < 3; k++)
+        ball(meadow, k ? 0xfffcde : 0xffbb39, x + 0.13 * k, 0.08, 4.1 + 0.23 * cos(x + k), 0.1);
+  }
+}
+bake(meadow);
 const foods = ['apple', 'pear', 'carrot', 'acorn', 'honey', 'fish', 'bone'];
 const favorite = {
   rabbit: 'carrot',
@@ -164,9 +212,13 @@ function save() {
     );
   } catch {}
 }
+const hero = get('rabbit');
+let goal = null,
+  follow = true,
+  stride = 0;
 let zoom = 1,
-  px = 0,
-  pz = 0,
+  px = hero.x,
+  pz = hero.z,
   angle,
   unit,
   w,
@@ -177,25 +229,19 @@ let zoom = 1,
   focusEnd = 0,
   flow = 0,
   turn = 0;
-// Turn the island toward the long side of the device. All saved positions
-// stay in world coordinates, including on a rotation in the middle of a game.
+// Keep the same compass direction when the device rotates.
 let portrait,
   centerY,
   lightMode = false,
   slowFrames = 0;
 function view() {
-  angle = portrait ? 0.94 : 0.72;
-  centerY = portrait ? 0.83 : 1.56;
-  const spanX = portrait ? 15.6 : 16.85,
-    spanZ = portrait ? 12.02 : 12.16;
-  unit =
-    Math.min(innerWidth / (portrait ? spanZ : spanX), innerHeight / (portrait ? spanX : spanZ)) * zoom;
+  angle = 0.49;
+  centerY = 1.05;
+  unit = Math.min(innerWidth / 5.8, innerHeight / 5.7) * zoom;
   w = innerWidth / unit;
   h = innerHeight / unit;
-  const limitX = Math.max(0, (spanX - (portrait ? h : w)) / 2) / (portrait ? sin(angle) : 1);
-  const limitZ = Math.max(0, (spanZ - (portrait ? w : h)) / 2) / (portrait ? 1 : sin(angle));
-  px = clamp(px, -limitX, limitX);
-  pz = clamp(pz, -limitZ, limitZ);
+  px = clamp(px, -15, 15);
+  pz = clamp(pz, -2, 4.8);
   Object.assign(camera, { left: -w / 2, right: w / 2, bottom: -h / 2, top: h / 2 });
   camera.position.set(
     px - (portrait ? 43 * cos(angle) : 0),
@@ -207,7 +253,7 @@ function view() {
   camera.updateMatrixWorld();
 }
 function resize() {
-  portrait = innerWidth < innerHeight * 0.93;
+  portrait = false;
   const facing = portrait ? -PI / 2 : 0;
   world.house.rotation.y = world.gear.rotation.y = world.wheel.rotation.y = facing;
   world.house.scale.setScalar(portrait ? 0.79 : 1);
@@ -265,7 +311,7 @@ export function screen(kind) {
 }
 function zoomTo(value, p = { x: innerWidth / 2, y: innerHeight / 2 }) {
   const before = ground(p);
-  zoom = clamp(value, 1, 3.4);
+  zoom = clamp(value, 0.6, 1.65);
   view();
   const after = ground(p);
   px += before.x - after.x;
@@ -298,7 +344,13 @@ document.querySelector('#mute').onclick = () => {
 };
 document.querySelector('#plus').onclick = () => zoomTo(zoom * 1.38);
 document.querySelector('#minus').onclick = () => zoomTo(zoom / 1.38);
-document.querySelector('#fit').onclick = () => zoomTo(1);
+document.querySelector('#fit').onclick = () => {
+  follow = true;
+  zoom = 1;
+  px = hero.x;
+  pz = hero.z;
+  view();
+};
 ui();
 const effects = [],
   pool = [];
@@ -394,7 +446,7 @@ function separate(i) {
   for (const radius of [0.74, 1.02, 1.31, 1.65]) {
     for (let k = 0; k < 12; k++) {
       const p = { x: i.x + radius * sin((k * PI) / 6), z: i.z + radius * cos((k * PI) / 6) };
-      if (Math.abs(p.x) > 7.18 || Math.abs(p.z) > 4.81 || (p.z < -1.53 && p.x > -1.28 && p.x < 6.15))
+      if (Math.abs(p.x) > 15.18 || Math.abs(p.z) > 4.81 || (p.z < -1.53 && p.x > -1.28 && p.x < 6.15))
         continue;
       if (water(p) === water(i) && free(p)) {
         Object.assign(i, p);
@@ -407,7 +459,7 @@ function unseat(i) {
   for (const j of items)
     if (j.owner === i.id) {
       j.owner = null;
-      j.x = clamp(i.x + 0.79, -7.2, 7.2);
+      j.x = clamp(i.x + 0.79, -15.2, 15.2);
       j.z = clamp(i.z + 0.72, -4.87, 4.87);
       separate(j);
       bounce(j);
@@ -483,7 +535,7 @@ function shake(g) {
 function scenery(p) {
   const { x, z } = ground(p);
   const sea = ground(p, -1);
-  if (Math.abs(sea.x) > 8.55 || Math.abs(sea.z) > 6.48) {
+  if (Math.abs(sea.x) > 16.55 || (Math.abs(z) > 5.38 && Math.abs(sea.z) > 6.48)) {
     beach.jump(sea, time);
     play('water');
     return;
@@ -532,9 +584,11 @@ function scenery(p) {
       play('bird');
       return;
     }
-  if (water({ x, z }) || Math.abs(x) > 7.7 || Math.abs(z) > 5.38) {
+  if (water({ x, z }) || Math.abs(x) > 15.7 || Math.abs(z) > 5.38) {
     play('water');
     burst({ x, z }, blue, 9, -0.34);
+  } else {
+    go(p);
   }
 }
 function nearest(p, available, radius = 0.62) {
@@ -620,7 +674,7 @@ function destination(i, p) {
     }
   }
   const t = ground(p);
-  t.x = clamp(t.x, -7.24, 7.24);
+  t.x = clamp(t.x, -15.24, 15.24);
   t.z = clamp(t.z, -4.84, 4.84);
   if (i === bridge) {
     if (Math.abs(t.x - river(t.z)) < 1.65) t.x = river(t.z);
@@ -628,7 +682,7 @@ function destination(i, p) {
   }
   if (i === stone && t.z < -2.85 && Math.abs(t.x - river(t.z)) < 1.5) return { ...stone.home };
   if ((i !== stone || t.x > -0.28) && t.z < -1.48 && t.x > -1.3 && t.x < 6.13) t.z = -1.39;
-  if (t.z < -2.29 && t.x < -1.91 && t.x > -7) t.z = -2.21;
+  if (t.z < -2.29 && t.x < -1.91 && t.x > -16) t.z = -2.21;
   return t;
 }
 function drop(i, p) {
@@ -690,6 +744,53 @@ function drop(i, p) {
     bounce(i);
   }
 }
+const mark = ring(scene, 0xfff9ad, 0, 0, 0, 0.31, 0.046);
+mark.rotation.x = -PI / 2;
+mark.visible = false;
+function go(p) {
+  hero.owner = null;
+  hero.walk = null;
+  hero.sleep = false;
+  goal = destination(hero, p);
+  follow = true;
+}
+function stroll(dt) {
+  if (drag && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
+    const start = ground(drag.p);
+    drag.steering = Math.abs(start.x) < 15.7 && Math.abs(start.z) < 5.38;
+  }
+  if (drag?.steering) go(pointers.get(drag.id));
+  mark.visible = !!goal;
+  if (goal) {
+    const d = distance(hero, goal),
+      step = Math.min(dt * 3.25, d);
+    mark.position.set(goal.x, 0.05, goal.z);
+    if (d < 0.06) {
+      goal = null;
+      mark.visible = false;
+      if (!drag) save();
+    } else {
+      const dx = (goal.x - hero.x) / d,
+        dz = (goal.z - hero.z) / d;
+      hero.x += dx * step;
+      hero.z += dz * step;
+      hero.model.rotation.y = Math.atan2(dx, dz);
+      stride += step;
+      if (stride > 0.48) {
+        stride = 0;
+        const t = tracks[track++ % tracks.length];
+        t.position.set(hero.x, 0.02, hero.z + (track % 2 ? 0.12 : -0.12));
+        t.end = time + 1.55;
+      }
+    }
+  } else hero.model.rotation.y *= Math.exp(-dt * 9);
+  if (follow && (!drag || drag.steering) && !pinch) {
+    const ease = 1 - Math.exp(-dt * 5);
+    px += (hero.x - px) * ease;
+    pz += (hero.z - pz) * ease;
+    view();
+  }
+}
 const pointers = new Map();
 let pinch = null;
 function pair() {
@@ -704,6 +805,7 @@ function cancel() {
 }
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
+  goal = null;
   canvas.setPointerCapture(e.pointerId);
   const p = { x: e.clientX, y: e.clientY };
   pointers.set(e.pointerId, p);
@@ -712,8 +814,16 @@ canvas.onpointerdown = (e) => {
     pinch = pair();
     return;
   }
-  const i = nearest(p, (i) => !i.eaten);
-  drag = { item: i, p, id: e.pointerId, px, pz, original: i && { x: i.x, z: i.z, owner: i.owner } };
+  const i = nearest(p, (i) => !i.eaten, 0.4);
+  drag = {
+    start: performance.now(),
+    item: i,
+    p,
+    id: e.pointerId,
+    px,
+    pz,
+    original: i && { x: i.x, z: i.z, owner: i.owner },
+  };
   focus = ground(p);
   focusEnd = time + 1.5;
 };
@@ -724,6 +834,7 @@ canvas.onpointermove = (e) => {
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, p);
   if (pinch && pointers.size > 1) {
+    follow = false;
     const next = pair();
     zoomTo((zoom * next.d) / pinch.d, next);
     const d = offset(pinch.x - next.x, pinch.y - next.y);
@@ -736,10 +847,12 @@ canvas.onpointermove = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = p.x - drag.p.x,
     dy = p.y - drag.p.y;
-  if (!drag.moving && Math.hypot(dx, dy) < 4) return;
+  if (drag.steering) return;
+  if (!drag.moving && Math.hypot(dx, dy) < 11) return;
   const i = drag.item;
   if (!i) {
     drag.moving = true;
+    follow = false;
     const d = offset(dx, dy);
     px = drag.px - d.x;
     pz = drag.pz - d.z;
@@ -773,16 +886,21 @@ canvas.onpointerup = (e) => {
     pinch = null;
     return;
   }
-  const { item: i, moving, p } = drag;
+  const { item: i, moving, p, steering } = drag;
   drag = null;
   target.visible = false;
-  if (moving) {
-    if (i) drop(i, { x: e.clientX, y: e.clientY });
+  if (steering) goal = null;
+  else if (moving) {
+    if (i) {
+      drop(i, { x: e.clientX, y: e.clientY });
+      if (i === hero) follow = true;
+    }
   } else if (i) tap(i);
   else scenery(p);
   save();
 };
 canvas.onpointercancel = (e) => {
+  goal = null;
   pointers.delete(e.pointerId);
   cancel();
 };
@@ -884,7 +1002,7 @@ function updateItem(i, dt) {
       ? 'held'
       : i.sleep
         ? 'sleep'
-        : i.walk
+        : i.walk || (i === hero && goal)
           ? 'walk'
           : i.until > time
             ? i.action
@@ -916,6 +1034,7 @@ function animate(now) {
   const dt = Math.min((now - last) / 1000, 0.08);
   last = now;
   time += dt;
+  stroll(dt);
   balance(dt);
   beach.update(time, portrait);
   const open = !(stone.z < -2.6 && water(stone)) || turn > time;
