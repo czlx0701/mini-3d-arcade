@@ -100,6 +100,17 @@ with sync_playwright() as pw:
         assert point('bear') != before
         page.locator('#fit').tap()
         print(w, h, 'OK')
+    # Jump to the beach offline. A spade turns the sand into a castle.
+    page.locator('#map').tap()
+    page.get_by_role('button', name='贝壳沙滩').tap()
+    page.wait_for_timeout(500)
+    drag('spade', 'sand')
+    assert item('sand')['changed']
+    page.locator('#music').tap()
+    assert not state()['music']
+    page.reload()
+    page.wait_for_selector('#music[aria-pressed=false]')
+    assert item('sand')['changed']
     page.locator('a').tap()
     page.get_by_text('可离线游玩').wait_for()
     assert not errors, errors

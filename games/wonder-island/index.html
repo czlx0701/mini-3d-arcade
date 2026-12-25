@@ -104,7 +104,17 @@
         border-radius: 50%;
         width: 20px;
       }
-      #friends:not([hidden]) {
+      #map {
+        position: absolute;
+        left: 58px;
+        bottom: 0;
+      }
+      #music[aria-pressed='true'] {
+        color: #178a76;
+        background: #dcfff3;
+      }
+      #friends:not([hidden]),
+      #trips:not([hidden]) {
         position: absolute;
         bottom: 58px;
         display: grid;
@@ -154,6 +164,16 @@
           <path class="on" d="M20 15A9 9 0 019 3a9.1 9.1 0 1011 12Z" fill="#ffdc70" />
         </svg>
       </button>
+      <button id="music" aria-label="背景音乐" aria-pressed="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M8 17V6l12-3v12M8 10l12-3" />
+          <g fill="currentColor">
+            <ellipse cx="5" cy="18" rx="3" ry="2.3" />
+            <ellipse cx="17" cy="16" rx="3" ry="2.3" />
+          </g>
+          <path class="off" d="M3 3l18 18" stroke="#de6753" />
+        </svg>
+      </button>
       <button id="mute" aria-pressed="false" aria-label="静音">
         <svg viewBox="0 0 24 24">
           <path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor" />
@@ -170,6 +190,8 @@
         aria-controls="friends"
       ></button>
       <div id="friends" hidden></div>
+      <button id="map" aria-label="去别处玩" aria-controls="trips" aria-expanded="false">🗺️</button>
+      <div id="trips" hidden></div>
     </aside>
     <footer>
       <button id="fit" aria-label="回到当前动物身边">

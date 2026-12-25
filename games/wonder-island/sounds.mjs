@@ -45,6 +45,25 @@ function session(on) {
     /* Older Safari releases can expose a read-only session. */
   }
 }
+// The track is mixed quietly in the file because iOS ignores element.volume.
+let musicOn = false,
+  started = false;
+const music = new Audio();
+music.loop = true;
+music.preload = 'none';
+music.playsInline = true;
+music.src = new URL('./sounds/meadow.mp3', import.meta.url).href;
+function syncMusic() {
+  if (!started || !musicOn || muted || document.hidden) {
+    music.pause();
+  } else if (music.paused) {
+    music.play().catch(() => {}); // The next user gesture can retry.
+  }
+}
+export function setMusic(on) {
+  musicOn = on;
+  syncMusic();
+}
 function player(name) {
   if (!media.has(name)) {
     const el = new Audio();
@@ -101,6 +120,8 @@ export function unlock() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (muted || document.hidden) return;
   session(true);
+  started = true;
+  syncMusic();
   if (useMedia) {
     for (const name of Object.keys(levels)) player(name);
     // Keep Web Audio ready for gestures where native media playback is denied.
@@ -132,6 +153,7 @@ export function setMuted(value) {
 }
 
 function silence() {
+  music.pause();
   generation++;
   session(false);
   for (const el of media.values()) if (!el.paused) el.pause();
@@ -141,11 +163,17 @@ function silence() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) silence();
-  else if (!muted) resume();
+  else if (!muted) {
+    resume();
+    syncMusic();
+  }
 });
 window.addEventListener('pagehide', silence);
 window.addEventListener('pageshow', () => {
-  if (!muted) resume();
+  if (!muted) {
+    resume();
+    syncMusic();
+  }
 });
 
 export async function sound(name) {

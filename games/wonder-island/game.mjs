@@ -1,3 +1,4 @@
+import { outings, buildOutings, makeProp, pairs } from './outings.mjs';
 import { favorite, foods, response } from './feeding.mjs';
 import { clearings } from './clearings.mjs';
 import { shore } from './shore.mjs';
@@ -6,7 +7,7 @@ import * as T from '../candy-tail-3d/vendor/three.module.min.js';
 import { createAnimal } from './animals.mjs';
 import { buildIsland, edgeX, edgeZ, river, garden, trees } from './island.mjs';
 import { group, ball, box, bake, ring, toy, sin, cos, PI, tau } from './toys.mjs';
-import { sound, unlock, setMuted } from './sounds.mjs';
+import { sound, unlock, setMuted, setMusic } from './sounds.mjs';
 
 const canvas = document.querySelector('canvas');
 let renderer;
@@ -29,6 +30,8 @@ Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, n
 sun.shadow.normalBias = 0.028;
 sun.shadow.bias = -0.00035;
 const sky = new T.HemisphereLight(0xfff8f8, 0xffdfc6, 1.93);
+const starlight = new T.PointLight(0xffdf81, 0, 5);
+scene.add(starlight);
 const lantern = new T.PointLight(0xffb82a, 0, 4);
 const houseLight = new T.PointLight(0xffbc4f, 0, 6);
 houseLight.position.set(3.7, 1.6, -0.75);
@@ -45,6 +48,7 @@ try {
 } catch {}
 let night = !!saved?.night,
   mute = !!saved?.mute,
+  music = saved?.music ?? true,
   doorOpen = !!saved?.doorOpen;
 let flowers = garden.map((_, i) => Number(saved?.flowers?.[i] ?? i === 1));
 const play = (name) => {
@@ -128,7 +132,7 @@ for (const [id, x, z] of [
   [29, 3.2, 7.3],
 ])
   positions[id] = [positions[id][0], x, z];
-positions.push(...places.toys);
+positions.push(...places.toys, ...buildOutings(scene));
 const meadow = group(scene);
 const grove = [];
 for (const side of [-1, 1]) {
@@ -165,7 +169,7 @@ const items = positions.map(([kind, x, z], id) => {
   const animal = id < 6,
     g = group(scene),
     model = animal ? createAnimal(kind) : new T.Group();
-  if (!animal) toy(model, kind);
+  if (!animal && !makeProp(model, kind)) toy(model, kind);
   g.add(model);
   if (animal) {
     model.scale.setScalar(1.18);
@@ -175,7 +179,7 @@ const items = positions.map(([kind, x, z], id) => {
   }
   const a = saved?.items?.[id];
   // Only migrate untouched defaults once. Keep every hand-placed object and stack.
-  const [, oldX, oldZ] = oldHomes[id];
+  const [, oldX, oldZ] = oldHomes[id] ?? [kind, x, z];
   const untouched =
     !saved?.wideIsland &&
     a?.owner == null &&
@@ -195,11 +199,22 @@ const items = positions.map(([kind, x, z], id) => {
     x: valid ? a.x : x,
     z: valid ? a.z : z,
     grown: !!a?.grown,
+    changed: !!a?.changed,
     owner: valid ? a.owner : null,
     sleep: !!a?.sleep,
     height: animal
       ? 0.96
-      : ({ bridge: 0.16, stone: 0.47, boat: 0.59, can: 0.47, bone: 0.16, hat: 0.22 }[kind] ?? 0.38),
+      : ({
+          bridge: 0.16,
+          snowman: 1,
+          sand: 0.42,
+          moon: 0.8,
+          stone: 0.47,
+          boat: 0.59,
+          can: 0.47,
+          bone: 0.16,
+          hat: 0.22,
+        }[kind] ?? 0.38),
     action: 'idle',
     until: 0,
     bounce: 0,
@@ -213,8 +228,12 @@ const stone = get('stone'),
   bridge = get('bridge'),
   boat = get('boat');
 // Stacks always go from a lighter object to a heavier base.
+function plugsIn(i, j) {
+  return (i.kind === 'star' || i.kind === 'carrot') && pairs[i.kind] === j?.kind;
+}
 function fits(i, j) {
   if (!j || i === j) return false;
+  if (plugsIn(i, j)) return j.changed;
   if (j.animal) return i.kind === 'hat';
   if (j === boat) return i.animal;
   if (j.kind === 'basket') return foods.includes(i.kind);
@@ -235,15 +254,17 @@ function save() {
         hero: hero.kind,
         night,
         mute,
+        music,
         flowers,
         doorOpen,
-        items: items.map(({ kind, x, z, owner, sleep, grown }) => ({
+        items: items.map(({ kind, x, z, owner, sleep, grown, changed }) => ({
           kind,
           x,
           z,
           owner,
           sleep,
           grown,
+          changed,
         })),
       }),
     );
@@ -357,7 +378,8 @@ function zoomTo(value, p = { x: innerWidth / 2, y: innerHeight / 2 }) {
 }
 function ui() {
   setMuted(mute);
-  for (const [id, v] of Object.entries({ night, mute }))
+  setMusic(music);
+  for (const [id, v] of Object.entries({ night, mute, music }))
     document.getElementById(id).setAttribute('aria-pressed', v);
   sun.color.set(night ? 0x9cafff : 0xfff0db);
   sky.color.set(night ? 0x849eff : 0xfff8f8);
@@ -371,6 +393,10 @@ document.querySelector('#night').onclick = () => {
   animals.forEach((a) => (a.sleep = night));
   ui();
   play('chime');
+};
+document.querySelector('#music').onclick = () => {
+  music = !music;
+  ui();
 };
 document.querySelector('#mute').onclick = () => {
   mute = !mute;
@@ -391,8 +417,53 @@ document.querySelector('#fit').onclick = () => {
 };
 const friend = document.querySelector('#friend'),
   friends = document.querySelector('#friends');
+const mapButton = document.querySelector('#map'),
+  trips = document.querySelector('#trips');
+function showTrips(open) {
+  trips.hidden = !open;
+  mapButton.setAttribute('aria-expanded', open);
+}
+function toggleTrips() {
+  menu(false);
+  showTrips(trips.hidden);
+}
+mapButton.onclick = toggleTrips;
+const stops = [
+  outings[0],
+  outings[4],
+  outings[1],
+  ['🍄', '果树林', -9, 1],
+  ['🏡', '河边小屋', 3, 0.2],
+  ['🌼', '风车草地', 28, 1],
+  outings[2],
+  outings[5],
+  outings[3],
+];
+for (const [icon, title, x, z] of stops) {
+  const b = document.createElement('button');
+  b.textContent = icon;
+  b.setAttribute('aria-label', title);
+  b.onclick = () => {
+    if (drag || pinch) return;
+    showTrips(false);
+    goal = null;
+    Object.assign(hero, { x, z, owner: null, walk: null, fall: 0 });
+    separate(hero);
+    hero.model.rotation.y = 0;
+    px = hero.x;
+    pz = hero.z;
+    follow = true;
+    zoom = 1;
+    view();
+    react(hero, 'happy', 0.5);
+    play('chime');
+    save();
+  };
+  trips.append(b);
+}
 const faces = ['🐰', '🐻', '🐿️', '🐱', '🦆', '🐶'];
 function menu(open) {
+  if (open) showTrips(false);
   friends.hidden = !open;
   friend.setAttribute('aria-expanded', open);
 }
@@ -422,7 +493,29 @@ for (const a of animals) {
   friends.append(button);
 }
 friend.onclick = () => menu(friends.hidden);
-canvas.addEventListener('pointerdown', () => menu(false));
+canvas.addEventListener('pointerdown', () => {
+  menu(false);
+  showTrips(false);
+});
+// A drag can suppress the next synthesized click on touch screens. Handle the
+// release directly for fixed controls and retain keyboard/programmatic clicks.
+for (const button of document.querySelectorAll('header button, footer button, #friend, #map')) {
+  const activate = button.onclick;
+  button.onpointerup = (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    if (
+      event.clientX >= left &&
+      event.clientX <= right &&
+      event.clientY >= top &&
+      event.clientY <= bottom
+    )
+      activate();
+  };
+  button.onclick = (event) => {
+    if (event.detail === 0) activate();
+  };
+}
 select(hero);
 const halo = ring(scene, 0xfff6aa, 0, 0, 0, 0.65, 0.042);
 halo.rotation.x = -PI / 2;
@@ -458,6 +551,26 @@ function burst(p, mat = gold, n = 9, base = 0.52) {
 const target = ring(scene, white, 0, 0, 0, 0.64, 0.044);
 target.rotation.x = PI / 2;
 target.visible = target.castShadow = false;
+const hints = items
+  .filter((i) => i.model.userData.surprise)
+  .map((item) => {
+    const halo = ring(scene, gold, 0, 0, 0, 0.74, 0.035);
+    halo.rotation.x = -PI / 2;
+    halo.castShadow = false;
+    return { item, halo };
+  });
+function hintPairs() {
+  const tool = drag?.moving ? drag.item : items.find((i) => i.hint > time);
+  for (const { item, halo } of hints) {
+    halo.visible =
+      !!tool && pairs[tool.kind] === item.kind && !item.changed && distance(tool, item) < 7;
+    if (halo.visible) {
+      halo.position.copy(item.g.position);
+      halo.position.y += 0.11;
+      halo.scale.setScalar(1 + 0.09 * sin(time * 6));
+    }
+  }
+}
 const tracks = Array.from({ length: 14 }, () => {
   const t = ball(scene, 0x82b942, 0, 0.016, 0, 0.098, 0.016, 0.145);
   t.castShadow = t.visible = false;
@@ -564,7 +677,22 @@ function drum(i) {
   });
   burst(i, gold);
 }
+function transform(i) {
+  i.changed = !i.changed;
+  if (!i.changed) unseat(i);
+  bounce(i);
+  if (i.changed) burst(i, i.kind === 'cup' ? white : gold, 6, 0.88);
+  play(i.kind === 'cup' ? 'water' : i.changed ? 'chime' : 'drop');
+  for (const a of animals) if (!a.sleep && distance(a, i) < 3) react(a, 'happy', 0.57);
+}
 function tap(i) {
+  if (i.model.userData.surprise && (i.changed || i.kind === 'shell')) {
+    transform(i);
+    return;
+  }
+  if (pairs[i.kind]) {
+    i.hint = time + 1.8;
+  }
   if (i.animal) {
     const changed = hero !== i;
     select(i);
@@ -683,7 +811,7 @@ function nearest(p, available, radius = 0.62) {
   let best = null,
     d = Infinity;
   for (const i of items) {
-    if (!available(i)) continue;
+    if (!i.g.visible || !available(i)) continue;
     const c = center(i);
     const dx = Math.max(0, Math.abs(c.x - p.x) - (i === bridge && !portrait ? unit * 1.04 : 0));
     const dy = Math.max(
@@ -739,7 +867,22 @@ function offer(item, animal) {
   burst(animal, loved ? pink : gold, loved ? 7 : 4, 1.72);
 }
 function interact(i, j) {
-  if (i.kind === 'can' && j.kind === 'seed') {
+  if (pairs[i.kind] === j.kind) {
+    if (!j.changed) {
+      transform(j);
+      if (plugsIn(i, j)) {
+        i.owner = j.id;
+        i.x = j.x;
+        i.z = j.z;
+        return true;
+      }
+    } else {
+      bounce(j);
+      play('pick');
+    }
+    if (i.kind === 'pot') i.pour = time + 0.73;
+    beside(i, j);
+  } else if (i.kind === 'can' && j.kind === 'seed') {
     j.grown = true;
     i.pour = time + 0.73;
     burst(j, blue, 6, 1.14);
@@ -814,7 +957,8 @@ function receiver(i, p) {
       j !== i &&
       j.owner !== i.id &&
       !j.eaten &&
-      (fits(i, j) ||
+      (pairs[i.kind] === j.kind ||
+        fits(i, j) ||
         j.animal ||
         j.kind === 'drum' ||
         j.kind === 'mushroom' ||
@@ -1091,6 +1235,12 @@ function updateItem(i, dt) {
   const held = drag?.item === i && drag.moving;
   const g = i.g,
     base = items[i.owner];
+  g.visible = !plugsIn(i, base);
+  if (!g.visible) {
+    i.x = base.x;
+    i.z = base.z;
+    return;
+  }
   if (i.walk) {
     i.x += (i.walk.x - i.x) * dt * 4;
     if (distance(i, i.walk) < 0.055) {
@@ -1167,6 +1317,12 @@ function updateItem(i, dt) {
     g.position.x += (i.roll.x - i.x) * (1 - phase) ** 2;
     g.rotation.z = (i.roll.x - i.x) * phase * 2.45;
     if (phase === 1) i.roll = null;
+  }
+  if (i.model.userData.surprise) {
+    const prop = i.model.userData.surprise;
+    prop.visible = i.changed;
+    if (i.kind === 'cup') prop.position.y = 0.012 + 0.012 * sin(time * 5);
+    if (i.kind === 'moon') prop.rotation.z = 0.1 * sin(time * 2);
   }
   g.scale.setScalar(scale * (held ? 1.12 : 1));
   if (!i.roll) {
@@ -1260,6 +1416,11 @@ function animate(now) {
   lantern.position.copy(get('lamp').g.position);
   lantern.position.y += 0.81;
   lantern.intensity = night ? 5 : 0;
+  const moon = get('moon');
+  starlight.position.copy(moon.g.position);
+  starlight.position.y += 1.42;
+  starlight.position.z += 0.86;
+  starlight.intensity = moon.changed ? 4.5 + sin(time * 3) : 0;
   for (const [k, f] of world.flowers.entries()) {
     f.scale.setScalar(f.scale.x + ((flowers[k] ? 1 : 0.29) - f.scale.x) * dt * 5);
     f.rotation.z = 0.093 * sin(time * 2 + k);
@@ -1302,6 +1463,7 @@ function animate(now) {
   halo.position.copy(hero.g.position);
   halo.position.y += 0.055;
   halo.visible = hero.owner == null && drag?.item !== hero;
+  hintPairs();
   clues(time, night, flowers, flow, portrait, center, unit);
   renderer.shadowMap.autoUpdate = !lightMode;
   if (lightMode && (drag || Math.floor(time * 10) !== Math.floor((time - dt) * 10)))

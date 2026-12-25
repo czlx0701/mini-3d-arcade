@@ -21,8 +21,8 @@ import {
   tau,
 } from './toys.mjs';
 
-export const edgeX = 34,
-  edgeZ = 21;
+export const edgeX = 45,
+  edgeZ = 29;
 export const river = (z) => -0.35 + 0.51 * cos(0.91 * z);
 export const garden = [
   [3.15, 3.42],
@@ -87,8 +87,8 @@ export function buildIsland(scene) {
       shape.quadraticCurveTo(x, -edgeZ, x, 1.18 - edgeZ);
       shape.lineTo(x, edgeZ - 1.18);
       shape.quadraticCurveTo(x, edgeZ, inset, edgeZ);
-      for (let k = 0; k <= 168; k++) {
-        const z = -edgeZ + (2 * edgeZ * k) / 168;
+      for (let k = 0; k <= 232; k++) {
+        const z = -edgeZ + (2 * edgeZ * k) / 232;
         shape.lineTo(river(z) + side * 1.26, -z);
       }
       const geo = new T.ExtrudeGeometry(shape, {
