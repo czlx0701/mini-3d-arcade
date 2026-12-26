@@ -163,3 +163,61 @@ export function createClues(scene, get, animals) {
     }
   };
 }
+
+// Small discoveries in the spaces between the mapped destinations.
+export function flowerTrails(scene, play) {
+  const patches = [
+    [-9, 7],
+    [9, -8],
+    [-19, -15],
+    [19, 15],
+    [26, -7],
+    [-26, 8],
+  ].map(([x, z], j) => {
+    const color = [0xff789d, 0xb59aff, 0xffc34d][j % 3];
+    const root = group(scene, x, 0, z);
+    const flowers = Array.from({ length: 9 }, (_, k) => {
+      const a = 2.4 * k,
+        r = 0.62 * Math.sqrt(k);
+      const f = blossom(root, k % 3 ? color : 0xfff0cf, sin(a) * r, 0.15, cos(a) * r, 0.3);
+      bake(f).castShadow = false;
+      return f;
+    });
+    return { x, z, root, flowers, fly: butterfly(root, color), start: -100, inside: false };
+  });
+  return (hero, t, portrait) => {
+    for (const p of patches) {
+      const dx = hero.x - p.x,
+        dz = hero.z - p.z,
+        d = Math.hypot(dx, dz);
+      p.root.visible = d < 21;
+      if (d > 4) p.inside = false;
+      if (!p.root.visible) continue;
+      if (!p.inside && d < 2.4 && t - p.start > 6) {
+        p.start = t;
+        p.inside = true;
+        play('bird');
+      }
+      const age = t - p.start;
+      const follow =
+        T.MathUtils.smoothstep(age, 0, 1.1) *
+        (1 - T.MathUtils.smoothstep(age, 3, 5)) *
+        (1 - T.MathUtils.smoothstep(d, 7, 11));
+      p.fly(
+        t,
+        follow * dx + 1.3 * sin(t * 2),
+        0.72 + 1.35 * follow + 0.23 * cos(t * 4),
+        follow * dz + 0.8 * cos(t * 2),
+        portrait,
+      );
+      p.flowers.forEach((f, k) => {
+        const phase = age - k * 0.1;
+        const bloom =
+          T.MathUtils.smoothstep(phase, 0, 0.36) * (1 - T.MathUtils.smoothstep(phase, 5, 6));
+        f.scale.setScalar(0.39 + 0.73 * bloom);
+        f.position.y = 0.11 + 0.17 * bloom;
+        f.rotation.z = 0.18 * sin(t * 3 + k);
+      });
+    }
+  };
+}

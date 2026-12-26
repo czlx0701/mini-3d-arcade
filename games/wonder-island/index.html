@@ -104,6 +104,27 @@
         border-radius: 50%;
         width: 20px;
       }
+      #bag {
+        position: absolute;
+        left: 116px;
+        bottom: 0;
+      }
+      #bag.full::after {
+        content: '🎒';
+        position: absolute;
+        right: -5px;
+        bottom: -6px;
+        font-size: 18px;
+      }
+      @media (max-width: 375px) {
+        #bag {
+          left: 0;
+          bottom: 58px;
+        }
+        aside:has([aria-expanded='true']) #bag {
+          display: none;
+        }
+      }
       #map {
         position: absolute;
         left: 58px;
@@ -138,13 +159,14 @@
       #porch[hidden],
       #leave,
       #undo,
+      .inside #bag,
       .inside #map,
       .inside footer,
       .inside #night {
         display: none;
       }
       .inside #leave,
-      .inside #undo {
+      .inside[data-room='kitchen'] #undo {
         display: grid;
       }
       #leave {
@@ -165,6 +187,47 @@
       .asking #friend {
         background: #ffefad;
         box-shadow: 0 0 0 5px #ffc048;
+      }
+      #rooms {
+        display: none;
+      }
+      .inside #rooms {
+        display: flex;
+        position: fixed;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        gap: 7px;
+      }
+      #rooms button {
+        font-size: 24px;
+      }
+      #rooms [aria-pressed='true'] {
+        background: #ffe793;
+        border-color: #ffa736;
+        transform: translateY(-4px);
+      }
+      @media (max-width: 460px) {
+        .inside #rooms {
+          top: max(12px, env(safe-area-inset-top));
+          bottom: auto;
+          left: calc(50% - 24px);
+          gap: 3px;
+        }
+        #rooms button {
+          width: clamp(35px, 11.6vw, 45px);
+          height: clamp(38px, 11.6vw, 45px);
+          font-size: 21px;
+        }
+        .inside header {
+          gap: 4px;
+          left: 7px;
+          right: 7px;
+        }
+        .inside header :is(a, button) {
+          width: clamp(36px, 11.6vw, 45px);
+          height: clamp(38px, 11.6vw, 45px);
+        }
       }
       #fallback {
         position: fixed;
@@ -220,6 +283,12 @@
         </svg>
       </button>
     </header>
+    <nav id="rooms" aria-label="选择房间">
+      <button data-room="kitchen" aria-label="森林厨房">🥧</button>
+      <button data-room="lounge" aria-label="玩具客厅">🧸</button>
+      <button data-room="bath" aria-label="泡泡浴室">🛁</button>
+      <button data-room="bed" aria-label="星星卧室">🛏️</button>
+    </nav>
     <aside>
       <button
         id="friend"
@@ -233,6 +302,7 @@
       </button>
       <div id="friends" hidden></div>
       <button id="map" aria-label="去别处玩" aria-controls="trips" aria-expanded="false">🗺️</button>
+      <button id="bag" aria-label="小背包">🎒</button>
       <div id="trips" hidden></div>
     </aside>
     <footer>

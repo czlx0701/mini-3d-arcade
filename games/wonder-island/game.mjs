@@ -1,9 +1,11 @@
+import { clear, route } from './navigation.mjs';
+import { makeRoom } from './rooms.mjs';
 import { createKitchen } from './kitchen.mjs';
 import { outings, buildOutings, makeProp, pairs } from './outings.mjs';
 import { favorite, foods, response } from './feeding.mjs';
 import { clearings } from './clearings.mjs';
 import { shore } from './shore.mjs';
-import { createClues } from './clues.mjs';
+import { createClues, flowerTrails } from './clues.mjs';
 import * as T from '../candy-tail-3d/vendor/three.module.min.js';
 import { createAnimal } from './animals.mjs';
 import { buildIsland, edgeX, edgeZ, river, garden, trees } from './island.mjs';
@@ -53,6 +55,9 @@ let night = !!saved?.night,
 let kitchen,
   inside = false,
   cooking = saved?.cooking;
+const home = saved?.home ?? { pets: {} };
+const rooms = new Map();
+let activeRoom;
 const porch = document.querySelector('#porch');
 let flowers = garden.map((_, i) => Number(saved?.flowers?.[i] ?? i === 1));
 const play = (name) => {
@@ -249,18 +254,96 @@ for (const i of items) {
   else occupied.add(i.owner);
 }
 const clues = createClues(scene, get, animals);
+const trails = flowerTrails(scene, play);
+const bag = document.querySelector('#bag');
+const icons = {
+  ball: '⚽',
+  apple: '🍎',
+  pear: '🍐',
+  carrot: '🥕',
+  honey: '🍯',
+  acorn: '🌰',
+  fish: '🐟',
+  bone: '🦴',
+  hat: '🎩',
+  basket: '🧺',
+  lamp: '🏮',
+  seed: '🌱',
+  mushroom: '🍄',
+  block: '🧱',
+  drum: '🥁',
+  pot: '🫖',
+  cup: '🍵',
+  spade: '🪏',
+  shell: '🐚',
+  star: '⭐',
+  can: '🚿',
+};
+function portable(i) {
+  return (
+    i &&
+    Object.hasOwn(icons, i.kind) &&
+    i.owner == null &&
+    !i.eaten &&
+    !items.some((j) => j.owner === i.id)
+  );
+}
+let packed = portable(items[saved?.packed]) ? items[saved.packed] : null;
+function showBag() {
+  bag.textContent = packed ? icons[packed.kind] : '🎒';
+  bag.setAttribute('aria-label', packed ? '放到动物身边' : '收起身边的玩具');
+  bag.classList.toggle('full', !!packed);
+  if (packed) packed.g.visible = false;
+}
+showBag();
+function inBag(p) {
+  const b = bag.getBoundingClientRect();
+  return Math.hypot(p.x - b.x - b.width / 2, p.y - b.y - b.height / 2) < 39;
+}
+function pack(i) {
+  packed = i;
+  i.roll = i.push = null;
+  play('pick');
+  showBag();
+}
+bag.onclick = () => {
+  if (drag || pinch) return;
+  unlock();
+  if (packed) {
+    const i = packed;
+    packed = null;
+    Object.assign(i, { x: hero.x + 0.95, z: hero.z + 0.72 });
+    separate(i);
+    i.g.visible = true;
+    bounce(i);
+    burst(i, gold, 5);
+    play('drop');
+    showBag();
+  } else {
+    const closest = items.filter(portable).sort((a, b) => distance(hero, a) - distance(hero, b))[0];
+    if (closest && distance(hero, closest) < 3) pack(closest);
+    else
+      bag.animate(
+        [{ transform: 'rotate(-12deg)' }, { transform: 'rotate(12deg)' }, { transform: 'none' }],
+        300,
+      );
+  }
+  save();
+};
 function save() {
   try {
     localStorage.setItem(
       key,
       JSON.stringify({
         wideIsland: true,
+        packed: packed?.id,
         hero: hero.kind,
         night,
         mute,
         music,
         flowers,
         cooking,
+        home,
         items: items.map(({ kind, x, z, owner, sleep, grown, changed }) => ({
           kind,
           x,
@@ -315,7 +398,7 @@ function view() {
   camera.updateMatrixWorld();
 }
 function resize() {
-  kitchen?.resize();
+  activeRoom?.resize();
   portrait = false;
   const facing = portrait ? -PI / 2 : 0;
   world.house.rotation.y = world.gear.rotation.y = world.wheel.rotation.y = facing;
@@ -364,7 +447,7 @@ function center(i) {
   return project(p.x, p.y + i.height, p.z);
 }
 export function screen(kind) {
-  if (inside) return kitchen.screen(kind);
+  if (inside) return activeRoom.screen(kind);
   if (kind === 'door') return project(3.59, 1, -1.92);
   if (kind === 'leftEnd' || kind === 'rightEnd') {
     const p = { x: bridge.x + (kind === 'leftEnd' ? -1.17 : 1.17), z: bridge.z };
@@ -475,7 +558,7 @@ function menu(open) {
     for (const a of animals)
       friends.children[a.id].classList.toggle(
         'taster',
-        inside && kitchen.ready && kitchen.likes(a.kind),
+        inside && activeRoom === kitchen && kitchen.ready && kitchen.likes(a.kind),
       );
   }
   friends.hidden = !open;
@@ -497,7 +580,7 @@ for (const a of animals) {
   button.onclick = () => {
     select(a);
     if (inside) {
-      kitchen.select(a.kind);
+      activeRoom.select(a.kind);
       document.body.classList.remove('asking');
       play('pick');
       save();
@@ -525,22 +608,46 @@ function enterHouse() {
     cooking = next;
     save();
   });
-  kitchen.select(hero.kind);
-  kitchen.resize();
+  rooms.set('kitchen', kitchen);
   menu(false);
   showTrips(false);
   porch.hidden = true;
   inside = true;
   document.body.classList.add('inside');
-  canvas.setAttribute('aria-label', '森林厨房。选食材，点烤箱，做好后喂给小伙伴。');
+  switchRoom('kitchen');
   renderer.shadowMap.autoUpdate = true;
   renderer.shadowMap.needsUpdate = true;
   play('chime');
 }
+const roomButtons = document.querySelectorAll('#rooms button');
+function switchRoom(id) {
+  activeRoom?.cancel();
+  if (!rooms.has(id)) rooms.set(id, makeRoom(id, home, play, save));
+  activeRoom = rooms.get(id);
+  activeRoom.select(hero.kind);
+  activeRoom.resize();
+  menu(false);
+  document.body.classList.remove('asking');
+  document.body.dataset.room = id;
+  for (const b of roomButtons) {
+    const current = b.dataset.room === id;
+    b.setAttribute('aria-pressed', current);
+    if (current) canvas.setAttribute('aria-label', b.getAttribute('aria-label'));
+  }
+  renderer.shadowMap.needsUpdate = true;
+}
+for (const b of roomButtons)
+  b.onclick = () => {
+    if (inside && b.dataset.room !== document.body.dataset.room) {
+      switchRoom(b.dataset.room);
+      play('pick');
+    }
+  };
 function leaveHouse() {
   if (!inside) return;
   inside = false;
-  kitchen.cancel();
+  activeRoom.cancel();
+  delete document.body.dataset.room;
   menu(false);
   document.body.classList.remove('inside', 'asking');
   canvas.setAttribute('aria-label', '奇妙探索岛。拖动小动物和玩具，点击探索，双指缩放。');
@@ -578,7 +685,7 @@ function showDoor() {
 porch.onclick = enterHouse;
 document.querySelector('#leave').onclick = leaveHouse;
 document.querySelector('#undo').onclick = () => {
-  if (inside) kitchen.reset();
+  if (inside && activeRoom === kitchen) kitchen.reset();
 };
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') leaveHouse();
@@ -586,7 +693,7 @@ addEventListener('keydown', (e) => {
 // A drag can suppress the next synthesized click on touch screens. Handle the
 // release directly for fixed controls and retain keyboard/programmatic clicks.
 for (const button of document.querySelectorAll(
-  'header button, footer button, #friend, #map, #leave, #undo, #porch',
+  'header button, footer button, #friend, #map, #bag, #leave, #undo, #porch, #rooms button',
 )) {
   const activate = button.onclick;
   button.onpointerup = (event) => {
@@ -649,7 +756,7 @@ const hints = items
     return { item, halo };
   });
 function hintPairs() {
-  const tool = drag?.moving ? drag.item : items.find((i) => i.hint > time);
+  const tool = drag?.moving ? drag.item : items.find((i) => i !== packed && i.hint > time);
   for (const { item, halo } of hints) {
     halo.visible =
       !!tool && pairs[tool.kind] === item.kind && !item.changed && distance(tool, item) < 7;
@@ -697,7 +804,7 @@ function balance(dt) {
   }
   let torque = 0;
   for (const i of items) {
-    if (!overBridge(i) || i === drag?.item || i.owner != null || i.eaten) continue;
+    if (i === packed || !overBridge(i) || i === drag?.item || i.owner != null || i.eaten) continue;
     const weight = i.kind === 'bear' ? 2 : i.animal ? 1 : 0.54;
     torque += (i.x - bridge.x) * weight;
   }
@@ -713,29 +820,83 @@ function react(a, action = 'happy', length = 1.13) {
 function bounce(i) {
   i.bounce = time + 0.63;
 }
-// Preserve the chosen bank, favouring a nearby free spot over stacking
-// unrelated objects. A bridge can carry many objects side by side.
+const terrain = [];
+function solid(x, z, r) {
+  terrain.push({ x, z, r });
+}
+for (const [x, z] of trees) solid(x, z, 0.36);
+for (const g of grove) solid(g.position.x, g.position.z, 0.32);
+for (const g of world.bushes) solid(g.position.x, g.position.z, 0.54);
+for (const g of places.spinners) solid(g.position.x, g.position.z, 0.2);
+for (const side of [-1, 1]) {
+  for (const [, , x, z] of outings) solid(x + side * 3.9, z - 2.65, 0.34);
+  for (let z = -4.6; z <= -1.5; z += 0.5) solid(side * 15.32, z, 0.22);
+}
+solid(0.05, -2.15, 0.85);
+for (let x = 1.9; x < 5.6; x += 0.66) for (let z = -4.68; z < -2; z += 0.55) solid(x, z, 0.56);
+function radius(i) {
+  if (i.animal) return 0.58;
+  if (i === boat || i.kind === 'snowman') return 0.67;
+  return ['drum', 'basket', 'ball', 'mushroom', 'block', 'sand', 'stone'].includes(i.kind)
+    ? 0.45
+    : 0.33;
+}
+function obstacles(i, walking = false) {
+  const r = radius(i);
+  const blocks = terrain.map((o) => ({ x: o.x, z: o.z, r: r + o.r }));
+  for (const j of items) {
+    if (
+      j === i ||
+      j === bridge ||
+      j === packed ||
+      j.owner != null ||
+      j.eaten ||
+      (drag?.moving && drag.item === j)
+    )
+      continue;
+    if (walking && j.kind === 'ball') continue;
+    blocks.push({ x: j.x, z: j.z, r: r + radius(j) });
+  }
+  return blocks;
+}
 function separate(i) {
   if (i === bridge || (i === stone && water(i))) return;
-  const gap = (a, b) => (a.animal || b.animal ? 1.08 : 0.72);
-  const free = (p) =>
-    items.every((j) => j === i || j === bridge || j.owner != null || distance(p, j) >= gap(i, j));
+  const blocks = obstacles(i);
+  const free = (p) => Math.abs(p.x) <= limitX && Math.abs(p.z) <= limitZ && clear(p, p, blocks);
   if (free(i)) return;
-  for (const radius of [0.74, 1.02, 1.31, 1.65]) {
-    for (let k = 0; k < 12; k++) {
-      const p = { x: i.x + radius * sin((k * PI) / 6), z: i.z + radius * cos((k * PI) / 6) };
-      if (
-        Math.abs(p.x) > limitX ||
-        Math.abs(p.z) > limitZ ||
-        (p.z > -5.4 && p.z < -1.53 && p.x > -1.28 && p.x < 6.15)
-      )
-        continue;
-      if (water(p) === water(i) && free(p)) {
+  let fallback;
+  for (let r = 0.18; r < 6; r += 0.22) {
+    for (let k = 0; k < 24; k++) {
+      const p = { x: i.x + r * sin((k * PI) / 12), z: i.z + r * cos((k * PI) / 12) };
+      if (!free(p)) continue;
+      if (water(p) === water(i)) {
         Object.assign(i, p);
         return;
       }
+      fallback ??= p;
     }
   }
+  if (fallback) Object.assign(i, fallback);
+}
+function advance(i, p) {
+  if (!clear(i, p, obstacles(i, true))) return false;
+  const pushes = [];
+  for (const b of items) {
+    if (b.kind !== 'ball' || b === packed || b.owner != null || b === drag?.item) continue;
+    const gap = radius(i) + radius(b),
+      d = distance(b, p);
+    if (d >= gap || d >= distance(b, i)) continue;
+    const q = { x: p.x + ((b.x - p.x) * gap) / d, z: p.z + ((b.z - p.z) * gap) / d };
+    if (Math.abs(q.x) > limitX || Math.abs(q.z) > limitZ || !clear(b, q, obstacles(b))) return false;
+    pushes.push([b, q]);
+  }
+  for (const [b, q] of pushes) {
+    b.model.rotation.z -= (q.x - b.x) / radius(b);
+    b.model.rotation.x += (q.z - b.z) / radius(b);
+    Object.assign(b, q);
+  }
+  Object.assign(i, p);
+  return true;
 }
 function unseat(i) {
   for (const j of items)
@@ -850,7 +1011,7 @@ function scenery(p) {
   for (const [k, [a, b]] of trees.entries())
     if (near(a, b, 2.22, 1.48)) {
       const fruit = items.filter((it) => it.kind === (k ? 'pear' : 'apple'));
-      const i = fruit.find((it) => it.owner == null && !it.eaten);
+      const i = fruit.find((it) => it !== packed && it.owner == null && !it.eaten);
       if (!i) {
         shake(world.crowns[k]);
         play('bird');
@@ -890,6 +1051,7 @@ function scenery(p) {
   if (water({ x, z }) || Math.abs(x) > edgeX || Math.abs(z) > edgeZ) {
     play('water');
     burst({ x, z }, blue, 9, -0.34);
+    if (Math.abs(x) <= edgeX && Math.abs(z) <= edgeZ) go(p);
   } else {
     go(p);
   }
@@ -995,7 +1157,16 @@ function interact(i, j) {
     react(j);
     if (i.animal) react(i);
     if (i.kind === 'ball') {
-      const sign = j.x > 4.8 ? -1 : 1;
+      const blocks = obstacles(i);
+      const sign = [1, -1].find((dir) => {
+        const x = j.x + dir * 2.24;
+        return Math.abs(x) <= limitX && clear(j, { x, z: j.z }, blocks);
+      });
+      if (!sign) {
+        bounce(i);
+        play('drop');
+        return true;
+      }
       if (j.owner == null) j.walk = { x: j.x + sign * 1.14, z: j.z };
       i.x = j.x + sign * 2.24;
       i.z = j.z;
@@ -1063,7 +1234,12 @@ function drop(i, p) {
   }
   if (i !== stone && i !== bridge && seesaw() && overBridge(i)) {
     const occupiedEnd = items.some(
-      (other) => other !== i && other.owner == null && overBridge(other) && distance(i, other) < 0.63,
+      (other) =>
+        other !== packed &&
+        other !== i &&
+        other.owner == null &&
+        overBridge(other) &&
+        distance(i, other) < 0.63,
     );
     if (!occupiedEnd) {
       if (i.animal) react(i, 'happy', 0.68);
@@ -1103,11 +1279,18 @@ function drop(i, p) {
 const mark = ring(scene, 0xfff9ad, 0, 0, 0, 0.31, 0.046);
 mark.rotation.x = -PI / 2;
 mark.visible = false;
+let path = [],
+  replan = 0;
 function go(p) {
   hero.owner = null;
   hero.walk = null;
   hero.sleep = false;
-  goal = destination(hero, p);
+  const end = ground(p);
+  end.x = clamp(end.x, -limitX, limitX);
+  end.z = clamp(end.z, -limitZ, limitZ);
+  path = route(hero, end, obstacles(hero, true), limitX, limitZ);
+  goal = path.at(-1);
+  replan = time + 0.28;
   follow = true;
 }
 // Scroll the world under a stationary finger. Limit speed independently of
@@ -1130,26 +1313,34 @@ function scrollDrag(dt) {
   positionDrag(i, p);
 }
 function stroll(dt) {
-  if (drag?.moving && drag.item?.animal) scrollDrag(dt);
-  if (drag && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
+  if (drag?.moving && drag.item && !inBag(pointers.get(drag.id))) scrollDrag(dt);
+  if (drag && !drag.steering && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
     const start = ground(drag.p);
     drag.steering = Math.abs(start.x) < edgeX && Math.abs(start.z) < edgeZ;
   }
-  if (drag?.steering) go(pointers.get(drag.id));
+  if (drag?.steering && time >= replan) go(pointers.get(drag.id));
   mark.visible = !!goal;
   if (goal) {
-    const d = distance(hero, goal),
+    const next = path[0],
+      d = distance(hero, next),
       step = Math.min(dt * 3.25, d);
     mark.position.set(goal.x, 0.05, goal.z);
-    if (d < 0.06) {
-      goal = null;
-      mark.visible = false;
-      if (!drag) save();
+    if (d < 0.001) {
+      path.shift();
+      if (!path.length) {
+        goal = null;
+        mark.visible = false;
+        if (!drag) save();
+      }
     } else {
-      const dx = (goal.x - hero.x) / d,
-        dz = (goal.z - hero.z) / d;
-      hero.x += dx * step;
-      hero.z += dz * step;
+      const dx = (next.x - hero.x) / d,
+        dz = (next.z - hero.z) / d;
+      if (!advance(hero, { x: hero.x + dx * step, z: hero.z + dz * step })) {
+        path = route(hero, goal, obstacles(hero), limitX, limitZ);
+        goal = path.at(-1);
+        if (!goal && !drag) save();
+        return;
+      }
       hero.model.rotation.y = Math.atan2(dx, dz);
       stride += step;
       if (stride > 0.48) {
@@ -1190,7 +1381,7 @@ function cancel() {
 }
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
-  if (inside) return kitchen.down(e);
+  if (inside) return activeRoom.down(e);
   goal = null;
   canvas.setPointerCapture(e.pointerId);
   const p = { x: e.clientX, y: e.clientY };
@@ -1220,7 +1411,7 @@ canvas.onpointerdown = (e) => {
   focusEnd = time + 1.5;
 };
 canvas.onpointermove = (e) => {
-  if (inside) return kitchen.move(e);
+  if (inside) return activeRoom.move(e);
   const p = { x: e.clientX, y: e.clientY };
   focus = ground(p);
   focusEnd = time + 1.72;
@@ -1287,7 +1478,7 @@ function positionDrag(i, point) {
   }
 }
 canvas.onpointerup = (e) => {
-  if (inside) return kitchen.up(e);
+  if (inside) return activeRoom.up(e);
   pointers.delete(e.pointerId);
   if (!drag || drag.id !== e.pointerId) {
     pinch = null;
@@ -1302,7 +1493,8 @@ canvas.onpointerup = (e) => {
   } else if (moving) {
     if (i) {
       const point = { x: e.clientX, y: e.clientY };
-      drop(i, i.animal ? heldPoint(point) : point);
+      if (!packed && portable(i) && inBag(point)) pack(i);
+      else drop(i, i.animal ? heldPoint(point) : point);
       if (i.animal) follow = false;
     }
   } else if (onDoor && (!i || Math.hypot(center(i).x - p.x, center(i).y - p.y) > 0.54 * unit))
@@ -1312,7 +1504,7 @@ canvas.onpointerup = (e) => {
   save();
 };
 canvas.onpointercancel = (e) => {
-  if (inside) return kitchen.cancel();
+  if (inside) return activeRoom.cancel();
   goal = null;
   pointers.delete(e.pointerId);
   cancel();
@@ -1322,7 +1514,7 @@ canvas.onwheel = (e) => {
   zoomTo(zoom * Math.exp(-e.deltaY * 0.0015), e);
 };
 addEventListener('pagehide', () => {
-  kitchen?.cancel();
+  activeRoom?.cancel();
   cancel();
   pointers.clear();
   save();
@@ -1332,6 +1524,7 @@ addEventListener('resize', () => {
   pointers.clear();
 });
 function updateItem(i, dt) {
+  if (i === packed) return;
   const held = drag?.item === i && drag.moving;
   const g = i.g,
     base = items[i.owner];
@@ -1342,8 +1535,8 @@ function updateItem(i, dt) {
     return;
   }
   if (i.walk) {
-    i.x += (i.walk.x - i.x) * dt * 4;
-    if (distance(i, i.walk) < 0.055) {
+    const x = i.x + (i.walk.x - i.x) * dt * 4;
+    if (Math.abs(x) > limitX || !advance(i, { x, z: i.z }) || distance(i, i.walk) < 0.055) {
       i.walk = null;
       separate(i);
       save();
@@ -1353,8 +1546,10 @@ function updateItem(i, dt) {
   if (i === boat && wet && !held && flow > 0.15) {
     if (i.z > limitZ - 0.1) i.direction = -1;
     else if (i.z < 1.1) i.direction = 1;
-    i.z += dt * flow * (i.direction || 1) * 0.55;
-    i.x = river(i.z);
+    const z = i.z + dt * flow * (i.direction || 1) * 0.55;
+    const p = { x: river(z), z };
+    if (clear(i, p, obstacles(i))) Object.assign(i, p);
+    else i.direction = -(i.direction || 1);
   }
   let y = overBridge(i) ? boardHeight(i) : wet ? -0.23 + 0.06 * sin(time * 3 + i.id) : 0;
   if (i === stone && water(i)) y = -0.15;
@@ -1487,8 +1682,8 @@ function animate(now) {
   const dt = Math.min((now - last) / 1000, 0.08);
   last = now;
   if (inside) {
-    kitchen.draw(renderer, dt);
-    const ask = kitchen.refusal;
+    activeRoom.draw(renderer, dt);
+    const ask = activeRoom === kitchen && kitchen.refusal;
     if (ask && !document.body.classList.contains('asking')) {
       menu(true);
     }
@@ -1497,6 +1692,7 @@ function animate(now) {
   }
   time += dt;
   stroll(dt);
+  trails(hero, time, portrait);
   places.update(time, dt, hero);
   // Lower foreground scenery when the followed animal walks behind it.
   for (const tree of grove) {
@@ -1526,6 +1722,7 @@ function animate(now) {
   lantern.position.copy(get('lamp').g.position);
   lantern.position.y += 0.81;
   lantern.intensity = night ? 5 : 0;
+  if (packed === get('lamp')) lantern.position.set(hero.x, 1.6, hero.z);
   const moon = get('moon');
   starlight.position.copy(moon.g.position);
   starlight.position.y += 1.42;

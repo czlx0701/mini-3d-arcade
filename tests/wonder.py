@@ -106,6 +106,11 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     drag('spade', 'sand')
     assert item('sand')['changed']
+    bag = page.locator('#bag')
+    rect = bag.bounding_box()
+    drag('spade', {'x':rect['x']+rect['width']/2, 'y':rect['y']+rect['height']/2})
+    packed = state()['packed']
+    assert state()['items'][packed]['kind'] == 'spade'
     page.locator('#music').tap()
     assert not state()['music']
     page.reload()
@@ -114,6 +119,10 @@ with sync_playwright() as pw:
     # The same recipe should still be there after leaving and reloading offline.
     page.locator('#map').tap()
     page.get_by_role('button', name='河边小屋').tap()
+    assert state()['packed'] == packed
+    bag.tap()
+    assert 'packed' not in state()
+    assert abs(item('spade')['x'] - item('dog')['x']) < 4
     page.locator('#porch').tap()
     page.wait_for_selector('body.inside', state='attached')
     drag('apple','board')
@@ -131,6 +140,41 @@ with sync_playwright() as pw:
     page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).cooking.recipe.length===0")
     page.locator('#leave').tap()
     assert item('sand')['changed']
+    page.set_viewport_size(dict(width=844,height=390))
+    page.locator('#porch').tap()
+    def room(name):
+        page.locator(f'button[data-room="{name}"]').tap()
+        page.wait_for_timeout(300)
+
+    def tap(name):
+        p=point(name)
+        page.touchscreen.tap(p['x'],p['y'])
+        page.wait_for_timeout(320)
+
+    room('lounge')
+    tap('paint')
+    tap('cube')
+    tap('box')
+    assert len(state()['home']['lounge']['stack']) == 3
+    drag('ball','brick')
+    assert not state()['home']['lounge']['stack']
+    room('bath')
+    assert 'color' in state()['home']['pets']['dog']
+    tap('tub')
+    tap('soap')
+    assert state()['home']['pets']['dog']['soapy']
+    tap('towel')
+    room('bed')
+    tap('bed')
+    tap('bearToy')
+    tap('lamp')
+    page.locator('#leave').tap()
+    page.reload()
+    page.wait_for_selector('#porch')
+    home=state()['home']
+    assert home['bed']['dark'] and home['bed']['hug']
+    assert not home['pets']['dog']['wet']
+    print('Backpack, stacking, bath, bedtime and offline restore OK')
     print('Door, kitchen drag, bake, offline restore, feeding and exit OK')
     page.locator('a').tap()
     page.get_by_text('可离线游玩').wait_for()
