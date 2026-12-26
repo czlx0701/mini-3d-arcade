@@ -144,6 +144,9 @@ for (const [id, x, z] of [
 ])
   positions[id] = [positions[id][0], x, z];
 positions.push(...places.toys, ...buildOutings(scene), ...waters.props);
+// A single reusable picnic serving per friend. Keep existing island IDs stable.
+const picnicStart = positions.length;
+for (const [kind, x, z] of positions.slice(0, 6)) positions.push([favorite(kind), x, z]);
 const meadow = group(scene);
 const grove = [];
 for (const side of [-1, 1]) {
@@ -206,6 +209,7 @@ const items = positions.map(([kind, x, z], id) => {
     model,
     id,
     animal,
+    unused: id >= picnicStart ? !valid || !!a.unused : undefined,
     band: animal ? floatie(g, id) : null,
     home: { x, z },
     x: valid ? a.x : x,
@@ -231,6 +235,7 @@ const items = positions.map(([kind, x, z], id) => {
     until: 0,
     bounce: 0,
   };
+  g.visible = !item.unused;
   g.position.set(item.x, 0, item.z);
   return item;
 });
@@ -285,6 +290,7 @@ const icons = {
 function portable(i) {
   return (
     i &&
+    !i.unused &&
     Object.hasOwn(icons, i.kind) &&
     i.owner == null &&
     !i.eaten &&
@@ -347,7 +353,8 @@ function save() {
         flowers,
         cooking,
         home,
-        items: items.map(({ kind, x, z, owner, sleep, grown, changed }) => ({
+        items: items.map(({ kind, x, z, owner, sleep, grown, changed, unused }) => ({
+          unused,
           kind,
           x,
           z,
@@ -826,7 +833,8 @@ function balance(dt) {
   }
   let torque = 0;
   for (const i of items) {
-    if (i === packed || !overBridge(i) || i === drag?.item || i.owner != null || i.eaten) continue;
+    if (i === packed || i.unused || !overBridge(i) || i === drag?.item || i.owner != null || i.eaten)
+      continue;
     const weight = i.kind === 'bear' ? 2 : i.animal ? 1 : 0.54;
     torque += (i.x - bridge.x) * weight;
   }
@@ -871,6 +879,7 @@ function obstacles(i, walking = false) {
       j === i ||
       j === bridge ||
       j === packed ||
+      j.unused ||
       j.owner != null ||
       j.eaten ||
       (drag?.moving && drag.item === j)
@@ -1039,7 +1048,7 @@ function scenery(p) {
   }
   for (const [k, [a, b]] of trees.entries())
     if (near(a, b, 2.22, 1.48)) {
-      const fruit = items.filter((it) => it.kind === (k ? 'pear' : 'apple'));
+      const fruit = items.filter((it) => it.id < picnicStart && it.kind === (k ? 'pear' : 'apple'));
       const i = fruit.find((it) => it !== packed && it.owner == null && !it.eaten);
       if (!i) {
         shake(world.crowns[k]);
@@ -1114,9 +1123,58 @@ function beside(item, animal) {
   item.z = clamp(animal.z + 0.65, -limitZ, limitZ);
   separate(item);
 }
+function playmate(a) {
+  return animals
+    .filter((b) => b !== a && !b.sleep && b.owner == null && distance(a, b) < 2.85)
+    .sort((b, c) => distance(a, b) - distance(a, c))[0];
+}
+// The visitor brings the other animal's favourite. Keep the food in reach
+// without taking anything from a basket, the backpack, or another scene.
+function shareSnack(from, to) {
+  to.wish = time + 2.35;
+  to.wishSide = to.x < from.x ? -1 : 1;
+  const snack = items[picnicStart + to.id];
+  const nearby = items.find(
+    (i) =>
+      i.kind === snack.kind &&
+      !i.unused &&
+      i !== packed &&
+      !i.eaten &&
+      i.owner == null &&
+      distance(i, to) < 2.5,
+  );
+  if (nearby) {
+    bounce(nearby);
+    return;
+  }
+  if (snack === packed || snack.eaten || snack.owner != null) return;
+  snack.unused = false;
+  snack.g.visible = true;
+  snack.x = clamp((from.x + to.x) / 2, -limitX, limitX);
+  snack.z = clamp(Math.max(from.z, to.z) + 1.49, -limitZ, limitZ);
+  separate(snack);
+  snack.push = { x: from.x, z: from.z, start: time };
+  bounce(snack);
+}
+function greet(a) {
+  const b = playmate(a);
+  if (!b || water(a) || water(b) || a.owner != null || (b.action === 'eat' && b.until > time)) return;
+  for (const [one, other] of [
+    [a, b],
+    [b, a],
+  ]) {
+    react(one, 'happy', 0.85);
+    one.interest = other;
+    one.interestEnd = time + 1.17;
+  }
+  a.love = time + 1.29;
+  shareSnack(a, b);
+  play('chime');
+}
 function offer(item, animal) {
   const result = response(animal.kind, item.kind);
   animal.love = animal.wish = 0;
+  animal.wishSide = 0;
   if (result === 'decline') {
     react(animal, 'decline', 0.74);
     animal.wish = time + 2.35;
@@ -1137,7 +1195,20 @@ function offer(item, animal) {
   if (loved) animal.love = time + 1.65;
   item.eaten = time + 1.41;
   item.mouth = animal;
-  if (fetch) beside(item, animal);
+  const buddy = playmate(animal);
+  if (buddy && !water(animal) && !water(buddy) && animal.owner == null) {
+    if (buddy.fed === animal) {
+      animal.fed = buddy.fed = false;
+      if (buddy.until <= time) react(buddy, 'happy', 1.28);
+      buddy.love = animal.love = time + 1.75;
+      buddy.wish = 0;
+      play('chime');
+    } else {
+      animal.fed = buddy;
+      shareSnack(animal, buddy);
+    }
+  }
+  if (fetch || item.id >= picnicStart) beside(item, animal);
   else Object.assign(item, item.home);
   play(fetch ? 'gnaw' : ['honey', 'fish'].includes(item.kind) ? 'nibble' : 'crunch');
   burst(animal, loved ? pink : gold, loved ? 7 : 4, 1.72);
@@ -1252,9 +1323,8 @@ function receiver(i, p) {
     0.85,
   );
 }
-function drop(i, p) {
-  const t = destination(i, p);
-  Object.assign(i, t);
+function drop(i, p, carried = false) {
+  if (!carried) Object.assign(i, destination(i, p));
   if ((i === stone || i === bridge) && seesaw()) {
     speed = 1.8;
     play('chime');
@@ -1264,6 +1334,7 @@ function drop(i, p) {
     const occupiedEnd = items.some(
       (other) =>
         other !== packed &&
+        !other.unused &&
         other !== i &&
         other.owner == null &&
         overBridge(other) &&
@@ -1302,6 +1373,7 @@ function drop(i, p) {
   if (i.owner == null && !i.eaten) {
     separate(i);
     bounce(i);
+    if (i.animal) greet(i);
   }
 }
 const mark = ring(scene, 0xfff9ad, 0, 0, 0, 0.31, 0.046);
@@ -1341,7 +1413,8 @@ function scrollDrag(dt) {
   positionDrag(i, p);
 }
 function stroll(dt) {
-  if (drag?.moving && drag.item && !inBag(pointers.get(drag.id))) scrollDrag(dt);
+  if (drag?.moving && drag.item && !drag.pan && !drag.carry && !inBag(pointers.get(drag.id)))
+    scrollDrag(dt);
   if (drag && !drag.steering && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
     drag.steering = true;
   }
@@ -1418,8 +1491,14 @@ canvas.onpointerdown = (e) => {
   goal = null;
   canvas.setPointerCapture(e.pointerId);
   const p = { x: e.clientX, y: e.clientY };
+  if (pointers.size >= 2) return;
   pointers.set(e.pointerId, p);
   if (pointers.size >= 2) {
+    if (drag?.item?.animal) {
+      // One hand holds the animal. Each new swipe pans from the current view.
+      drag.pan = { id: e.pointerId, p };
+      return;
+    }
     cancel();
     pinch = pair();
     return;
@@ -1450,6 +1529,26 @@ canvas.onpointermove = (e) => {
   focusEnd = time + 1.72;
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, p);
+  if (drag?.pan?.id === e.pointerId) {
+    const dx = p.x - drag.pan.p.x,
+      dy = p.y - drag.pan.p.y;
+    if (!drag.carry && Math.hypot(dx, dy) < 5) return;
+    if (!drag.carry) {
+      const i = drag.item;
+      const finger = pointers.get(drag.id);
+      const anchor = project(i.x, 0, i.z);
+      drag.carry = { dx: anchor.x - finger.x, dy: anchor.y - finger.y, height: i.g.position.y };
+      beginLift(i);
+      follow = false;
+    }
+    const d = offset(dx, dy);
+    px -= d.x;
+    pz -= d.z;
+    view();
+    drag.pan.p = p;
+    carryAnimal();
+    return;
+  }
   if (pinch && pointers.size > 1) {
     follow = false;
     const next = pair();
@@ -1464,6 +1563,11 @@ canvas.onpointermove = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = p.x - drag.p.x,
     dy = p.y - drag.p.y;
+  if (drag.pan && !drag.carry) return;
+  if (drag.carry) {
+    carryAnimal();
+    return;
+  }
   if (drag.steering) return;
   if (!drag.moving && Math.hypot(dx, dy) < 11) return;
   const i = drag.item;
@@ -1476,18 +1580,31 @@ canvas.onpointermove = (e) => {
     view();
     return;
   }
-  if (!drag.moving) {
-    i.owner = null;
-    i.walk = null;
-    i.roll = i.push = null;
-    i.wish = 0;
-    i.sleep = false;
-    i.fall = 0;
-    play('pick');
-    drag.moving = true;
-  }
+  beginLift(i);
   positionDrag(i, p);
 };
+function beginLift(i) {
+  if (drag.moving) return;
+  i.owner = null;
+  i.walk = null;
+  i.roll = i.push = null;
+  i.wish = 0;
+  i.sleep = false;
+  i.fall = i.bounce = 0;
+  play('pick');
+  drag.moving = true;
+}
+// Project the same grab point each frame, independent of terrain height.
+// Only the final release resolves obstacles and interaction targets.
+function carryAnimal() {
+  const { item, carry, id } = drag;
+  const p = pointers.get(id);
+  const t = ground({ x: p.x + carry.dx, y: p.y + carry.dy });
+  item.x = clamp(t.x, -limitX, limitX);
+  item.z = clamp(t.z, -limitZ, limitZ);
+  target.visible = true;
+  target.position.set(item.x, ocean(item) ? -0.94 : 0.067, item.z);
+}
 function heldPoint(p) {
   // Keep the held animal and the shadow inside the visible play area.
   return {
@@ -1517,12 +1634,17 @@ function positionDrag(i, point) {
 }
 canvas.onpointerup = (e) => {
   if (inside) return activeRoom.up(e);
-  pointers.delete(e.pointerId);
+  if (!pointers.delete(e.pointerId)) return;
+  if (drag?.pan?.id === e.pointerId) {
+    drag.pan = null;
+    return;
+  }
   if (!drag || drag.id !== e.pointerId) {
     pinch = null;
     return;
   }
-  const { item: i, moving, p, steering, onDoor } = drag;
+  const { item: i, moving, p, steering, onDoor, carry, pan } = drag;
+  if (pan) pointers.delete(pan.id);
   drag = null;
   target.visible = false;
   if (steering) {
@@ -1532,6 +1654,7 @@ canvas.onpointerup = (e) => {
     if (i) {
       const point = { x: e.clientX, y: e.clientY };
       if (!packed && portable(i) && inBag(point)) pack(i);
+      else if (carry) drop(i, project(i.x, carry.height + i.height, i.z), true);
       else drop(i, i.animal ? heldPoint(point) : point);
       if (i.animal) follow = false;
     }
@@ -1543,9 +1666,14 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => {
   if (inside) return activeRoom.cancel();
+  if (!pointers.delete(e.pointerId)) return;
+  if (drag?.pan?.id === e.pointerId) {
+    drag.pan = null;
+    return;
+  }
   goal = null;
-  pointers.delete(e.pointerId);
   cancel();
+  pointers.clear();
 };
 canvas.onwheel = (e) => {
   e.preventDefault();
@@ -1562,7 +1690,7 @@ addEventListener('resize', () => {
   pointers.clear();
 });
 function updateItem(i, dt) {
-  if (i === packed) return;
+  if (i === packed || i.unused) return;
   const held = drag?.item === i && drag.moving;
   const g = i.g,
     base = items[i.owner];
@@ -1614,7 +1742,7 @@ function updateItem(i, dt) {
             ? 0.48
             : 0.72);
   }
-  if (held) y = 1.05 + Math.min(0.7, 18 / unit);
+  if (held) y = drag.carry?.height ?? 1.05 + Math.min(0.7, 18 / unit);
   if (i.fall > time) y += 2.04 * sin(PI * (i.fall - time));
   if (i.bounce > time) y += Math.abs(sin((i.bounce - time) * 10)) * (i.bounce - time) * 0.53;
   let scale = i.grown ? 1.37 : 1;

@@ -111,7 +111,14 @@ export function createClues(scene, get, animals) {
       wish.visible = left > 0 && !a.sleep;
       if (wish.visible) {
         const point = center(a);
-        const side = point.x < innerWidth / 2 ? 1 : -1;
+        // Place picnic wishes outside the pair, keeping both faces visible.
+        const room = 1.78 * unit;
+        const side =
+          point.x < room
+            ? 1
+            : point.x > innerWidth - room
+              ? -1
+              : a.wishSide || (point.x < innerWidth / 2 ? 1 : -1);
         const size = Math.min(1, left * 4, (2.35 - left) * 6);
         wish.position.copy(a.g.position);
         wish.position.x += 1.13 * side;

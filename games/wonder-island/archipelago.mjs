@@ -177,6 +177,7 @@ export function archipelago(scene) {
           (i) =>
             i !== held &&
             i !== packed &&
+            !i.unused &&
             i.owner == null &&
             !i.eaten &&
             Math.hypot(i.x - r.pad.x, i.z - r.pad.z) < 0.79,
