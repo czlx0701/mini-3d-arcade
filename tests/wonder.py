@@ -41,6 +41,10 @@ with sync_playwright() as pw:
 
     page.wait_for_timeout(900)
     assert len(state()['items']) >= 70
+    page.locator('#bag').tap()
+    assert state()['items'][state()['packed']]['kind'] == 'hat'
+    page.locator('#bag').tap()
+    assert 'packed' not in state()
     bear=point('bear')
     page.touchscreen.tap(bear['x'], bear['y'])
     assert state()['hero']=='bear'

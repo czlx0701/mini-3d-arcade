@@ -321,7 +321,7 @@ bag.onclick = () => {
     showBag();
   } else {
     const closest = items.filter(portable).sort((a, b) => distance(hero, a) - distance(hero, b))[0];
-    if (closest && distance(hero, closest) < 3) pack(closest);
+    if (closest && distance(hero, closest) < 3.6) pack(closest);
     else
       bag.animate(
         [{ transform: 'rotate(-12deg)' }, { transform: 'rotate(12deg)' }, { transform: 'none' }],
