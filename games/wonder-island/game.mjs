@@ -1,3 +1,4 @@
+import { companions } from './companions.mjs';
 import { archipelago, islands, ocean, floatie } from './archipelago.mjs';
 import { clear, route } from './navigation.mjs';
 import { makeRoom } from './rooms.mjs';
@@ -147,6 +148,9 @@ positions.push(...places.toys, ...buildOutings(scene), ...waters.props);
 // A single reusable picnic serving per friend. Keep existing island IDs stable.
 const picnicStart = positions.length;
 for (const [kind, x, z] of positions.slice(0, 6)) positions.push([favorite(kind), x, z]);
+// Save IDs of the picnic portions are already in use.
+const picnicEnd = positions.length;
+positions.push(['ball', -11.45, 4.02]);
 const meadow = group(scene);
 const grove = [];
 for (const side of [-1, 1]) {
@@ -209,7 +213,7 @@ const items = positions.map(([kind, x, z], id) => {
     model,
     id,
     animal,
-    unused: id >= picnicStart ? !valid || !!a.unused : undefined,
+    unused: id >= picnicStart && id < picnicEnd ? !valid || !!a.unused : undefined,
     band: animal ? floatie(g, id) : null,
     home: { x, z },
     x: valid ? a.x : x,
@@ -261,6 +265,7 @@ for (const i of items) {
   if (!Number.isInteger(i.owner) || !fits(i, items[i.owner]) || occupied.has(i.owner)) i.owner = null;
   else occupied.add(i.owner);
 }
+const pairing = companions(scene, { play, save, advance, water });
 const clues = createClues(scene, get, animals);
 const trails = flowerTrails(scene, play);
 const bag = document.querySelector('#bag');
@@ -317,6 +322,7 @@ function pack(i) {
 }
 bag.onclick = () => {
   if (drag || pinch) return;
+  pairing.stop();
   unlock();
   if (packed) {
     const i = packed;
@@ -469,6 +475,7 @@ export function screen(kind) {
     const [, , x, z] = island;
     return project(x - 2.32, 0.13, z - 1.39);
   }
+  if (kind === 'picnicBall') return center(items[picnicEnd]);
   if (kind === 'door') return project(3.59, 1, -1.92);
   if (kind === 'leftEnd' || kind === 'rightEnd') {
     const p = { x: bridge.x + (kind === 'leftEnd' ? -1.17 : 1.17), z: bridge.z };
@@ -562,6 +569,7 @@ for (const [icon, title, x, z] of stops) {
   b.setAttribute('aria-label', title);
   b.onclick = () => {
     if (drag || pinch) return;
+    pairing.stop();
     showTrips(false);
     goal = null;
     const offshore = Math.abs(x) > edgeX || Math.abs(z) > edgeZ;
@@ -593,6 +601,7 @@ function menu(open) {
   friend.setAttribute('aria-expanded', open);
 }
 function select(i) {
+  pairing.stop();
   goal = null;
   hero.model.rotation.y = 0;
   hero = i;
@@ -631,6 +640,7 @@ canvas.addEventListener('pointerdown', () => {
 });
 function enterHouse() {
   if (inside || drag || pinch) return;
+  pairing.stop();
   goal = null;
   kitchen ??= createKitchen(play, cooking, (next) => {
     cooking = next;
@@ -975,15 +985,41 @@ function tap(i) {
     i.hint = time + 1.8;
   }
   if (i.animal) {
-    const changed = hero !== i;
+    const nap = hero === i && !i.sleep && time - i.lastTap < 0.75;
+    i.lastTap = time;
+    const waking = i.sleep;
     select(i);
-    if (changed || i.sleep || i.until < time) react(i);
-    else {
+    const buddy = landFriend(i);
+    if (nap) {
       i.sleep = true;
-      i.until = 0;
+      i.love = i.wish = i.until = 0;
+      if (buddy) pairing.start('tuck', buddy, i, time);
+    } else if (buddy && !waking) {
+      pairing.start('brush', i, buddy, time);
+    } else {
+      react(i);
+      i.love = time + 1.26;
     }
     play(['cat', 'dog', 'duck'].includes(i.kind) ? i.kind : 'pick');
-    if (!i.sleep) i.love = time + 1.26;
+  } else if (i.kind === 'hat' && items[i.owner]?.animal) {
+    const wearer = items[i.owner],
+      buddy = landFriend(wearer);
+    if (buddy && !wearer.sleep && !items.some((other) => other.owner === buddy.id)) {
+      i.owner = buddy.id;
+      i.x = buddy.x;
+      i.z = buddy.z;
+      pairing.start('hat', wearer, buddy, time, i);
+      play('pick');
+    } else bounce(i);
+  } else if (i.kind === 'ball' && i.owner == null && !water(i)) {
+    const player = animals
+      .filter((a) => !a.sleep && distance(i, a) < 3.6 && landFriend(a))
+      .sort((a, b) => distance(a, i) - distance(b, i))[0];
+    if (player) passBall(i, player, landFriend(player));
+    else {
+      bounce(i);
+      play('drop');
+    }
   } else if (i === bridge && seesaw()) {
     speed = 2;
     play('pick');
@@ -1156,7 +1192,28 @@ function shareSnack(from, to) {
   snack.push = { x: from.x, z: from.z, start: time };
   bounce(snack);
 }
+function landFriend(a) {
+  if (a.owner != null || water(a)) return null;
+  const b = playmate(a);
+  return b && !water(b) ? b : null;
+}
+function passBall(ball, a, b) {
+  ball.x = clamp((a.x + b.x) / 2, -limitX, limitX);
+  ball.z = clamp(Math.max(a.z, b.z) + 2.1, -limitZ, limitZ);
+  if (water(ball)) ball.z = Math.max(a.z, b.z);
+  separate(ball);
+  ball.roll = null;
+  ball.fall = ball.bounce = 0;
+  pairing.start('ball', a, b, time, ball);
+}
 function greet(a) {
+  const sleeper = animals.find(
+    (b) => b !== a && b.sleep && b.owner == null && !water(b) && distance(a, b) < 2.85,
+  );
+  if (sleeper && !water(a) && a.owner == null) {
+    pairing.start('tuck', a, sleeper, time);
+    return;
+  }
   const b = playmate(a);
   if (!b || water(a) || water(b) || a.owner != null || (b.action === 'eat' && b.until > time)) return;
   for (const [one, other] of [
@@ -1208,7 +1265,7 @@ function offer(item, animal) {
       shareSnack(animal, buddy);
     }
   }
-  if (fetch || item.id >= picnicStart) beside(item, animal);
+  if (fetch || item.unused === false) beside(item, animal);
   else Object.assign(item, item.home);
   play(fetch ? 'gnaw' : ['honey', 'fish'].includes(item.kind) ? 'nibble' : 'crunch');
   burst(animal, loved ? pink : gold, loved ? 7 : 4, 1.72);
@@ -1252,9 +1309,18 @@ function interact(i, j) {
     i.z = clamp(j.z + 0.81, -limitZ, limitZ);
     if (i.animal) react(i);
   } else if (j.animal) {
+    if (i.animal && j.sleep) {
+      beside(i, j);
+      return true;
+    }
     react(j);
     if (i.animal) react(i);
     if (i.kind === 'ball') {
+      const buddy = landFriend(j);
+      if (buddy) {
+        passBall(i, j, buddy);
+        return true;
+      }
       const blocks = obstacles(i);
       const sign = [1, -1].find((dir) => {
         const x = j.x + dir * 2.24;
@@ -1488,6 +1554,7 @@ function cancel() {
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
   if (inside) return activeRoom.down(e);
+  pairing.stop();
   goal = null;
   canvas.setPointerCapture(e.pointerId);
   const p = { x: e.clientX, y: e.clientY };
@@ -1802,6 +1869,7 @@ function updateItem(i, dt) {
   }
   if (i === bridge && seesaw()) g.rotation.z = tilt;
   if (i.animal) {
+    pairing.cover(i, i.sleep && landFriend(i), dt);
     const action = held
       ? 'held'
       : i.sleep
@@ -1827,6 +1895,7 @@ function updateItem(i, dt) {
     const look = focus && focusEnd > time && !held;
     i.model.userData.animate(time, {
       action,
+      ...i.pose,
       preview: preview ?? (curious ? 'favorite' : null),
       remaining: i.until - time,
       lookX: curious
@@ -1862,6 +1931,7 @@ function animate(now) {
     return;
   }
   time += dt;
+  pairing.tick(time, dt);
   stroll(dt);
   trails(hero, time, portrait);
   waters.update(time, dt, items, drag?.moving ? drag.item : null, packed, play, burst, px, pz, hero);
@@ -1939,6 +2009,7 @@ function animate(now) {
   for (const i of items) if (i.owner == null) updateItem(i, dt);
   for (const i of items) if (i.owner != null && items[i.owner].owner == null) updateItem(i, dt);
   for (const i of items) if (i.owner != null && items[i.owner].owner != null) updateItem(i, dt);
+  pairing.draw(time);
   halo.position.copy(hero.g.position);
   halo.position.y += hero.band.visible ? 0.21 : 0.055;
   halo.visible = hero.owner == null && drag?.item !== hero;

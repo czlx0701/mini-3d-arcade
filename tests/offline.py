@@ -45,6 +45,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
           const r = await fetch('./games/wonder-island/sounds/pick.'+ext, {headers: {Range: 'bytes=0-1'}})
           return r.status===206 && (await r.arrayBuffer()).byteLength===2
         }''', extension)
+    for clip in ['clear', 'bird-0-move', 'frog-1-leave', 'crab-6-leave']:
+        assert p.evaluate("""async name => {
+          const r = await fetch('./games/effects/'+name+'.mp3', {headers: {Range: 'bytes=0-99'}})
+          return r.status===206 && (await r.arrayBuffer()).byteLength===100
+        }""", clip)
     p.context.set_offline(False)
     assert len(original)==1
     requests.clear()

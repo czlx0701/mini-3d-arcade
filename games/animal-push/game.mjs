@@ -1,9 +1,12 @@
+import { sound, soundButton } from '../effects.mjs';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/examples/jsm/loaders/GLTFLoader.js';
 import {RoundedBoxGeometry} from './rounded-box.mjs';
 import {makeAnimal,makeProp,material} from './models.mjs?v=20261217-3';
 import {directions,levels,key,move,parse,solved} from './puzzle.mjs?v=20261217-8';
 import {createPuzzle} from './generator.mjs?v=20261217-8';
+
+soundButton('animal-push');
 
 const el=id=>document.getElementById(id);
 const boardEl=el('board'), stage=document.querySelector('.stage');
@@ -105,25 +108,6 @@ const goals=levels.map(level=>{
   map.colorSpace=T.SRGBColorSpace;
   return new T.MeshBasicMaterial({map,transparent:true,alphaTest:.045,depthWrite:false});
 });
-let audio;
-function chime(name){
-  if(!audio||audio.state!=='running') return;
-  const notes=name==='win'?[523.25,659.25,783.99,1046.50]:[name==='place'?660:330];
-  notes.forEach((note,index)=>{
-    const start=audio.currentTime+index*.105, osc=audio.createOscillator(), gain=audio.createGain();
-    osc.type='sine'; osc.frequency.value=note;
-    osc.connect(gain).connect(audio.destination);
-    gain.gain.setValueAtTime(0,start);
-    gain.gain.linearRampToValueAtTime(.085,start+.015);
-    gain.gain.exponentialRampToValueAtTime(.001,start+.22);
-    osc.start(start); osc.stop(start+.24);
-  });
-}
-function enableSound(){
-  if(!window.AudioContext) return;
-  audio??=new AudioContext();
-  if(audio.state==='suspended') audio.resume().catch(()=>{});
-}
 const initialAngle=-.53;
 let index=0,difficulty=0,puzzle,hasPlayed=false;
 let board,state,player,props,history,owned=[],animation,celebration,facing,pointer,pending;
@@ -237,7 +221,7 @@ function celebrate(){
   celebration={start:time(),angle:player.model.rotation.y};
   el('win').hidden=false;
   el('status').textContent='搬到啦！';
-  pending=null; confetti(); chime('win');
+  pending=null; confetti(); sound('win');
 }
 function requestMove(dir,queue=true){
   if(celebration) return;
@@ -254,6 +238,7 @@ function requestMove(dir,queue=true){
   if(levels[index].animal==='beetle'&&result.pushed>=0) turn+=Math.PI;
   const turnDelta=Math.atan2(Math.sin(turn-facing),Math.cos(turn-facing));
   const pushed=props[result.pushed];
+  sound(pushed ? 'place' : 'step');
   const fromSpin=pushed?.model.quaternion.clone();
   const toSpin=fromSpin?.clone();
   if(toSpin&&levels[index].object!=='stone'){
@@ -338,7 +323,7 @@ function tick(now){
       if(a.pushed){
         a.pushed.model.quaternion.copy(a.toSpin);
         const k=key(...state.boxes[a.index]);
-        if(board.goals.has(k)) chime('place');
+        if(board.goals.has(k)) sound('clear');
       }
       animation=null; place();
       if(solved(board,state)) celebrate();
@@ -368,7 +353,6 @@ function tick(now){
 }
 boardEl.addEventListener('pointerdown',event=>{
   if(pointer||celebration||(event.pointerType==='mouse'&&event.button!==0)) return;
-  enableSound();
   boardEl.setPointerCapture(event.pointerId);
   pointer={id:event.pointerId,x:event.clientX,y:event.clientY,committed:false};
 });
@@ -390,7 +374,7 @@ for(const event of ['pointercancel','lostpointercapture']) boardEl.addEventListe
 });
 document.addEventListener('keydown',event=>{
   if(Object.hasOwn(directions,event.key)){
-    event.preventDefault(); enableSound(); requestMove(directions[event.key]);
+    event.preventDefault(); requestMove(directions[event.key]);
   }else if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='z'){
     event.preventDefault(); undo();
   }

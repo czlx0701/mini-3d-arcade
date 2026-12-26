@@ -1,5 +1,8 @@
+import { sound, soundButton } from '../effects.mjs';
 import { advance, begin, directions, levels, queueTurn } from './rules.mjs';
 import { garden, pets } from './scene.mjs';
+
+soundButton('garden-snake');
 
 const speeds = [
   { name: '慢速', ms: 575 },
@@ -63,6 +66,7 @@ let biteAt = -Infinity;
 let scene;
 
 function showScores() {
+  if (game.score > displayedScore) sound('bite');
   displayedScore = game.score;
   if (displayedScore > records[game.level]) {
     records[game.level] = displayedScore;
@@ -184,7 +188,7 @@ function frame(now) {
       phase = 'finished';
     }
     game = next;
-    if (phase === 'finished') showPhase();
+    if (phase === 'finished') { sound(game.result === 'win' ? 'win' : 'drop'); showPhase(); }
   }
   const time = phase === 'paused' ? pausedAt : now;
   if (displayedScore !== game.score && (motion.matches || time >= biteAt)) showScores();

@@ -264,7 +264,7 @@ export function createAnimal(kind) {
   const phase = Object.keys(coats).indexOf(kind) * 1.07;
   root.userData.animate = (
     time,
-    { lookX = 0, lookY = 0, action = 'idle', preview = null, remaining = 0 } = {},
+    { lookX = 0, lookY = 0, action = 'idle', preview = null, remaining = 0, side = 0, stroke = 0 } = {},
   ) => {
     const t = time + phase;
     const sleep = action === 'sleep',
@@ -278,7 +278,7 @@ export function createAnimal(kind) {
     const wave = Math.sin(t * (happy ? 13 : held ? 7 : swim ? 5 : 9));
     const hop = happy ? Math.abs(wave) * 0.216 : walk ? Math.abs(wave) * 0.065 : 0;
     const chew = eat ? Math.sin(time * 12) : 0;
-    const x = sleep ? 0 : lookX,
+    const x = sleep ? 0 : side || lookX,
       y = sleep ? 0 : lookY;
     body.position.y = 0.436 + hop + (swim ? 0.048 * wave : 0) - (sleep ? 0.081 : 0);
     body.scale.y = (sleep ? 0.8 : 1) + 0.024 * breathe;
@@ -292,7 +292,11 @@ export function createAnimal(kind) {
       x * 0.337 + 0.042 * Math.sin(t * 2),
       sleep ? -0.253 : 0.055 * Math.sin(t * 1.93) + x * 0.076,
     );
-    if (action === 'decline') {
+    if (action === 'brush' || action === 'relax') {
+      head.rotation.z += side * (0.16 + 0.075 * stroke);
+      body.rotation.z -= side * 0.15;
+      if (action === 'relax') head.rotation.x -= 0.12;
+    } else if (action === 'decline') {
       const progress = 1 - Math.max(0, Math.min(1, remaining / 0.74));
       const ease = Math.sin(progress * Math.PI);
       head.rotation.y = 0.57 * Math.sin(progress * 4 * Math.PI) * ease;
@@ -306,7 +310,7 @@ export function createAnimal(kind) {
     head.scale.y = 1 + 0.019 * chew;
     eyes.position.set(x * 0.024, 0.014 + y * 0.028, 0);
     const blink = Math.min(1, Math.abs(((t + 1.6) % 3.59) - 1.8) * 10);
-    lids.visible = sleep || happy || blink < 0.17 || chew > 0.54;
+    lids.visible = sleep || happy || action === 'relax' || blink < 0.17 || chew > 0.54;
     lids.scale.y = sleep ? -1 : 1;
     eyes.visible = !lids.visible;
     eyes.scale.y = Math.max(0.09, blink);
@@ -346,6 +350,13 @@ export function createAnimal(kind) {
               ? -0.52
               : -0.34;
       arms[i].rotation.y = swim ? swing : 0;
+      if (action === 'brush' && s === side) {
+        arms[i].rotation.z = s * (2.16 + 0.34 * stroke);
+        arms[i].rotation.x = -0.39;
+      } else if (action === 'throw') {
+        arms[i].rotation.x = -1.81;
+        arms[i].rotation.z = s * 0.27;
+      }
       feet[i].rotation.x = held || swim ? 0.49 * swing : walk ? 0.44 * swing : 0;
       feet[i].position.y = -0.294 + (walk ? 0.116 * Math.max(0, swing) : 0);
       feet[i].position.z = 0.092 + (walk ? 0.145 * swing : 0);

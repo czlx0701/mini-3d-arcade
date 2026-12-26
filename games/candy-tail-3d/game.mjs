@@ -1,5 +1,8 @@
+import { sound, soundButton } from '../effects.mjs';
 import { makePuzzle, puzzleSignature, PuzzlePlay, MIN_SIZE, MAX_SIZE, DIFFICULTIES } from './puzzle.mjs';
 import { BoardScene, palette, names } from './scene.mjs';
+
+soundButton('candy-tail-3d');
 
 const board = document.querySelector('#board');
 const stage = document.querySelector('#stage');
@@ -120,6 +123,7 @@ function start() {
     }
     const color = play.begin(cell);
     if (color < 0) return false;
+    sound('pick');
     scene.setPaths(play.paths, play.owners, color);
     updateProgress();
     status.textContent = `${names[color]}连线。`;
@@ -132,6 +136,7 @@ function start() {
     const removed = play.end(restore);
     if (removed >= 0) scene.setPaths(play.paths, play.owners, removed);
     const gaps = updateProgress();
+    if (!restore && (play.won || play.joined(color))) sound(play.won ? 'win' : 'clear');
     if (play.won) {
       scene.celebrate(play.paths);
       status.textContent = '通关！连线变成了小蛇。可以重玩或进入下一关。';

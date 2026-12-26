@@ -1,3 +1,4 @@
+import { sound as play, setSound } from '../effects.mjs';
 import { LEVELS,isWon,legalMove,applyMove,findHint,freshBoard,boardKey } from './puzzle.mjs';
 import { THEMES } from './themes.mjs';
 import { createScene,buttonsLayout } from './scene.mjs';
@@ -21,13 +22,12 @@ const save = saved && typeof saved === 'object' ? saved : {};
 save.levels = typeof save.levels === 'object' && save.levels ? save.levels : {};
 save.boards = typeof save.boards === 'object' && save.boards ? save.boards : {};
 let theme = Object.hasOwn(THEMES,save.theme) ? save.theme : 'bird';
-let soundEnabled = save.sound === true;
+let soundEnabled = save.sound !== false;
+setSound(soundEnabled);
 let levelIndex, capacity, board, opening, history, selected, hinted, moves;
 let active = false;
 let round = 0;
 let renderer = null;
-const audio = new Audio(new URL('./assets/sound-enabled.wav',import.meta.url));
-audio.preload = 'auto';
 let pendingVisual = false;
 
 function remember() {
@@ -44,21 +44,6 @@ catch {
 function levelFor(kind) {
   const index = Number(save.levels[kind]);
   return Number.isInteger(index) && LEVELS[index] ? index : 0;
-}
-
-async function play(effect) {
-  if (!soundEnabled) return;
-  const url = new URL(`./assets/sound-${effect}.wav`,import.meta.url).href;
-  if (audio.src !== url) audio.src = url;
-  else if (audio.readyState > 0) audio.currentTime = 0;
-  try {
-    await audio.play();
-  } catch (error) {
-    // Rapid touches and turning sound off can interrupt a pending effect.
-    if (effect === 'enabled' && soundEnabled && error.name !== 'AbortError') {
-      announce('音效未能播放，请再点一次音效按钮重试。');
-    }
-  }
 }
 
 function refreshVisual() {
@@ -187,7 +172,7 @@ async function touch(index) {
       return;
     }
     selected = index;
-    void play('select');
+    void play('pick');
     renderUI();
     announce(`选中了${info.kinds[board[index].at(-1)].name}。点空${info.place}或同类后面。`);
     return;
@@ -209,6 +194,7 @@ async function touch(index) {
 
   const token = round;
   const from = selected;
+  const voice = theme + "-" + board[from].at(-1);
   history.push(board);
   const result = applyMove(board,from,index,count,capacity);
   board = result.stacks;
@@ -216,14 +202,14 @@ async function touch(index) {
   selected = null;
   hinted = null;
   active = true;
-  void play('move');
+  void play(voice + '-move');
   element('undo').disabled = true;
   element('hint').disabled = true;
   for (const item of targets.children) item.classList.remove('selected','legal','hint','to');
   await renderer?.change(from,index,count);
   if (token !== round) return;
   if (result.complete) {
-    void play('complete');
+    void play(voice + '-leave');
     await renderer?.release(index);
     if (token !== round) return;
   }
@@ -299,15 +285,15 @@ element('level').onclick = () => {
 };
 element('close-levels').onclick = () => difficulty.close();
 const sound = element('sound');
-sound.hidden = !audio.canPlayType('audio/wav');
+sound.hidden = false;
 sound.setAttribute('aria-pressed',String(soundEnabled));
 sound.onclick = () => {
   soundEnabled = !soundEnabled;
   save.sound = soundEnabled;
   sound.setAttribute('aria-pressed',String(soundEnabled));
   remember();
-  if (soundEnabled) void play('enabled');
-  else audio.pause();
+  setSound(soundEnabled);
+  if (soundEnabled) void play('pick');
 };
 document.addEventListener('keydown',event => {
   if (event.key !== 'Escape' || active || selected === null) return;

@@ -1,3 +1,4 @@
+import { sound, setSound } from "../effects.mjs";
 import { shapes, start, place, play, suggest, deal } from "./free.mjs";
 import { jewels, colors } from "./jewels.mjs";
 
@@ -22,8 +23,7 @@ let game = save.game,
   selected,
   frame,
   timeout,
-  ending,
-  audio;
+  ending;
 let view;
 try {
   view = jewels($("canvas"));
@@ -51,30 +51,7 @@ function sync() {
   slots.forEach((s, i) => (s.disabled = !game.rack[i]));
   persist();
 }
-function sound(name) {
-  if (!window.AudioContext || !save.sound) return;
-  if (!audio) {
-    audio = new AudioContext();
-    for (const [k, url] of Object.entries({
-      clear: "pop.wav",
-      place: "../creature-sort/assets/sound-move.wav",
-    }))
-      fetch(url)
-        .then((r) => r.arrayBuffer())
-        .then((b) => audio.decodeAudioData(b))
-        .then((b) => (audio[k] = b))
-        .catch(() => {});
-  }
-  if (audio.state === "suspended") audio.resume();
-  if (!name || !audio[name]) return;
-  const source = audio.createBufferSource(),
-    gain = audio.createGain();
-  gain.gain.value = name === "clear" ? 0.68 : 0.25;
-  source.buffer = audio[name];
-  source.connect(gain).connect(audio.destination);
-  source.start();
-}
-document.addEventListener("pointerdown", () => sound());
+setSound(save.sound);
 function paint() {
   if (frame) return;
   frame = requestAnimationFrame((t) => {
@@ -283,6 +260,8 @@ function menu() {
       save.sound ? "🔊 音效" : "🔇 静音",
       () => {
         save.sound = !save.sound;
+        setSound(save.sound);
+        if (save.sound) sound("pick");
         persist();
         menu();
       },

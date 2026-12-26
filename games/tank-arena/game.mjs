@@ -1,8 +1,11 @@
+import { sound, soundButton } from '../effects.mjs';
 import { createStage, disposeTank, disposeWall, makeBullet, makeShowcase, makeTank, poseTank } from './scene.mjs';
 import {
   cellCenter, circleContact, distances, generateMap, indexAt, levels, maxEnemies, moveTank,
   neighbors, speeds, startingLives, tankRadius, turnToward, wallContact,
 } from './rules.mjs';
+
+soundButton('tank-arena');
 
 const find = id => document.getElementById(id);
 const app = find('app');
@@ -164,6 +167,7 @@ function pauseGame() {
 }
 
 function finish() {
+  if (result === 'won') sound('win');
   for (const bullet of bullets) bullet.mesh.removeFromParent();
   bullets.length = 0;
   const won = result === 'won';
@@ -201,6 +205,7 @@ function lineClear(tank, target) {
 }
 
 function shoot(tank) {
+  if (tank.ally) sound('shot');
   const dx = Math.sin(tank.aim);
   const dz = Math.cos(tank.aim);
   const mesh = makeBullet(tank.ally);
@@ -290,6 +295,7 @@ function hitTank(tank, x, z) {
   const type = tank.ally ? 'player' : 'enemy';
   tank.model.flash = 1;
   tank.hp -= 1;
+  sound('hit');
   stage.fx.burst(x, .69, z, type, !tank.hp);
   if (tank.hp > 0) return;
   if (tank.ally) {
@@ -484,7 +490,7 @@ try {
 settings();
 try {
   preview = makeShowcase(createStage(find('preview'), true));
-  demoShot.addEventListener('click', () => preview.shoot());
+  demoShot.addEventListener('click', () => { sound('shot'); preview.shoot(); });
   start.disabled = false;
 } catch (error) {
   console.error(error);

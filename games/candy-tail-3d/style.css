@@ -190,3 +190,4 @@ canvas:focus-visible { border-radius: 28px; }
 .arcade-home:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 .top { flex-wrap: wrap; justify-content: center; }
 .top .arcade-home { flex: none; }
+.utilities { display: flex; gap: 6px; }

@@ -1,3 +1,4 @@
+import { sound, setSound } from "../effects.mjs";
 import { empty, cells, width, generate, landing, place, recommend } from "./engine.mjs";
 import { createScene, celebrate } from "./scene.mjs";
 
@@ -22,7 +23,6 @@ let game = save.game,
   busy = false,
   tip,
   drag,
-  audio,
   dirty = true;
 function persist() {
   save.game = game;
@@ -30,25 +30,7 @@ function persist() {
     localStorage.setItem(key, JSON.stringify(save));
   } catch {}
 }
-function sound(play) {
-  if (!save.sound || !window.AudioContext) return;
-  if (!audio) {
-    audio = new AudioContext();
-    fetch("pop.wav")
-      .then((r) => r.arrayBuffer())
-      .then((b) => audio.decodeAudioData(b))
-      .then((b) => (audio.pop = b))
-      .catch(() => {});
-  }
-  if (audio.state === "suspended") audio.resume();
-  if (play && audio.pop) {
-    const source = audio.createBufferSource();
-    source.buffer = audio.pop;
-    source.connect(audio.destination);
-    source.start();
-  }
-}
-document.addEventListener("pointerdown", () => sound(false));
+setSound(save.sound);
 function speed() {
   const { level, help } = game;
   return [0, 0, 0, 0, 15, 10 + 2 * help, 4, 3.4 + help * 0.6][level];
@@ -178,9 +160,9 @@ function drop() {
     game.lines += result.full.length;
     game.index++;
     if (result.full.length) {
-      sound(true);
+      sound("clear");
       celebrate(canvas, result.full);
-    }
+    } else sound("place");
     if (game.lines >= game.goal) {
       game.end = "won";
       save.wins++;
@@ -305,6 +287,8 @@ function menu() {
         save.sound ? "🔊 音效" : "🔇 静音",
         () => {
           save.sound = !save.sound;
+          setSound(save.sound);
+          if (save.sound) sound("pick");
           persist();
           menu();
         },

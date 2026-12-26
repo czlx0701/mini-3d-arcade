@@ -21,3 +21,4 @@ nav img{width:33px;height:33px;object-fit:contain;pointer-events:none;filter:dro
   touch-action: manipulation;
 }
 .arcade-home:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+@media (max-width: 390px) { .brand h1 { display:none; } }
