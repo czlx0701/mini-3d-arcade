@@ -85,7 +85,7 @@ function room(scene) {
   bake(shelf);
   return { wall, counter, shelf };
 }
-function oven(scene) {
+export function oven(scene) {
   const g = group(scene),
     body = group(g);
   box(body, 0xe54832, 0, 1, 0, 2.25, 1.98, 1.57, 0.23);

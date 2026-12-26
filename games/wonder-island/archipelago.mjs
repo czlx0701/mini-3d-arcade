@@ -167,7 +167,7 @@ export function archipelago(scene) {
       }
     return false;
   }
-  function update(t, dt, items, held, packed, play, burst, viewX, viewZ, hero) {
+  function update(t, dt, items, held, packed, play, burst, viewX, viewZ, hero, immersive = false) {
     for (const r of regions) {
       r.root.visible = Math.abs(r.x - viewX) < 40 && Math.abs(r.z - viewZ) < 44;
       if (!r.root.visible) continue;
@@ -188,7 +188,8 @@ export function archipelago(scene) {
       }
       r.on = on;
       r.button.position.y = on ? -0.052 : 0.082 + 0.024 * sin(3 * t);
-      const behind = Math.abs(hero.x - r.x) < 1.65 && hero.z < r.z - 1.72 && hero.z > r.z - 9;
+      const behind =
+        !immersive && Math.abs(hero.x - r.x) < 1.65 && hero.z < r.z - 1.72 && hero.z > r.z - 9;
       r.parts.scale.y += ((behind ? 0.28 : 1) - r.parts.scale.y) * dt * 7;
       if (r.head) {
         const h = r.head;

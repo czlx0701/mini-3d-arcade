@@ -5,7 +5,7 @@ const cream = 0xfff4d8,
   white = 0xfffdfa,
   pink = 0xff8993,
   ink = 0x392131;
-const coats = {
+export const coats = {
   rabbit: [0xfff8ec, 0xffaca9, white, 0xfc596e],
   bear: [0xd88946, 0x88422c, 0xffdf9e, 0x14c5bb],
   squirrel: [0xf5813c, 0xa54024, cream, 0x63bf49],

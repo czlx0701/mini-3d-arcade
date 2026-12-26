@@ -1,3 +1,5 @@
+import { animalEyes } from './eyes.mjs';
+import { cottage } from './cottage.mjs';
 import { companions } from './companions.mjs';
 import { archipelago, islands, ocean, floatie } from './archipelago.mjs';
 import { clear, route } from './navigation.mjs';
@@ -327,7 +329,12 @@ bag.onclick = () => {
   if (packed) {
     const i = packed;
     packed = null;
-    Object.assign(i, { x: hero.x + 0.95, z: hero.z + 0.72 });
+    Object.assign(
+      i,
+      eyes.active
+        ? { x: hero.x + 1.92 * sin(eyes.yaw), z: hero.z - 1.92 * cos(eyes.yaw) }
+        : { x: hero.x + 0.95, z: hero.z + 0.72 },
+    );
     separate(i);
     i.g.visible = true;
     bounce(i);
@@ -394,6 +401,168 @@ let zoom = defaultZoom(),
   focusEnd = 0,
   flow = 0,
   turn = 0;
+const defaultLabel = canvas.getAttribute('aria-label');
+let houseWalk = null,
+  tourStarted = false,
+  walking = false,
+  foot = 0;
+const eyes = animalEyes(scene, canvas, {
+  tap: eyeTap,
+  save,
+  stop() {
+    goal = null;
+    pairing.stop();
+    menu(false);
+    showTrips(false);
+  },
+});
+const eyesButton = document.querySelector('#eyes');
+function faceIsland() {
+  if (Math.hypot(hero.x - 3.59, hero.z + 1.92) < 6) eyes.face(3.59 - hero.x, -1.92 - hero.z, -0.045);
+  else if (Math.abs(hero.x) > edgeX || Math.abs(hero.z) > edgeZ) {
+    const island = islands.find(([, , x, z]) => distance({ x, z }, hero) < 7);
+    if (island) eyes.face(island[2] - hero.x, island[3] - 1.72 - hero.z, -0.05);
+    else eyes.face(-hero.x, -hero.z);
+  } else {
+    const other = animals
+      .filter((a) => a !== hero && distance(a, hero) > 1)
+      .sort((a, b) => distance(hero, a) - distance(hero, b))[0];
+    if (hero.kind === 'rabbit' && distance(hero, { x: -9, z: 1 }) < 1.8) eyes.face(7, -2);
+    else if (other && distance(hero, other) < 8) eyes.face(other.x - hero.x, other.z - hero.z);
+    else eyes.face(-hero.x, -hero.z);
+  }
+}
+function faceRoom(id) {
+  houseWalk ??= cottage(home);
+  tourStarted = true;
+  houseWalk.reset(id);
+  eyes.face(id === 'lounge' ? -0.32 : id === 'kitchen' ? 0.31 : id === 'bed' ? -0.15 : 0.14, -1, -0.11);
+  setRoomButtons(id);
+}
+function toggleEyes(on, id) {
+  cancel();
+  pointers.clear();
+  goal = null;
+  pairing.stop();
+  menu(false);
+  showTrips(false);
+  walking = false;
+  foot = 0;
+  eyes.enable(on);
+  for (const a of animals) a.model.rotation.y = 0;
+  canvas.setAttribute('aria-label', on ? '左下角摇杆走路，滑动画面转头，点地面走过去。' : defaultLabel);
+  if (inside) {
+    activeRoom?.cancel();
+    if (on) {
+      document.body.classList.remove('asking');
+      const room = document.body.dataset.room;
+      if (!houseWalk || !tourStarted || houseWalk.name() !== room) faceRoom(room);
+      else {
+        houseWalk.stop();
+        setRoomButtons(room);
+      }
+    } else switchRoom(id || houseWalk.name());
+  } else {
+    px = hero.x;
+    pz = hero.z;
+    follow = true;
+    view();
+    if (on) faceIsland();
+  }
+  renderer.shadowMap.needsUpdate = true;
+  play('pick');
+  save();
+}
+eyesButton.onclick = () => toggleEyes(!eyes.active);
+function eyeTap(p) {
+  if (inside) {
+    const room = houseWalk.hit(p, eyes);
+    if (room === 'exit') leaveHouse();
+    else if (room) toggleEyes(false, room);
+    return;
+  }
+  const hit = eyes.pick(p);
+  if (!hit) return;
+  const { x, z } = hit.point;
+  let node = hit.object,
+    item;
+  while (node) {
+    if (node === world.house && hero.z > -2 && distance(hero, { x: 3.59, z: -1.92 }) < 6) {
+      enterHouse();
+      return;
+    }
+    item = items.find((i) => i.g === node);
+    if (item) break;
+    node = node.parent;
+  }
+  if (item && distance(hero, item) < 5) {
+    goal = null;
+    if (item.animal) {
+      if (packed) {
+        const gift = packed;
+        packed = null;
+        showBag();
+        gift.g.visible = true;
+        Object.assign(gift, { x: item.x, z: item.z });
+        if (!interact(gift, item)) beside(gift, item);
+        if (!gift.eaten && gift.owner == null) separate(gift);
+      } else {
+        react(item);
+        item.love = time + 1.3;
+        play(['dog', 'cat', 'duck'].includes(item.kind) ? item.kind : 'pick');
+      }
+    } else if (!packed && portable(item)) pack(item);
+    else tap(item);
+    save();
+    return;
+  }
+  if (waters.touch((a, b, y, r) => Math.hypot(x - a, z - b) < r, time)) return;
+  if (Math.abs(hit.point.y) < 0.2 || hit.point.y < 0 || item) {
+    go(p, { x, z });
+  }
+}
+function stepEyes(dt) {
+  const input = eyes.direction(dt);
+  if (inside) {
+    walking = houseWalk.walk(input, dt);
+    const id = houseWalk.name();
+    if (id !== document.body.dataset.room) setRoomButtons(id);
+    if (houseWalk.pos.z > 7.42 && Math.abs(houseWalk.pos.x + 3.65) < 0.98 && input?.z > 0) {
+      leaveHouse();
+      return;
+    }
+  } else {
+    walking = !!goal;
+    if (input) {
+      goal = null;
+      hero.walk = null;
+      hero.owner = null;
+      hero.sleep = false;
+      const speed = dt * (ocean(hero) ? 3.6 : 2.84);
+      const dx = input.x * speed,
+        dz = input.z * speed;
+      const move = (u, v) => {
+        const end = { x: clamp(hero.x + u, -limitX, limitX), z: clamp(hero.z + v, -limitZ, limitZ) };
+        return distance(end, hero) > 0.00001 && advance(hero, end);
+      };
+      walking = move(dx, dz) || move(dx, 0) || move(0, dz);
+      if (walking && hero.z < -1.04 && hero.z > -1.65 && Math.abs(hero.x - 3.59) < 0.66 && dz < 0) {
+        enterHouse();
+        return;
+      }
+    }
+    px = hero.x;
+    pz = hero.z;
+  }
+  if (walking && (inside || input)) {
+    foot -= dt;
+    if (foot <= 0) {
+      if (inside || !water(hero)) play('paw');
+      foot = 0.39;
+    }
+  }
+}
+
 // Keep the same compass direction when the device rotates.
 let portrait,
   centerY,
@@ -418,6 +587,7 @@ function view() {
   camera.updateMatrixWorld();
 }
 function resize() {
+  eyes.resize();
   if (zoom === 0.64 || zoom === 0.73) zoom = defaultZoom();
   activeRoom?.resize();
   portrait = false;
@@ -447,6 +617,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 function project(x, y, z) {
+  if (eyes.active) return eyes.project(x, y, z);
   const u = portrait ? z - pz : x - px;
   const v = portrait ? px - x : z - pz;
   return {
@@ -468,7 +639,7 @@ function center(i) {
   return project(p.x, p.y + i.height, p.z);
 }
 export function screen(kind) {
-  if (inside) return activeRoom.screen(kind);
+  if (inside && !eyes.active) return activeRoom.screen(kind);
   if (kind === 'isletPad') {
     const island = islands.find(([, , x, z]) => distance({ x, z }, hero) < 7);
     if (!island) return null;
@@ -581,6 +752,10 @@ for (const [icon, title, x, z] of stops) {
     follow = true;
     zoom = defaultZoom();
     view();
+    if (eyes.active) {
+      eyes.cancel();
+      faceIsland();
+    }
     react(hero, 'happy', 0.5);
     play('chime');
     save();
@@ -617,7 +792,7 @@ for (const a of animals) {
   button.onclick = () => {
     select(a);
     if (inside) {
-      activeRoom.select(a.kind);
+      if (!eyes.active) activeRoom.select(a.kind);
       document.body.classList.remove('asking');
       play('pick');
       save();
@@ -628,6 +803,10 @@ for (const a of animals) {
     px = a.x;
     pz = a.z;
     view();
+    if (eyes.active) {
+      eyes.cancel();
+      faceIsland();
+    }
     play('pick');
     save();
   };
@@ -652,7 +831,10 @@ function enterHouse() {
   porch.hidden = true;
   inside = true;
   document.body.classList.add('inside');
-  switchRoom('kitchen');
+  if (eyes.active) {
+    eyes.cancel();
+    faceRoom('lounge');
+  } else switchRoom('kitchen');
   renderer.shadowMap.autoUpdate = true;
   renderer.shadowMap.needsUpdate = true;
   play('chime');
@@ -666,16 +848,28 @@ function switchRoom(id) {
   activeRoom.resize();
   menu(false);
   document.body.classList.remove('asking');
+  setRoomButtons(id);
+}
+function setRoomButtons(id) {
   document.body.dataset.room = id;
   for (const b of roomButtons) {
     const current = b.dataset.room === id;
     b.setAttribute('aria-pressed', current);
-    if (current) canvas.setAttribute('aria-label', b.getAttribute('aria-label'));
+    if (current && !eyes.active) canvas.setAttribute('aria-label', b.getAttribute('aria-label'));
   }
   renderer.shadowMap.needsUpdate = true;
 }
 for (const b of roomButtons)
   b.onclick = () => {
+    if (inside && eyes.active) {
+      eyes.cancel();
+      if (b.dataset.room === houseWalk.name()) toggleEyes(false, b.dataset.room);
+      else {
+        faceRoom(b.dataset.room);
+        play('pick');
+      }
+      return;
+    }
     if (inside && b.dataset.room !== document.body.dataset.room) {
       switchRoom(b.dataset.room);
       play('pick');
@@ -684,14 +878,19 @@ for (const b of roomButtons)
 function leaveHouse() {
   if (!inside) return;
   inside = false;
-  activeRoom.cancel();
+  activeRoom?.cancel();
+  tourStarted = false;
+  houseWalk?.stop();
+  activeRoom = undefined;
+  eyes.cancel();
   delete document.body.dataset.room;
   menu(false);
   document.body.classList.remove('inside', 'asking');
-  canvas.setAttribute('aria-label', '奇妙探索岛。拖动小动物和玩具，点击探索，双指缩放。');
+  if (!eyes.active) canvas.setAttribute('aria-label', defaultLabel);
   for (const b of friends.children) b.classList.remove('taster');
   Object.assign(hero, { x: 3.59, z: -0.52, owner: null, walk: null, fall: 0 });
   separate(hero);
+  if (eyes.active) eyes.face(0.05, 1);
   px = 2.6;
   pz = 1.15;
   follow = false;
@@ -706,8 +905,10 @@ function leaveHouse() {
 }
 function showDoor() {
   const p = screen('door');
-  const top = p.y - unit * 1.3;
+  const top = eyes.active ? p.y - 42 : p.y - unit * 1.3;
   porch.hidden =
+    inside ||
+    (eyes.active && (hero.z < -1.9 || Math.hypot(hero.x - 3.59, hero.z + 1.92) > 6)) ||
     !!drag ||
     !!pinch ||
     world.house.scale.y < 0.85 ||
@@ -726,7 +927,10 @@ document.querySelector('#undo').onclick = () => {
   if (inside && activeRoom === kitchen) kitchen.reset();
 };
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') leaveHouse();
+  if (e.key === 'Escape') {
+    if (eyes.active) toggleEyes(false);
+    else leaveHouse();
+  }
 });
 // A drag can suppress the next synthesized click on touch screens. Handle the
 // release directly for fixed controls and retain keyboard/programmatic clicks.
@@ -1447,11 +1651,11 @@ mark.rotation.x = -PI / 2;
 mark.visible = false;
 let path = [],
   replan = 0;
-function go(p) {
+function go(p, point) {
   hero.owner = null;
   hero.walk = null;
   hero.sleep = false;
-  const end = surface(p);
+  const end = point ?? surface(p);
   end.x = clamp(end.x, -limitX, limitX);
   end.z = clamp(end.z, -limitZ, limitZ);
   path = route(hero, end, obstacles(hero, true), limitX, limitZ);
@@ -1524,7 +1728,7 @@ function stroll(dt) {
       }
     }
   } else hero.model.rotation.y *= Math.exp(-dt * 9);
-  if (follow && (!drag || drag.steering) && !pinch) {
+  if (!eyes.active && follow && (!drag || drag.steering) && !pinch) {
     // At the shore let the animal approach the screen edge, keeping land in view.
     const boundX = Math.max(0, limitX - w * 0.3),
       boundZ = Math.max(0, limitZ - (h * 0.19) / sin(angle));
@@ -1553,6 +1757,10 @@ function cancel() {
 }
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
+  if (eyes.active) {
+    pairing.stop();
+    return eyes.down(e);
+  }
   if (inside) return activeRoom.down(e);
   pairing.stop();
   goal = null;
@@ -1590,6 +1798,9 @@ canvas.onpointerdown = (e) => {
   focusEnd = time + 1.5;
 };
 canvas.onpointermove = (e) => {
+  if (eyes.active) {
+    return eyes.move(e);
+  }
   if (inside) return activeRoom.move(e);
   const p = { x: e.clientX, y: e.clientY };
   focus = ground(p);
@@ -1700,6 +1911,9 @@ function positionDrag(i, point) {
   }
 }
 canvas.onpointerup = (e) => {
+  if (eyes.active) {
+    return eyes.up(e);
+  }
   if (inside) return activeRoom.up(e);
   if (!pointers.delete(e.pointerId)) return;
   if (drag?.pan?.id === e.pointerId) {
@@ -1732,6 +1946,7 @@ canvas.onpointerup = (e) => {
   save();
 };
 canvas.onpointercancel = (e) => {
+  if (eyes.active) return eyes.up(e, true);
   if (inside) return activeRoom.cancel();
   if (!pointers.delete(e.pointerId)) return;
   if (drag?.pan?.id === e.pointerId) {
@@ -1744,15 +1959,18 @@ canvas.onpointercancel = (e) => {
 };
 canvas.onwheel = (e) => {
   e.preventDefault();
+  if (eyes.active) return;
   zoomTo(zoom * Math.exp(-e.deltaY * 0.0015), e);
 };
 addEventListener('pagehide', () => {
+  eyes.cancel();
   activeRoom?.cancel();
   cancel();
   pointers.clear();
   save();
 });
 addEventListener('resize', () => {
+  eyes.cancel();
   cancel();
   pointers.clear();
 });
@@ -1921,7 +2139,7 @@ function animate(now) {
   }
   const dt = Math.min((now - last) / 1000, 0.08);
   last = now;
-  if (inside) {
+  if (inside && !eyes.active) {
     activeRoom.draw(renderer, dt);
     const ask = activeRoom === kitchen && kitchen.refusal;
     if (ask && !document.body.classList.contains('asking')) {
@@ -1932,17 +2150,30 @@ function animate(now) {
   }
   time += dt;
   pairing.tick(time, dt);
-  stroll(dt);
+  if (eyes.active) stepEyes(dt);
+  if (!inside) stroll(dt);
   trails(hero, time, portrait);
-  waters.update(time, dt, items, drag?.moving ? drag.item : null, packed, play, burst, px, pz, hero);
+  waters.update(
+    time,
+    dt,
+    items,
+    drag?.moving ? drag.item : null,
+    packed,
+    play,
+    burst,
+    px,
+    pz,
+    hero,
+    eyes.active,
+  );
   places.update(time, dt, hero);
   // Lower foreground scenery when the followed animal walks behind it.
   for (const tree of grove) {
     const dz = tree.position.z - hero.z;
-    const hide = Math.abs(tree.position.x - hero.x) < 1.65 && dz > -0.5 && dz < 6;
+    const hide = !eyes.active && Math.abs(tree.position.x - hero.x) < 1.65 && dz > -0.5 && dz < 6;
     tree.scale.y += ((hide ? 0.14 : 1) - tree.scale.y) * dt * 8;
   }
-  const behind = hero.z < -4.8 && hero.z > -11.6 && Math.abs(hero.x - 3.59) < 3;
+  const behind = !eyes.active && hero.z < -4.8 && hero.z > -11.6 && Math.abs(hero.x - 3.59) < 3;
   world.house.scale.y += ((behind ? 0.12 : 1) - world.house.scale.y) * dt * 8;
   balance(dt);
   beach.update(time, portrait);
@@ -2012,7 +2243,16 @@ function animate(now) {
   pairing.draw(time);
   halo.position.copy(hero.g.position);
   halo.position.y += hero.band.visible ? 0.21 : 0.055;
-  halo.visible = hero.owner == null && drag?.item !== hero;
+  halo.visible = !eyes.active && hero.owner == null && drag?.item !== hero;
+  if (eyes.active) {
+    eyes.frame(hero, time, dt, night, inside ? houseWalk.pos : null, walking);
+    for (const a of animals) {
+      if (a === hero) a.g.visible = false;
+      else a.model.rotation.y = Math.atan2(hero.x - a.x, hero.z - a.z);
+    }
+    for (const i of items) if (i.owner === hero.id) i.g.visible = false;
+  }
+  world.house.visible = !inside;
   hintPairs();
   clues(time, night, flowers, flow, portrait, center, unit);
   renderer.shadowMap.autoUpdate = !lightMode;
@@ -2022,6 +2262,9 @@ function animate(now) {
   sun.target.updateMatrixWorld();
   sun.position.set(px - 6, 12, pz + 6);
   showDoor();
-  renderer.render(scene, camera);
+  if (eyes.active) {
+    renderer.render(scene, eyes.camera);
+    if (inside) houseWalk.draw(renderer, eyes, time, night);
+  } else renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(animate);

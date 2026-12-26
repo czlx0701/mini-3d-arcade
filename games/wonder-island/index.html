@@ -249,6 +249,153 @@
           height: 44px;
         }
       }
+      #eyes {
+        margin-right: auto;
+        color: #267685;
+      }
+      header a {
+        margin-right: 0;
+      }
+      #eyes[aria-pressed='true'] {
+        background: #fff0a1;
+        color: #98601c;
+        border-color: #fff;
+      }
+      #stick,
+      #swipeHint {
+        display: none;
+      }
+      .eyes footer {
+        display: none;
+      }
+      .eyes aside {
+        left: auto;
+        right: max(16px, env(safe-area-inset-right));
+      }
+      .eyes #map,
+      .eyes #leave {
+        left: auto;
+        right: 55px;
+      }
+      .eyes #bag,
+      .eyes #undo {
+        position: absolute;
+        left: auto;
+        right: 110px;
+        bottom: 0;
+      }
+      .eyes #bag.full {
+        background: #ffe895;
+      }
+      .eyes #friends,
+      .eyes #trips {
+        right: 0;
+      }
+      .eyes #stick {
+        width: clamp(94px, 23vmin, 126px);
+        aspect-ratio: 1;
+        position: fixed;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        left: max(22px, env(safe-area-inset-left));
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: #16565d44;
+        border: 3px solid #ffffffe6;
+        box-shadow:
+          0 4px 10px #23353536,
+          inset 0 0 0 4px #ffffff42;
+        touch-action: none;
+      }
+      #stick i {
+        display: grid;
+        place-items: center;
+        width: 48%;
+        height: 48%;
+        border-radius: 50%;
+        background: #fffbea;
+        box-shadow: 0 3px 0 #51958b;
+        color: #37877f;
+        pointer-events: none;
+      }
+      #stick:before {
+        content: '';
+        position: absolute;
+        inset: 6%;
+        background: #fff;
+        clip-path: polygon(
+          42% 8%,
+          50% 0,
+          58% 8%,
+          58% 9%,
+          42% 9%,
+          42% 8%,
+          42% 91%,
+          58% 91%,
+          50% 100%,
+          42% 92%,
+          42% 8%
+        );
+      }
+      .eyes #swipeHint {
+        display: block;
+        position: fixed;
+        pointer-events: none;
+        top: 62%;
+        right: 19%;
+        color: white;
+        filter: drop-shadow(0 1px 4px #1e424e);
+        animation: look 3.2s both;
+      }
+      #swipeHint svg {
+        width: 58px;
+        height: 48px;
+        stroke-width: 1.65;
+      }
+      @keyframes look {
+        0%,
+        100% {
+          opacity: 0;
+        }
+        20%,
+        65% {
+          opacity: 0.94;
+          transform: translateX(18px);
+        }
+        40%,
+        86% {
+          opacity: 0.86;
+          transform: translateX(-18px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .eyes #swipeHint {
+          display: none;
+        }
+      }
+      .inside.eyes #undo {
+        display: none;
+      }
+      .inside.eyes #rooms,
+      .inside #rooms {
+        top: max(12px, env(safe-area-inset-top));
+        bottom: auto;
+        left: 50%;
+        transform: translateX(-50%);
+        gap: 5px;
+      }
+      @media (max-width: 530px) {
+        .inside #rooms,
+        .inside.eyes #rooms {
+          top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+        }
+      }
+      @media (max-width: 375px) {
+        .eyes #trips:not([hidden]) {
+          gap: 4px;
+          padding: 8px;
+        }
+      }
     </style>
     <script type="module" src="game.mjs"></script>
   </head>
@@ -260,6 +407,19 @@
       <a href="../../" aria-label="返回游戏厅"
         ><svg viewBox="0 0 24 24"><path d="M11 5 4 12l7 7M4 12h16" /></svg
       ></a>
+      <button id="eyes" aria-label="用小动物的眼睛看" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="off">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" fill="#b9f1e1" />
+            <circle cx="12" cy="12" r="4" fill="#277080" />
+            <circle cx="13" cy="11" r="1.3" stroke="none" fill="white" />
+          </g>
+          <g class="on">
+            <path d="M3 9 12 4 21 9 12 14Z" fill="#95dc87" />
+            <path d="m3 14 9 5 9-5" />
+          </g>
+        </svg>
+      </button>
       <button id="night" aria-pressed="false" aria-label="夜晚">
         <svg viewBox="0 0 24 24">
           <g class="off" stroke="#ee9426">
@@ -309,6 +469,23 @@
       <button id="bag" aria-label="小背包">🎒</button>
       <div id="trips" hidden></div>
     </aside>
+    <div id="stick" aria-label="推动摇杆走动">
+      <i
+        ><svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+          <g fill="currentColor" stroke="none">
+            <ellipse cx="12" cy="16" rx="7" ry="5.2" />
+            <ellipse cx="4" cy="9" rx="2.5" ry="3.2" />
+            <ellipse cx="12" cy="5.5" rx="2.8" ry="3.7" />
+            <ellipse cx="20" cy="9" rx="2.5" ry="3.2" />
+          </g></svg
+      ></i>
+    </div>
+    <div id="swipeHint" aria-hidden="true">
+      <svg viewBox="0 0 32 26">
+        <path d="M2 6h28m-5-4 5 4-5 4M7 2 2 6l5 4" />
+        <path d="M14 17V8a2 2 0 0 1 4 0v6l6 2q2 1 1 4l-2 5h-9l-6-8q0-3 3-2l3 2" fill="#fff0ce" />
+      </svg>
+    </div>
     <footer>
       <button id="fit" aria-label="回到当前动物身边">
         <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
