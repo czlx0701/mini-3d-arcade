@@ -180,6 +180,20 @@ with sync_playwright() as pw:
     assert not home['pets']['dog']['wet']
     print('Backpack, stacking, bath, bedtime and offline restore OK')
     print('Door, kitchen drag, bake, offline restore, feeding and exit OK')
+    for name in ('海龟湾','珊瑚湾','日出灯塔','北极灯塔','彩虹泉','泡泡泉'):
+        page.locator('#map').tap()
+        page.get_by_role('button',name=name).tap()
+        assert abs(item('dog')['x'])>45 or abs(item('dog')['z'])>29
+        tap('isletPad')
+    # Cross the channel back to the beach entirely by touch.
+    page.touchscreen.tap(737,241)
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).items[5].x > -49")
+    assert item('dog')['x'] < -45
+    page.wait_for_timeout(650)
+    page.touchscreen.tap(705,246)
+    page.wait_for_function("JSON.parse(localStorage['wonder-stroll-v1']).items[5].x > -45")
+    assert item('sand')['changed']
+    print('Six islands and swimming back to the mainland offline OK')
     page.locator('a').tap()
     page.get_by_text('可离线游玩').wait_for()
     assert not errors, errors

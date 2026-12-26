@@ -44,7 +44,7 @@ export function buildIsland(scene) {
     ripples = [],
     fish = [],
     clouds = [];
-  const sea = mesh(scene, new T.PlaneGeometry(160, 160), 0x55d6df, 0, -1, 0);
+  const sea = mesh(scene, new T.PlaneGeometry(240, 210), 0x55d6df, 0, -1, 0);
   sea.rotation.x = -PI / 2;
   sea.castShadow = false;
   // A narrow rim of shallows follows the sand.
@@ -63,8 +63,8 @@ export function buildIsland(scene) {
   }
   const glint = new T.CircleGeometry(1, 8).rotateX(-PI / 2);
   for (let i = 0; i < 380; i++) {
-    const x = 96 * (random() - 0.5),
-      z = 84 * (random() - 0.5);
+    const x = 135 * (random() - 0.5),
+      z = 103 * (random() - 0.5);
     if (Math.abs(x) < edgeX && Math.abs(z) < edgeZ) continue;
     mesh(surf, glint, i % 3 ? 0x8ae7ec : 0xb0ffff, x, -0.985, z).scale.set(
       0.18 + random() * 0.33,
@@ -279,7 +279,7 @@ export function buildIsland(scene) {
     [-13, 4, -3],
     [14, 2, 2],
   ]) {
-    const c = group(scene, x * 1.45, y, Math.sign(z) * (edgeZ + 7 + Math.abs(z) * 0.55));
+    const c = group(scene, x * 1.45, y, Math.sign(z) * (edgeZ + 29 + Math.abs(z) * 0.55));
     for (const s of [-1, 0, 1])
       ball(c, 0xfffef6, s * 1.28, 0, 0, 1.25, s ? 0.81 : 1.32, s ? 0.89 : 1.32);
     bake(c).castShadow = false;

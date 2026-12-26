@@ -1,3 +1,4 @@
+import { archipelago, islands, ocean, floatie } from './archipelago.mjs';
 import { clear, route } from './navigation.mjs';
 import { makeRoom } from './rooms.mjs';
 import { createKitchen } from './kitchen.mjs';
@@ -41,8 +42,9 @@ houseLight.position.set(3.7, 1.6, -0.75);
 scene.add(sun, sky, lantern, houseLight);
 const world = buildIsland(scene);
 const beach = shore(scene);
-const limitX = edgeX - 0.5,
-  limitZ = edgeZ - 0.5;
+const waters = archipelago(scene);
+const limitX = 64,
+  limitZ = 47;
 const places = clearings(scene);
 const key = 'wonder-stroll-v1';
 let saved;
@@ -141,7 +143,7 @@ for (const [id, x, z] of [
   [29, 3.2, 7.3],
 ])
   positions[id] = [positions[id][0], x, z];
-positions.push(...places.toys, ...buildOutings(scene));
+positions.push(...places.toys, ...buildOutings(scene), ...waters.props);
 const meadow = group(scene);
 const grove = [];
 for (const side of [-1, 1]) {
@@ -204,6 +206,7 @@ const items = positions.map(([kind, x, z], id) => {
     model,
     id,
     animal,
+    band: animal ? floatie(g, id) : null,
     home: { x, z },
     x: valid ? a.x : x,
     z: valid ? a.z : z,
@@ -361,7 +364,11 @@ let hero = animals.find((i) => i.kind === saved?.hero) ?? animals[0];
 let goal = null,
   follow = true,
   stride = 0;
-let zoom = 1,
+function defaultZoom() {
+  if (Math.abs(hero.x) <= edgeX && Math.abs(hero.z) <= edgeZ) return 1;
+  return innerWidth < innerHeight ? 0.64 : 0.73;
+}
+let zoom = defaultZoom(),
   px = hero.x,
   pz = hero.z,
   angle,
@@ -398,6 +405,7 @@ function view() {
   camera.updateMatrixWorld();
 }
 function resize() {
+  if (zoom === 0.64 || zoom === 0.73) zoom = defaultZoom();
   activeRoom?.resize();
   portrait = false;
   const facing = portrait ? -PI / 2 : 0;
@@ -448,6 +456,12 @@ function center(i) {
 }
 export function screen(kind) {
   if (inside) return activeRoom.screen(kind);
+  if (kind === 'isletPad') {
+    const island = islands.find(([, , x, z]) => distance({ x, z }, hero) < 7);
+    if (!island) return null;
+    const [, , x, z] = island;
+    return project(x - 2.32, 0.13, z - 1.39);
+  }
   if (kind === 'door') return project(3.59, 1, -1.92);
   if (kind === 'leftEnd' || kind === 'rightEnd') {
     const p = { x: bridge.x + (kind === 'leftEnd' ? -1.17 : 1.17), z: bridge.z };
@@ -500,7 +514,7 @@ document.querySelector('#plus').onclick = () => zoomTo(zoom * 1.38);
 document.querySelector('#minus').onclick = () => zoomTo(zoom / 1.38);
 document.querySelector('#fit').onclick = () => {
   follow = true;
-  zoom = 1;
+  zoom = defaultZoom();
   px = hero.x;
   pz = hero.z;
   view();
@@ -519,15 +533,21 @@ function toggleTrips() {
 }
 mapButton.onclick = toggleTrips;
 const stops = [
+  islands[0],
   outings[0],
   outings[4],
   outings[1],
+  islands[1],
+  islands[4],
   ['🍄', '果树林', -9, 1],
   ['🏡', '河边小屋', 2.6, 1.15],
   ['🌼', '风车草地', 28, 1],
+  islands[5],
+  islands[2],
   outings[2],
   outings[5],
   outings[3],
+  islands[3],
 ];
 for (const [icon, title, x, z] of stops) {
   const b = document.createElement('button');
@@ -537,13 +557,14 @@ for (const [icon, title, x, z] of stops) {
     if (drag || pinch) return;
     showTrips(false);
     goal = null;
-    Object.assign(hero, { x, z, owner: null, walk: null, fall: 0 });
+    const offshore = Math.abs(x) > edgeX || Math.abs(z) > edgeZ;
+    Object.assign(hero, { x: offshore ? x + 1.31 : x, z, owner: null, walk: null, fall: 0 });
     separate(hero);
     hero.model.rotation.y = 0;
     px = hero.x;
     pz = hero.z;
     follow = true;
-    zoom = 1;
+    zoom = defaultZoom();
     view();
     react(hero, 'happy', 0.5);
     play('chime');
@@ -769,12 +790,13 @@ function hintPairs() {
 }
 const tracks = Array.from({ length: 14 }, () => {
   const t = ball(scene, 0x82b942, 0, 0.016, 0, 0.098, 0.016, 0.145);
+  t.userData.grass = t.material;
   t.castShadow = t.visible = false;
   return t;
 });
 let track = 0;
 function water(p) {
-  return Math.abs(p.x - river(p.z)) < 1.08;
+  return ocean(p) || Math.abs(p.x - river(p.z)) < 1.08;
 }
 function overBridge(p) {
   return (
@@ -795,7 +817,7 @@ function seesaw() {
   );
 }
 function boardHeight(p) {
-  return seesaw() ? 1.16 + (p.x - bridge.x) * Math.tan(tilt) : 0.27;
+  return seesaw() ? 1.16 + (p.x - bridge.x) * Math.tan(tilt) : ocean(bridge) ? -0.72 : 0.27;
 }
 function balance(dt) {
   if (!seesaw()) {
@@ -820,7 +842,7 @@ function react(a, action = 'happy', length = 1.13) {
 function bounce(i) {
   i.bounce = time + 0.63;
 }
-const terrain = [];
+const terrain = [...waters.rocks];
 function solid(x, z, r) {
   terrain.push({ x, z, r });
 }
@@ -971,7 +993,7 @@ function tap(i) {
     }
     i.pour = time + 0.73;
   } else if (i.kind === 'stone') {
-    if (water(i) && i.z < -2.6) {
+    if (water(i) && !ocean(i) && i.z < -2.6) {
       i.x = 1.26;
       i.z = -0.92;
       separate(i);
@@ -992,16 +1014,23 @@ function tap(i) {
 function shake(g) {
   g.userData.shake = time + 0.73;
 }
-function scenery(p) {
-  const { x, z } = ground(p);
+function surface(p) {
+  const top = ground(p);
+  if (!ocean(top)) return top;
   const sea = ground(p, -1);
-  if (Math.abs(sea.x) > edgeX + 0.85 || (Math.abs(z) > edgeZ && Math.abs(sea.z) > edgeZ + 1.18)) {
-    beach.jump(sea, time);
-    play('water');
-    return;
-  }
+  return ocean(sea) ? sea : top;
+}
+function scenery(p) {
+  const { x, z } = surface(p);
   const near = (a, b, y, r) =>
     Math.hypot(p.x - project(a, y, b).x, p.y - project(a, y, b).y) < unit * r;
+  if (waters.touch(near, time)) return;
+  if (ocean({ x, z })) {
+    beach.jump({ x, z }, time);
+    play('water');
+    go(p);
+    return;
+  }
   const spinner = places.spinners.find((f) => near(f.position.x, f.position.z, 1.35, 0.66));
   if (spinner) {
     places.spin(spinner, time);
@@ -1048,13 +1077,11 @@ function scenery(p) {
       play('bird');
       return;
     }
-  if (water({ x, z }) || Math.abs(x) > edgeX || Math.abs(z) > edgeZ) {
+  if (water({ x, z })) {
     play('water');
     burst({ x, z }, blue, 9, -0.34);
-    if (Math.abs(x) <= edgeX && Math.abs(z) <= edgeZ) go(p);
-  } else {
-    go(p);
   }
+  go(p);
 }
 function nearest(p, available, radius = 0.62) {
   let best = null,
@@ -1195,14 +1222,15 @@ function destination(i, p) {
       if (Math.hypot(c.x - p.x, c.y - p.y) < unit * 0.74) return end;
     }
   }
-  const t = ground(p);
+  const t = surface(p);
   t.x = clamp(t.x, -limitX, limitX);
   t.z = clamp(t.z, -limitZ, limitZ);
-  if (i === bridge) {
+  if (i === bridge && !ocean(t)) {
     if (Math.abs(t.x - river(t.z)) < 1.65) t.x = river(t.z);
     else t.x = clamp(t.x, 1.1 - limitX, limitX - 1.1);
   }
-  if (i === stone && t.z < -2.85 && Math.abs(t.x - river(t.z)) < 1.5) return { ...stone.home };
+  if (i === stone && !ocean(t) && t.z < -2.85 && Math.abs(t.x - river(t.z)) < 1.5)
+    return { ...stone.home };
   if (t.z > -5.4 && (i !== stone || t.x > -0.28) && t.z < -1.48 && t.x > -1.3 && t.x < 6.13)
     t.z = -1.39;
 
@@ -1285,7 +1313,7 @@ function go(p) {
   hero.owner = null;
   hero.walk = null;
   hero.sleep = false;
-  const end = ground(p);
+  const end = surface(p);
   end.x = clamp(end.x, -limitX, limitX);
   end.z = clamp(end.z, -limitZ, limitZ);
   path = route(hero, end, obstacles(hero, true), limitX, limitZ);
@@ -1315,16 +1343,15 @@ function scrollDrag(dt) {
 function stroll(dt) {
   if (drag?.moving && drag.item && !inBag(pointers.get(drag.id))) scrollDrag(dt);
   if (drag && !drag.steering && !drag.item && !drag.moving && performance.now() - drag.start > 340) {
-    const start = ground(drag.p);
-    drag.steering = Math.abs(start.x) < edgeX && Math.abs(start.z) < edgeZ;
+    drag.steering = true;
   }
   if (drag?.steering && time >= replan) go(pointers.get(drag.id));
   mark.visible = !!goal;
   if (goal) {
     const next = path[0],
       d = distance(hero, next),
-      step = Math.min(dt * 3.25, d);
-    mark.position.set(goal.x, 0.05, goal.z);
+      step = Math.min(dt * (ocean(hero) ? 4.4 : 3.25), d);
+    mark.position.set(goal.x, ocean(goal) ? -0.93 : 0.05, goal.z);
     if (d < 0.001) {
       path.shift();
       if (!path.length) {
@@ -1335,11 +1362,16 @@ function stroll(dt) {
     } else {
       const dx = (next.x - hero.x) / d,
         dz = (next.z - hero.z) / d;
+      const swimming = ocean(hero);
       if (!advance(hero, { x: hero.x + dx * step, z: hero.z + dz * step })) {
         path = route(hero, goal, obstacles(hero), limitX, limitZ);
         goal = path.at(-1);
         if (!goal && !drag) save();
         return;
+      }
+      if (swimming !== ocean(hero)) {
+        burst(hero, blue, 8, -0.68);
+        play('water');
       }
       hero.model.rotation.y = Math.atan2(dx, dz);
       stride += step;
@@ -1347,7 +1379,8 @@ function stroll(dt) {
         stride = 0;
         if (!water(hero) || overBridge(hero)) play('paw');
         const t = tracks[track++ % tracks.length];
-        t.position.set(hero.x, 0.02, hero.z + (track % 2 ? 0.12 : -0.12));
+        t.material = ocean(hero) ? white : t.userData.grass;
+        t.position.set(hero.x, ocean(hero) ? -0.975 : 0.02, hero.z + (track % 2 ? 0.12 : -0.12));
         t.end = time + 1.55;
       }
     }
@@ -1467,11 +1500,16 @@ function positionDrag(i, point) {
   if (foods.includes(i.kind)) drag.receiver = receiver(i, p);
   Object.assign(i, destination(i, p));
   target.visible = true;
-  target.position.set(i.x, overBridge(i) ? boardHeight(i) + 0.02 : water(i) ? -0.19 : 0.067, i.z);
+  target.position.set(
+    i.x,
+    overBridge(i) ? boardHeight(i) + 0.02 : ocean(i) ? -0.94 : water(i) ? -0.19 : 0.067,
+    i.z,
+  );
   if (i.animal && (!drag.last || distance(drag.last, i) > 0.5)) {
     if (!water(i)) {
       const t = tracks[track++ % tracks.length];
-      t.position.set(i.x + (track % 2 ? 0.13 : -0.13), 0.022, i.z);
+      t.material = ocean(i) ? white : t.userData.grass;
+      t.position.set(i.x + (track % 2 ? 0.13 : -0.13), ocean(i) ? -0.975 : 0.022, i.z);
       t.end = time + 2.5;
     }
     drag.last = { x: i.x, z: i.z };
@@ -1543,8 +1581,9 @@ function updateItem(i, dt) {
     }
   }
   const wet = water(i) && !overBridge(i) && i !== bridge && i !== stone;
-  if (i === boat && wet && !held && flow > 0.15) {
-    if (i.z > limitZ - 0.1) i.direction = -1;
+  const atSea = ocean(i);
+  if (i === boat && wet && !atSea && !held && flow > 0.15) {
+    if (i.z > edgeZ - 0.6) i.direction = -1;
     else if (i.z < 1.1) i.direction = 1;
     const z = i.z + dt * flow * (i.direction || 1) * 0.55;
     const p = { x: river(z), z };
@@ -1553,6 +1592,8 @@ function updateItem(i, dt) {
   }
   let y = overBridge(i) ? boardHeight(i) : wet ? -0.23 + 0.06 * sin(time * 3 + i.id) : 0;
   if (i === stone && water(i)) y = -0.15;
+  if (atSea && !overBridge(i)) y = -0.99 + (i.animal ? -0.13 : 0) + 0.05 * sin(time * 3 + i.id);
+  if (i.band) i.band.visible = atSea && !base && !held && !overBridge(i);
   if (i === bridge && seesaw()) y = 0.91;
   if (base) {
     i.x = base.x;
@@ -1637,13 +1678,15 @@ function updateItem(i, dt) {
       ? 'held'
       : i.sleep
         ? 'sleep'
-        : i.walk || (i === hero && goal)
-          ? 'walk'
-          : i.until > time
-            ? i.action
-            : wet && !base
-              ? 'swim'
-              : 'idle';
+        : i.band.visible
+          ? 'swim'
+          : i.walk || (i === hero && goal)
+            ? 'walk'
+            : i.until > time
+              ? i.action
+              : wet && !base
+                ? 'swim'
+                : 'idle';
     const preview = drag?.receiver === i && !i.sleep ? response(i.kind, drag.item.kind) : null;
     const curious =
       i.interestEnd > time &&
@@ -1693,6 +1736,7 @@ function animate(now) {
   time += dt;
   stroll(dt);
   trails(hero, time, portrait);
+  waters.update(time, dt, items, drag?.moving ? drag.item : null, packed, play, burst, px, pz, hero);
   places.update(time, dt, hero);
   // Lower foreground scenery when the followed animal walks behind it.
   for (const tree of grove) {
@@ -1704,7 +1748,7 @@ function animate(now) {
   world.house.scale.y += ((behind ? 0.12 : 1) - world.house.scale.y) * dt * 8;
   balance(dt);
   beach.update(time, portrait);
-  const open = !(stone.z < -2.6 && water(stone)) || turn > time;
+  const open = !(stone.z < -2.6 && !ocean(stone) && water(stone)) || turn > time;
   flow += (Number(open) - flow) * dt * 2.1;
   world.wheel.rotation.z -= flow * dt * 1.71;
   world.gear.rotation.z += flow * dt * 3.62;
@@ -1768,7 +1812,7 @@ function animate(now) {
   for (const i of items) if (i.owner != null && items[i.owner].owner == null) updateItem(i, dt);
   for (const i of items) if (i.owner != null && items[i.owner].owner != null) updateItem(i, dt);
   halo.position.copy(hero.g.position);
-  halo.position.y += 0.055;
+  halo.position.y += hero.band.visible ? 0.21 : 0.055;
   halo.visible = hero.owner == null && drag?.item !== hero;
   hintPairs();
   clues(time, night, flowers, flow, portrait, center, unit);

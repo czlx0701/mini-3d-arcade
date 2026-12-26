@@ -146,6 +146,10 @@
         padding: 12px;
         box-shadow: 0 5px 20px #20365133;
       }
+      #trips:not([hidden]) {
+        grid-template-columns: repeat(5, 1fr);
+        gap: clamp(5px, 2vw, 10px);
+      }
       #friends [aria-pressed='true'] {
         background: #ffe68b;
         border-color: #ffa939;
