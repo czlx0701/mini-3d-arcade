@@ -10,8 +10,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
-scene.fog = new T.FogExp2(0xc3f5ff, 0.016);
-const sun = new T.DirectionalLight(0xfff2d4, 2.04);
+scene.fog = new T.FogExp2(0xc3f5ff, 0.018);
+const sun = new T.DirectionalLight(0xfff1d8, 2.14);
 sun.position.set(-22, 39, 17);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
@@ -21,9 +21,13 @@ Object.assign(sun.shadow.camera, {
   bottom: -43,
   far: 110,
 });
-sun.shadow.mapSize.set(1536, 1536);
-sun.shadow.normalBias = 0.034;
-scene.add(sun, new T.HemisphereLight(0xfff9ff, 0xffdfcd, 1.86));
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.036;
+sun.shadow.intensity = 0.8;
+const rimLight = new T.DirectionalLight(0xffefd2, 0.92);
+rimLight.position.set(4, 6, -8);
+scene.add(rimLight);
+scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffdfcc, 1.68));
 const pi = Math.PI,
   { sin, cos } = Math,
   white = 0xfff9ea,
@@ -51,7 +55,7 @@ const cube = new T.BoxGeometry(),
   mats = new Map();
 function mesh(p, g, c, x, y, z, a = 1, b = 1, d = 1) {
   if (!mats.has(c))
-    mats.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.79 }));
+    mats.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.74 }));
   let m = put(p, new T.Mesh(g, mats.get(c)), x, y, z);
   m.scale.set(a, b, d);
   m.castShadow = m.receiveShadow = true;
@@ -91,30 +95,103 @@ function tube(p, c, pts, r) {
 function road(x, z, w, d, c = 0xffdda0, h = 0) {
   box(land, c, x, h - 0.15, z, w, 0.3, d).castShadow = false;
 }
-road(0, 10, 88, 58, 0x80cf56, -0.06);
-road(0, -20, 88, 9, 0xffe19d, -0.04);
-road(0, 8, 6, 51);
-road(0, 1, 88, 5);
-road(0, 30, 88, 6);
-road(0, -12, 80, 4);
-road(0, -110, 400, 171, 0x12bbd4, -0.32);
-road(0, -28, 90, 7, 0x45e3dc, -0.29);
-for (let i = 0; i < 480; i++)
-  ball(
-    land,
-    i % 3 ? 0x84f5ef : white,
-    rand() * 110 - 55,
-    -0.27,
-    -24.6 - rand() * 34,
-    0.2 + rand(),
-    0.027,
-    0.055,
-  );
-for (let i = 0; i < 170; i++) {
-  let x = rand() * 6 - 3,
-    z = rand() * 38 - 16;
-  ball(land, 0xffebb9, x, 0.003, z, 0.045 + rand() * 0.13, 0.009, 0.055);
+
+// Hand-painted surfaces repeat in world units. The irregular pavers use one draw per road.
+function tileTexture(draw, size = 512) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  draw(c.getContext("2d"), size);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
 }
+const travertine = tileTexture((ctx, n) => {
+  ctx.fillStyle = "#c89d74";
+  ctx.fillRect(0, 0, n, n);
+  for (let row = 0; row < 6; row++)
+    for (let col = -1; col < 4; col++) {
+      const x = (col + (row % 2) * 0.5) * 128,
+        y = (row * n) / 6;
+      ctx.fillStyle = ["#ffdfae", "#ffebc4", "#ffe2b7", "#ffebc6", "#ffdfb7"][
+        Math.floor(rand() * 5)
+      ];
+      ctx.beginPath();
+      ctx.roundRect(x + 1, y + 1, 126, n / 6 - 2, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#fff6d9";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  for (let i = 0; i < 5700; i++) {
+    ctx.fillStyle = rand() < 0.5 ? "#a46e371a" : "#fff9dd69";
+    ctx.fillRect(rand() * 512, rand() * 512, rand() * 4, 1.5);
+  }
+});
+const lawn = tileTexture((ctx, n) => {
+  ctx.fillStyle = "#85c856";
+  ctx.fillRect(0, 0, n, n);
+  for (let i = 0; i < 2000; i++) {
+    let x = rand() * n,
+      y = rand() * n;
+    ctx.fillStyle = ["#d8fa6650", "#38944244", "#b3de4b55"][i % 3];
+    ctx.beginPath();
+    ctx.ellipse(x, y, rand() * 13 + 1, rand() * 4 + 2, rand(), 0, pi * 2);
+    ctx.fill();
+  }
+});
+function surface(x, z, w, d, map, h, repeat) {
+  const tex = map.clone();
+  tex.repeat.set(w / repeat, d / repeat);
+  const m = put(
+    land,
+    new T.Mesh(
+      new T.PlaneGeometry(w, d),
+      new T.MeshStandardMaterial({ map: tex }),
+    ),
+    x,
+    h,
+    z,
+  );
+  m.rotation.x = -pi / 2;
+  m.receiveShadow = true;
+}
+surface(0, 10, 88, 58, lawn, -0.06, 8);
+road(0, -20, 88, 9, 0xffe19d, -0.04);
+surface(0, 8, 6, 51, travertine, 0, 6);
+surface(0, 1, 88, 5, travertine, 0.002, 6);
+surface(0, 30, 88, 6, travertine, 0.002, 6);
+surface(0, -12, 80, 4, travertine, 0.002, 6);
+surface(19, 15.9, 6.25, 5.95, travertine, 0.003, 6);
+surface(-9.7, -1.74, 6.45, 2.52, travertine, 0.004, 6);
+const shadeMap = tileTexture((ctx, n) => {
+  let g = ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  for (let [t, a] of [
+    [0, 0.65],
+    [0.32, 0.48],
+    [0.64, 0.18],
+    [1, 0],
+  ])
+    g.addColorStop(t, "rgba(255,255,255," + a + ")");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, n, n);
+}, 64);
+const contactMat = new T.MeshBasicMaterial({
+  color: 0x472334,
+  map: shadeMap,
+  transparent: true,
+  depthWrite: false,
+  opacity: 0.6,
+});
+const disc = new T.PlaneGeometry();
+function shade(p, x, y, z, w, d) {
+  const m = put(p, new T.Mesh(disc, contactMat), x, y, z);
+  m.rotation.x = -pi / 2;
+  m.scale.set(w, d, 1);
+  return m;
+}
+
 for (let i = 0; i < 17; i++) {
   let x = rand() * 150 - 75,
     z = -55 - rand() * 30;
@@ -130,256 +207,299 @@ for (let i = 0; i < 17; i++) {
       2,
     );
 }
-for (let x of [-40, 34, 46, -53])
-  ball(land, 0x32a999, x, -2, -65, 16, 6 + rand() * 5, 10);
-for (let x of [-13, 8, 26]) {
-  let p = group(land, x, 0, -40);
-  ball(p, red, 0, 0, 0, 1.6, 0.43, 0.68);
-  cyl(p, wood, 0, 2, 0, 0.05, 4);
-  for (let s of [-1, 1]) {
-    let g = new T.BufferGeometry();
-    g.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(
-        [s * 0.1, 0.6, 0, s * 1.55, 0.6, 0, s * 0.1, s < 0 ? 4 : 3, 0],
-        3,
-      ),
-    );
-    g.computeVertexNormals();
-    let m = mesh(p, g, s < 0 ? white : gold, 0, 0, 0);
-    m.material.side = T.DoubleSide;
-  }
-}
-function palm(x, z, k = 1) {
-  nav.block(x, z, 1.36 * k, 1.36 * k);
-  let p = group(land, x, 0, z);
-  p.scale.setScalar(k);
-  p.rotation.y = rand() * 6;
-  for (let i = 0; i < 12; i++)
-    cyl(
-      p,
-      i % 2 ? 0xbc743a : 0xd79049,
-      sin(i * 0.21) * 0.46,
-      i * 0.43,
-      z * 0,
-      0.29 - i * 0.009,
-      0.53,
-      0.25 - i * 0.009,
-      9,
-    );
-  for (let i = 0; i < 11; i++) {
-    let f = group(p, 0.35, 4.87, 0);
-    f.rotation.y = i * 2.4;
-    let v = [],
-      l = i % 2 ? 3.55 : 2.77;
-    for (let j = 0; j <= 10; j++) {
-      let t = j / 10,
-        w = 0.61 * sin(pi * t) ** 0.6,
-        h = sin(pi * t) * 1.08 + t * (i % 2 ? -0.9 : 0.87);
-      v.push(l * t, h - w * 0.52, -w, l * t, h, 0, l * t, h - w * 0.52, w);
-    }
-    let g = new T.BufferGeometry(),
-      idx = [];
-    for (let a = 0; a < 30; a++)
-      if (a % 3 < 2) idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
-    g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    mesh(
-      f,
-      g,
-      [0x119856, 0x62c829, 0x00aa63, 0x95cf24][i % 4],
-      0,
-      0,
-      0,
-    ).material.side = T.DoubleSide;
-  }
-  for (let i = 0; i < 3; i++)
-    ball(p, wood, 0.35 + cos(i * 2) * 0.35, 4.78, sin(i * 2) * 0.35, 0.31);
-}
-function bush(x, z) {
-  for (let j = 0; j < 9; j++) {
-    let t = j * 2.4;
-    ball(
-      land,
-      [0x009962, 0x70c629, 0x26b553][j % 3],
-      x + cos(t) * 0.48,
-      0.21,
-      z + sin(t) * 0.46,
-      0.24,
-      0.4 + rand() * 0.42,
-      0.25,
-    ).rotation.z = -cos(t) * 0.9;
-  }
-  for (let j = 0; j < 4; j++) {
-    let a = x + rand() * 1.3 - 0.65,
-      b = z + rand() * 0.65,
-      h = 0.55 + rand() * 0.38;
-    for (let i = 0; i < 5; i++)
+
+// Distant headlands descend to a narrow belt of pale sand.
+for (let side of [-1, 1]) {
+  for (let i = 0; i < 12; i++) {
+    let x = side * (27 + i * 4.3),
+      z = -68 + sin(i * 2) * 4,
+      y = 2 + Math.pow(sin(i * 0.67), 2) * 4;
+    ball(land, 0xffdd98, x, -0.79, z, 7, 1.01, 6);
+    ball(land, i % 2 ? 0x159473 : 0x138571, x, -0.8, z, 5.9, y, 5);
+    for (let k = 0; k < 7; k++)
       ball(
         land,
-        [pink, gold, red, white][j],
-        a + 0.12 * cos(i * 1.257),
-        h + 0.12 * sin(i * 1.257),
-        b,
-        0.11,
+        k % 2 ? 0x2f9b45 : 0x63c13b,
+        x + k * 0.79 - 2,
+        0,
+        z + 3,
+        1.3,
+        1 + rand(),
+        1.5,
       );
-    ball(land, gold, a, h, b + 0.08, 0.08);
+  }
+  for (let i = 0; i < 18; i++) {
+    let z = 34 - i * 3.25,
+      x = side * (44 + rand() * 2);
+    ball(
+      land,
+      i % 2 ? 0x2f9855 : 0x40b253,
+      x,
+      -0.44,
+      z,
+      4,
+      1.6 + rand() * 3.25,
+      4,
+    );
+  }
+  for (let z of [-9, 3, 15, 28]) palmBorder(side * 42, z);
+}
+function palmBorder(x, z) {
+  cyl(land, wood, x, 2.71, z, 0.331, 6, 0.239);
+  for (let i = 0; i < 11; i++) {
+    let f = ball(
+      land,
+      i % 2 ? 0x3fbc55 : 0x19884a,
+      x + cos(i * 2.4) * 1.56,
+      5.74 + sin(i),
+      z + sin(i * 2.4) * 1.56,
+      2.4,
+      0.278,
+      0.612,
+    );
+    f.rotation.y = -i * 2.4;
+  }
+}
+for (let [x, z, c] of [
+  [-13, -43, 0xff5d48],
+  [9, -41, 0x07938c],
+  [26, -46, 0xec4763],
+]) {
+  let p = group(land, x, -0.32, z);
+  p.rotation.y = 0.24;
+  const hull = new T.Shape();
+  hull.moveTo(-1.93, 0.686);
+  hull.bezierCurveTo(-1.5, -0.46, 1.06, -0.62, 1.964, 0.686);
+  hull.closePath();
+  mesh(
+    p,
+    new T.ExtrudeGeometry(hull, {
+      depth: 0.873,
+      bevelThickness: 0.07,
+      bevelSize: 0.056,
+      bevelSegments: 2,
+    }),
+    c,
+    0,
+    0,
+    -0.436,
+  );
+  box(p, white, 0, 0.727, 0, 4, 0.11, 1.16);
+  for (let j = -1; j <= 1; j++)
+    ball(p, white, j * 0.605, 0.405, 0.53, 0.108, 0.108, 0.03);
+  cyl(p, wood, 0, 2.712, 0, 0.044, 4.34);
+  for (let side of [-1, 1]) {
+    const sail = new T.Shape();
+    sail.moveTo(0.072, 0.94);
+    sail.lineTo(1.78, 0.94);
+    sail.quadraticCurveTo(0.95, 2.42, 0.072, side < 0 ? 4.58 : 3.78);
+    sail.closePath();
+    const m = mesh(
+      p,
+      new T.ExtrudeGeometry(sail, { depth: 0.02, bevelEnabled: false }),
+      side < 0 ? white : 0xffb824,
+      0,
+      0,
+      0,
+    );
+    if (side < 0) m.rotation.y = pi;
+  }
+  const flag = new T.Shape();
+  flag.moveTo(0, 4.88);
+  flag.lineTo(-0.81, 4.65);
+  flag.lineTo(0, 4.48);
+  flag.closePath();
+  mesh(
+    p,
+    new T.ExtrudeGeometry(flag, { depth: 0.045, bevelEnabled: false }),
+    red,
+    0,
+    0,
+    0,
+  );
+}
+
+// Curved fronds with a raised midrib, tapered leaflets and a lime-green sunlit edge.
+function bladeGeometry(palm) {
+  const v = [],
+    colors = [],
+    index = [];
+  function add(x, y, z, t) {
+    v.push(x, y, z);
+    colors.push(0.36 + t * 0.64, 0.54 + t * 0.46, 0.42 + 0.55 * t);
+  }
+  const n = palm ? 18 : 9;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n,
+      b = Math.sin(pi * t) ** 0.67,
+      w = b * (palm ? 0.56 : 0.27);
+    let h =
+      sin(pi * t * 0.89) * (palm ? 1.12 : 0.51) + t * (palm ? -0.49 : 0.32);
+    let a = t * (palm ? 3.46 : 0.81);
+    add(a, h, 0, 0.45 + t * 0.55);
+    for (const side of [-1, 1]) {
+      add(a + 0.14 * b, h - 0.075 * b, side * w * 0.39, 0.3 + 0.52 * t);
+      add(a + 0.39 * b, h - 0.24 * b, side * w, 0.55 + 0.43 * t);
+    }
+    if (i === n) continue;
+    let j = i * 5;
+    for (let [u, l] of [
+      [0, 1],
+      [1, 2],
+      [3, 0],
+      [4, 3],
+    ])
+      index.push(j + u, j + u + 5, j + l, j + l, j + u + 5, j + l + 5);
+    if (palm && i % 3 === 1) for (let k of [2, 4]) v[3 * (j + k)] -= 0.26 * b;
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+const frond = bladeGeometry(true),
+  leaf = bladeGeometry(false);
+const greens = [0x258b50, 0x58bb40, 0x92d139, 0x1fa868, 0x88c925].map(
+  (color) =>
+    new T.MeshStandardMaterial({
+      color,
+      side: T.DoubleSide,
+      vertexColors: true,
+    }),
+);
+function foliage(p, g, i) {
+  const m = put(p, new T.Mesh(g, greens[i]), 0, 0, 0);
+  m.receiveShadow = m.castShadow = true;
+  return m;
+}
+const palms = [];
+function palm(x, z, k = 1) {
+  nav.block(x, z, 1.36 * k, 1.36 * k);
+  const p = group(scene, x, -0.05, z);
+  palms.push(p);
+  p.rotation.y = rand() * 6;
+  p.scale.setScalar(k);
+  shade(land, x, 0.012, z, 2.6, 2.3);
+  for (let i = 0; i < 18; i++) {
+    let t = i / 18,
+      r = 0.18 + 0.115 * (1 - t) ** 3;
+    let trunk = cyl(
+      p,
+      [0x9f5930, 0xb96e3d, 0xce8546][i % 3],
+      0.45 * t * t,
+      t * 5 + 0.14,
+      0,
+      r + 0.03,
+      0.3,
+      r,
+      12,
+    );
+    trunk.rotation.z = -0.18 * t;
+  }
+  let head = group(p, 0.45, 4.96, 0);
+  for (let i = 0; i < 15; i++) {
+    const f = foliage(head, frond, i < 7 ? i % 2 : (i % 3) + 1);
+    f.rotation.order = "YXZ";
+    f.rotation.y = i * 2.4;
+    f.rotation.z = i * 0.067 - 0.31;
+    f.scale.setScalar(1.22 - i * 0.034);
+  }
+  for (let i = 0; i < 6; i++)
+    ball(
+      head,
+      i % 2 ? 0x8c4e22 : 0xc38033,
+      0.34 * cos(i * 2.4),
+      -0.3 + rand() * 0.23,
+      0.34 * sin(i * 2.4),
+      0.245,
+      0.29,
+      0.245,
+    );
+}
+function bush(x, z) {
+  const p = group(land, x, -0.07, z);
+  shade(land, x, 0.009, z, 2.8, 2.4);
+  for (let j = 0; j < 12; j++) {
+    const m = foliage(p, leaf, [0, 1, 3, 4][j % 4]);
+    m.rotation.order = "YXZ";
+    m.rotation.y = 2.4 * j;
+    m.rotation.z = j * 0.095 - 0.42;
+    m.scale.setScalar(0.7 + rand() * 0.49);
+  }
+  for (let j = 0; j < 3; j++) {
+    const f = group(p, rand() - 0.5, 0.58 + rand() * 0.49, rand() * 0.6);
+    f.rotation.set(-rand() * 0.96, rand() - 0.5, rand() * 2);
+    for (let i = 0; i < 5; i++) {
+      let angle = (i * 2 * pi) / 5;
+      const petal = ball(
+        f,
+        [0xff5275, 0xfff9de, 0xff8b21, 0xf12750][
+          Math.floor(x + z + 200 + j) % 4
+        ],
+        0.115 * sin(angle),
+        0.115 * cos(angle),
+        0,
+        0.092,
+        0.142,
+        0.057,
+      );
+      petal.rotation.z = -angle;
+      petal.rotation.x = 0.41;
+    }
+    ball(f, 0xffba19, 0, 0, 0.062, 0.075);
   }
 }
 for (let s of [-1, 1]) {
-  for (let [x, z, k] of [
-    [5.65, 6, 1.18],
-    [5, -5, 0.97],
+  for (const [x, z, k] of [
+    [5.95, 6, 1.15],
+    [5, -5, 1],
     [8, -13.4, 0.89],
     [20, -13.5, 1],
     [32, -12.6, 1.2],
-    [21, 7, 1],
+    [21, 10, 1],
     [4, 16, 1],
     [16, 23, 1.3],
   ])
     palm(x * s, z, k);
-  for (let i = 0; i < 14; i++) bush(s * (3.7 + rand()), 4 + rand() * 9);
-  for (let i = 0; i < 8; i++) bush(s * (4 + rand() * 6), -10);
+  for (let i = 0; i < 16; i++) bush(s * (3.77 + rand() * 0.97), 4 + i * 0.61);
+  for (let i = 0; i < 9; i++) bush(s * (4 + i * 0.74), -9.95);
+  for (let i = 0; i < 11; i++) bush(s * (9 + i * 1.3), 18.9);
+  for (let z = 4; z < 14; z += 0.48)
+    box(land, 0xce9460, s * 3.08, 0.023, z, 0.172, 0.18, 0.459);
 }
-function umbrella(x, z, c) {
-  nav.block(x, z + 0.49, 2.63, 2.87);
-  cyl(land, wood, x, 1, z, 0.055, 2.3);
-  for (let i = 0; i < 10; i++)
-    mesh(
-      land,
-      new T.CylinderGeometry(0, 1.6, 0.72, 1, 1, true, (i * pi) / 5, pi / 5),
-      i % 2 ? white : c,
-      x,
-      2.35,
-      z,
-    ).material.side = T.DoubleSide;
-  ball(land, c, x, 2.76, z, 0.12);
-  for (let a of [-0.8, 0.8]) {
-    box(land, white, x + a, 0.22, z + 0.8, 1, 0.28, 2);
-    box(land, c, x + a, 0.37, z + 0.9, 0.8, 0.05, 1.7);
-  }
+for (let x of [-36, -17, 14, 21, 37]) palm(x, 23, 1.09);
+for (let x of [-32, -18, 13, 21, 36]) {
+  for (let i = 0; i < 6; i++) bush(x + rand() * 0.77, 21.6 + i * 0.91);
 }
-for (let x of [-26, -14, -5, 5, 14, 26]) umbrella(x, -19, x % 2 ? red : teal);
-const structures = [];
-function hotel(x, z, n, w, c) {
-  let p = group(scene, x, 0, z);
-  nav.block(x, z + 0.29, w + 0.42, 6.85);
-  structures.push([p, x, z, w]);
-  for (let j = 0; j < n; j++) {
-    let y = j * 2.8;
-    box(p, white, 0, y + 0.1, 0, w, 0.32, 6);
-    if (j || n > 1) box(p, 0x4598a3, 0, y + 1.4, -1, w - 0.6, 2.8, 3.9);
-    for (let i = -w / 2 + 0.35; i < w / 2; i += 2.6) {
-      box(p, white, i, y + 1.4, 2.42, 0.42, 2.8, 0.42);
-      box(p, wood, i, y + 1.4, 1, 0.16, 2.8, 0.15);
-      if (j) {
-        box(p, wood, i + 1, y + 1, 2.65, 2.55, 0.12, 0.15);
-        for (let k = 0; k < 6; k++)
-          box(p, wood, i + 0.4 * k, y + 0.5, 2.65, 0.05, 1, 0.05);
-      }
-    }
-    box(p, 0xffe2ac, 0, y + 2.8, 0, w + 0.6, 0.34, 6.4);
-  }
-  for (let i = 0; i < 7; i++)
-    box(
-      p,
-      c,
-      0,
-      n * 2.8 + 0.3 + i * 0.21,
-      0,
-      w + 1.6 - i * 0.8,
-      0.27,
-      7.8 - i * 0.88,
-    );
-}
-hotel(-16, -6, 3, 21, 0x82412d);
-hotel(-30, -6, 4, 10, wood);
-hotel(19, 10, 3, 14, wood);
-for (let [x, c] of [
-  [-25, red],
-  [-9, teal],
-  [5, gold],
-  [29, pink],
-])
-  hotel(x, 24, 1, 9, c);
-for (let x of [-25, -9, 5, 29]) {
-  for (let a of [-3, 3]) {
-    nav.block(x + a, 28, 2, 3.52);
-    let p = group(land, x + a, 0, 28);
-    cyl(p, wood, 0, 0.42, 0, 0.13, 0.84);
-    cyl(p, white, 0, 0.9, 0, 1, 0.12);
-    for (let s of [-1, 1]) {
-      cyl(p, teal, s * 0.52, 1, 0, 0.39, 0.07);
-      ball(
-        p,
-        x === 29 ? pink : x === 5 ? white : gold,
-        s * 0.52,
-        1.12,
-        0,
-        0.33,
-        0.2,
-        0.29,
-      );
-      cyl(p, wood, 0, 0.29, s * 1.3, 0.42, 0.58);
-    }
-  }
-}
-for (let x of [25, 33]) {
-  nav.block(x, 21, 2, 2);
-  cyl(land, white, x, 2, 21, 1, 4);
-  cyl(land, pink, x, 5, 21, 1.35, 2, 0);
-}
-// Pool, slide and courtyard circuit
-road(13, -5, 14, 9, white, 0.02);
-road(13, -5, 13, 8, 0x26dafa, 0.04);
-for (let i = 0; i < 55; i++)
-  ball(
-    land,
-    0x98ffff,
-    7 + rand() * 12,
-    0.05,
-    -1.3 - rand() * 7,
-    0.34,
-    0.01,
-    0.05,
-  );
-for (let x of [13, 17])
-  ring(land, x === 13 ? pink : gold, x, 0.19, -3, 0.58, 0.16);
-const slide = group();
-for (const x of [13, 17]) nav.block(x, -3, 1.43, 1.43);
-nav.block(12, -8.7, 1.65, 3.1);
-nav.block(11, -5.73, 2.4, 2.91);
-for (let s of [-1, 1]) {
-  tube(
-    slide,
-    white,
-    [
-      [12 + s * 0.76, 0.18, -10.35],
-      [12 + s * 0.76, 1.46, -10.29],
-      [12 + s * 0.76, 3.92, -8.08],
-      [12 + s * 0.76, 3.55, -7.5],
-    ],
-    0.067,
-  );
-  for (let j = 0; j < 4; j++)
-    cyl(slide, white, 12 + s * 0.76, 0.56 + j * 0.68, -10 + j * 0.6, 0.05, 1.1);
-}
-for (let i = -1; i <= 1; i++)
-  tube(
-    slide,
-    i ? gold : 0xff8639,
-    [
-      [12 + i * 0.53, 3, -8],
-      [12 + i * 0.53, 2.8, -7],
-      [11 + i * 0.53, 0.6, -5],
-      [10 + i * 0.53, 0.4, -4],
-    ],
-    i ? 0.205 : 0.5,
-  );
-for (let i = 0; i < 8; i++)
-  box(slide, teal, 12, 0.18 + i * 0.34, -10 + i * 0.3, 1.5, 0.3, 0.4);
-umbrella(16, -11.8, pink);
+for (let x = -37; x <= 37; x += 2.4) bush(x, 36);
+
+import { buildResort } from "./hotel.js";
+const { structures } = buildResort({
+  T,
+  scene,
+  group,
+  put,
+  nav,
+  box,
+  mesh,
+  ball,
+  cyl,
+  ring,
+  tube,
+  land,
+  pi,
+  cos,
+  sin,
+  white,
+  red,
+  gold,
+  teal,
+  ink,
+  wood,
+  pink,
+});
 function oval(t) {
   return [-16 + 10 * cos(t), 11 + 4.8 * sin(t)];
 }
@@ -414,12 +534,82 @@ for (let i = 0; i < 10; i++)
       0.02,
       0.36,
     );
-const kart = group();
-box(kart, red, 0, 0.38, 0, 2, 0.56, 1.2);
-box(kart, gold, 0.85, 0.61, 0, 0.52, 0.36, 1.18);
-for (let x of [-0.7, 0.7])
-  for (let s of [-1, 1])
-    cyl(kart, ink, x, 0.32, s * 0.66, 0.33, 0.25).rotation.x = pi / 2;
+
+const kart = group(),
+  rubber = 0x202132,
+  brass = 0xffbf45;
+function axle(p, c, x, y, z, r, h) {
+  const m = cyl(p, c, x, y, z, r, h);
+  m.rotation.x = pi / 2;
+  return m;
+}
+function rim(p, c, x, y, z, r, t) {
+  let m = ring(p, c, x, y, z, r, t);
+  m.rotation.x = 0;
+  return m;
+}
+shade(kart, 0, 0.09, 0, 3.7, 2.15);
+box(kart, rubber, 0, 0.33, 0, 2.05, 0.26, 1.27);
+ball(kart, red, 0.7, 0.588, 0, 0.596, 0.31, 0.57);
+box(kart, ink, -0.41, 0.67, 0, 0.19, 0.87, 0.8).rotation.z = 0.2;
+ball(kart, 0x483545, -0.11, 0.59, 0, 0.43, 0.117, 0.455);
+tube(
+  kart,
+  ink,
+  [
+    [0.69, 0.51, 0],
+    [0.54, 0.93, 0],
+    [0.49, 1.23, 0],
+  ],
+  0.043,
+);
+rim(kart, ink, 0.49, 1.2, 0, 0.26, 0.046).rotation.y = -1.21;
+for (const s of [-1, 1]) {
+  for (const x of [-0.72, 0.72]) {
+    axle(kart, rubber, x, 0.404, s * 0.697, 0.349, 0.295);
+    rim(kart, rubber, x, 0.404, s * 0.817, 0.297, 0.055);
+    axle(kart, brass, x, 0.404, s * 0.864, 0.212, 0.031);
+    axle(kart, ink, x, 0.404, s * 0.889, 0.14, 0.02);
+    axle(kart, white, x, 0.404, s * 0.909, 0.065, 0.027);
+  }
+  ball(kart, red, -0.03, 0.569, s * 0.583, 0.433, 0.285, 0.134);
+  axle(kart, white, 0, 0.63, s * 0.701, 0.159, 0.017);
+  axle(kart, red, 0, 0.63, s * 0.714, 0.101, 0.017);
+  box(kart, gold, -0.933, 0.792, s * 0.431, 0.094, 0.865, 0.092);
+  ball(kart, white, 1.143, 0.577, s * 0.223, 0.084, 0.098, 0.127);
+}
+box(kart, red, -0.96, 1.234, 0, 0.314, 0.089, 1.53);
+tube(
+  kart,
+  rubber,
+  [
+    [1, 0.46, -0.621],
+    [1.26, 0.41, -0.426],
+    [1.29, 0.41, 0.426],
+    [1, 0.46, 0.621],
+  ],
+  0.063,
+);
+for (let s of [-1, 1]) {
+  let x = -16 + s * 6,
+    z = 11;
+  cyl(land, white, x, 1.57, z, 0.051, 3.31);
+  ball(land, brass, x, 3.29, z, 0.12);
+  for (let k = 0; k < 6; k++)
+    for (let j = 0; j < 4; j++)
+      box(
+        land,
+        (k + j) % 2 ? white : ink,
+        x + 0.126 + k * 0.252,
+        3 - j * 0.256,
+        z + 0.13 * sin(k),
+        0.26,
+        0.26,
+        0.147,
+      );
+  nav.block(x, z, 0.14, 0.14);
+}
+
 function drive(t) {
   let [x, z] = oval(t);
   kart.position.set(x, 0, z);
@@ -461,48 +651,145 @@ function rail(m, d) {
   m.position.copy(v);
   m.rotation.y = -Math.atan2(a.z, a.x);
 }
-for (let d = 0; d < length; d += 0.65) {
-  let g = group(land);
+
+for (let d = 0; d < length; d += 0.645) {
+  const g = group(land);
   rail(g, d);
-  box(g, wood, 0, 0.034, 0, 0.26, 0.11, 1.85);
-  for (let s of [-1, 1]) box(g, ink, 0, 0.125, s * 0.63, 0.72, 0.1, 0.12);
+  box(g, 0x8e4a2d, 0, 0.045, 0, 0.258, 0.099, 1.965);
+  for (const s of [-1, 1]) {
+    box(g, 0x463438, 0, 0.121, s * 0.651, 0.687, 0.116, 0.136);
+    box(g, 0x9d958e, 0, 0.185, s * 0.651, 0.682, 0.021, 0.146);
+    box(g, 0x332333, 0, 0.107, s * 0.848, 0.078, 0.048, 0.081);
+  }
 }
-let cars = [];
+const cars = [],
+  wheels = [],
+  rods = [];
 for (let j = 0; j < 3; j++) {
-  let p = group(),
-    c = [red, teal, gold][j];
+  const p = group(),
+    paint = [0xdb2925, 0x008d91, 0xf58b19][j],
+    trim = 0x074856;
   cars.push(p);
-  box(p, ink, 0, 0.79, 0, 3.55, 0.24, 1.68);
-  box(p, c, 0, 1, 0, 3.32, 0.39, 1.58);
-  for (let x of [-1.13, 0, 1.13])
-    for (let s of [-1, 1]) {
-      for (let [r, k, f] of [
-        [0.45, ink, 0.8],
-        [0.33, red, 0.91],
-        [0.14, gold, 0.99],
-      ])
-        cyl(p, k, x, 0.61, s * f, r, 0.17).rotation.x = pi / 2;
+  shade(p, 0, 0.014, 0, 5.4, 3.24);
+  box(p, ink, 0, 0.793, 0, 3.57, 0.235, 1.584);
+  box(p, paint, 0, 1.019, 0, 3.34, 0.335, 1.59);
+  box(p, brass, 0, 1.134, 0, 3.39, 0.056, 1.62);
+  box(p, trim, 0, 1.19, 0, 3.55, 0.071, 1.78);
+  const cab = j ? 0 : -0.946,
+    w = j ? 1.439 : 0.647;
+  for (let s of [-1, 1]) {
+    for (let x of [-1.114, 0, 1.114]) {
+      let wheel = group(p, x, 0.656, s * 0.809);
+      wheel.userData.animated = true;
+      wheels.push(wheel);
+      axle(wheel, rubber, 0, 0, 0, 0.471, 0.14);
+      axle(wheel, trim, 0, 0, s * 0.073, 0.401, 0.045);
+      rim(wheel, paint, 0, 0, s * 0.102, 0.354, 0.048);
+      rim(wheel, brass, 0, 0, s * 0.108, 0.41, 0.018);
+      for (let i = 0; i < 5; i++)
+        box(wheel, paint, 0, 0, s * 0.103, 0.049, 0.673, 0.04).rotation.z =
+          (i * pi) / 5;
+      axle(wheel, brass, 0, 0, s * 0.157, 0.127, 0.074);
+      axle(wheel, ink, 0, 0, s * 0.191, 0.073, 0.046);
     }
-  let cab = j ? 0 : -0.92,
-    w = j ? 1.44 : 0.67;
-  for (let x of [-w, w])
-    for (let s of [-1, 1]) cyl(p, gold, cab + x, 1.97, s * 0.71, 0.064, 1.74);
-  box(p, c, cab, 1.36, 0, w * 2, 0.45, 1.52);
+    const rod = group(p, 0, 0.656, s * 1.036);
+    rod.userData.animated = true;
+    rods.push(rod);
+    box(rod, 0xbcc8cb, 0, 0, 0, 2.24, 0.074, 0.048);
+    for (let x of [-1.114, 0, 1.114])
+      axle(rod, brass, x, 0, s * 0.037, 0.069, 0.034);
+    for (let i = 0; i < 9; i++)
+      axle(p, brass, -1.51 + i * 0.377, 0.995, s * 0.8, 0.025, 0.033);
+    for (let x of [cab - w, cab + w]) {
+      cyl(p, brass, x, 2.01, s * 0.709, 0.056, 1.695);
+      cyl(p, trim, x, 1.52, s * 0.709, 0.091, 0.646);
+      cyl(p, brass, x, 1.842, s * 0.709, 0.112, 0.072);
+    }
+    box(p, paint, cab, 1.439, s * 0.713, w * 2, 0.446, 0.081);
+    box(p, brass, cab, 1.664, s * 0.719, w * 2, 0.052, 0.117);
+    for (let i = -1; i <= 1; i++)
+      axle(p, brass, cab + i * w * 0.54, 1.423, s * 0.765, 0.073, 0.022);
+    if (j === 1) continue;
+    box(p, brass, cab, 2.713, s * 0.839, w * 2 + 0.378, 0.069, 0.153);
+    for (let i = 0; i < 6; i++)
+      ball(
+        p,
+        paint,
+        cab - w - 0.075 + (i * (2 * w + 0.15)) / 5,
+        2.669,
+        s * 0.839,
+        (w + 0.12) / 5,
+        0.116,
+        0.056,
+      );
+  }
   if (j !== 1) {
-    box(p, gold, cab, 2.76, 0, w * 2 + 0.48, 0.12, 1.95);
-    box(p, j ? c : 0x007e83, cab, 2.9, 0, w * 2 + 0.62, 0.22, 2.04);
+    // The clerestory roof has a rolled edge and brass end caps.
+    for (let k = -6; k <= 6; k++) {
+      let t = k * 0.117;
+      box(
+        p,
+        trim,
+        cab,
+        2.777 + 0.319 * cos(t * 2.15),
+        1.373 * sin(t),
+        w * 2 + 0.596,
+        0.148,
+        0.212,
+      ).rotation.x = t * 0.819;
+    }
+    box(p, brass, cab, 3.184, 0, w * 2 + 0.24, 0.042, 0.359);
+  } else {
+    for (let x of [-1, 1]) box(p, 0xbb6333, x, 1.531, 0, 0.147, 0.619, 1.332);
+    ball(p, 0x8c3420, 0, 1.292, 0, 0.92, 0.138, 0.639);
   }
   if (!j) {
-    cyl(p, red, 0.62, 1.63, 0, 0.66, 1.9).rotation.z = pi / 2;
-    for (let x of [-0.1, 1.38, 1.6])
-      cyl(p, gold, x, 1.63, 0, 0.68, 0.11).rotation.z = pi / 2;
-    cyl(p, ink, 1.69, 1.63, 0, 0.55, 0.14).rotation.z = pi / 2;
-    ball(p, 0xffed88, 1.8, 1.64, 0, 0.14, 0.29, 0.29);
-    cyl(p, ink, 1.05, 2.61, 0, 0.21, 0.87, 0.38);
-    cyl(p, red, 1.05, 3.05, 0, 0.41, 0.15);
-    ball(p, gold, 0.16, 2.31, 0, 0.25, 0.37, 0.25);
+    const boiler = (c, x, y, z, r, h) => {
+      cyl(p, c, x, y, z, r, h).rotation.z = pi / 2;
+    };
+    boiler(paint, 0.659, 1.823, 0, 0.621, 1.83);
+    for (let x of [-0.183, 0.205, 1.29, 1.512])
+      boiler(brass, x, 1.823, 0, 0.641, 0.057);
+    boiler(trim, 1.589, 1.823, 0, 0.64, 0.127);
+    boiler(brass, 1.67, 1.823, 0, 0.517, 0.05);
+    boiler(ink, 1.71, 1.823, 0, 0.463, 0.059);
+    boiler(brass, 1.761, 1.823, 0, 0.29, 0.135);
+    ball(p, 0xfff1a6, 1.86, 1.822, 0, 0.088, 0.241, 0.241);
+    cyl(p, trim, 1.047, 2.528, 0, 0.239, 0.387, 0.19);
+    cyl(p, trim, 1.047, 2.906, 0, 0.182, 0.39, 0.384);
+    for (let y of [2.441, 2.722, 3.117])
+      cyl(p, brass, 1.047, y, 0, y > 3 ? 0.413 : 0.243, 0.07);
+    cyl(p, paint, 1.047, 3.192, 0, 0.443, 0.122);
+    cyl(p, ink, 1.047, 3.255, 0, 0.32, 0.009);
+    cyl(p, brass, 0.248, 2.529, 0, 0.222, 0.244);
+    ball(p, brass, 0.248, 2.663, 0, 0.22, 0.181, 0.217);
+    for (let s of [-1, 1]) {
+      tube(
+        p,
+        brass,
+        [
+          [-0.19, 1.796, s * 0.644],
+          [0.97, 1.796, s * 0.644],
+          [1.266, 1.72, s * 0.644],
+        ],
+        0.026,
+      );
+      for (let k = 0; k < 5; k++)
+        box(p, red, 1.821, 0.771, s * k * 0.178, 0.13, 0.81, 0.108).rotation.z =
+          0.39;
+    }
+    box(p, trim, 1.971, 0.403, 0, 0.14, 0.138, 1.782);
   }
 }
+function wheelsAt(d) {
+  const a = d / 0.461;
+  for (let m of wheels) m.rotation.z = -a;
+  for (let m of rods) {
+    m.position.x = 0.173 * cos(a);
+    m.position.y = 0.656 - 0.173 * sin(a);
+  }
+}
+
 let start = length - 31 - (innerWidth < 600 ? 2.45 : 3.6);
 function train(d) {
   cars.forEach((m, i) => rail(m, start + d - 3.85 * i));
@@ -512,113 +799,63 @@ for (const p of cars) nav.block(p.position.x, 1, 3.81, 2.21);
 nav.block(kart.position.x, kart.position.z, 2.1, 1.62);
 
 const steam = Array.from({ length: 4 }, () => ball(scene, white, 0, 0, 0, 0.2));
-// Characters face +Z
-function friend(kind, c) {
-  let p = group();
-  ball(p, c, 0, 0.5, 0, 0.46, 0.53, 0.42);
-  ball(p, c, 0, 1.09, 0, 0.61, 0.55, 0.52);
-  for (let s of [-1, 1]) {
-    let h = kind === 0 ? 0.52 : 0.23;
-    ball(p, c, s * 0.32, 1.42 + h * 0.42, 0, 0.18, h, 0.16).rotation.z =
-      -s * 0.19;
-    ball(
-      p,
-      pink,
-      s * 0.33,
-      1.42 + h * 0.42,
-      0.085,
-      0.095,
-      h * 0.78,
-      0.09,
-    ).rotation.z = -s * 0.19;
-    ball(p, ink, s * 0.21, 1.1, 0.49, 0.052, 0.075, 0.05);
-    ball(p, 0xff997e, s * 0.34, 0.98, 0.423, 0.082, 0.038, 0.035);
-    ball(p, c, s * 0.24, 0.16, 0.19, 0.2, 0.16, 0.23);
-    ball(p, c, s * 0.42, 0.59, 0.18, 0.15, 0.22, 0.15);
-  }
-  ball(p, ink, 0, 1, 0.53, 0.06, 0.042, 0.035);
-  cyl(p, [pink, teal, gold][kind], 0, 0.72, 0, 0.47, 0.17);
-  return p;
-}
-const pets = [friend(0, white), friend(1, 0xc57b40), friend(2, 0xffad41)];
-pets[0].position.set(2.4, 0, 4.5);
-pets[1].position.set(-12, 0, -1.2);
-pets[2].position.set(3.7, 0, 31.48);
-for (let o of [...pets, ...cars, kart])
-  o.traverse((m) => (m.castShadow = false));
-const girl = group(),
-  skin = 0xffba82,
-  hair = 0x552722,
-  feet = [];
-for (let s of [-1, 1]) {
-  let f = group(girl, s * 0.19, 0.53, 0);
-  feet.push(f);
-  cyl(f, skin, 0, -0.16, 0, 0.108, 0.48);
-  ball(f, red, 0, -0.4, 0.04, 0.16, 0.13, 0.22);
-  ball(girl, skin, s * 0.36, 0.86, 0, 0.115, 0.29, 0.13).rotation.z = s * 0.34;
-  ball(girl, white, s * 0.317, 1.03, 0, 0.15);
-  ball(girl, hair, s * 0.43, 1.31, -0.2, 0.22, 0.37, 0.25);
-}
-cyl(girl, 0xff534d, 0, 0.72, 0, 0.46, 0.8, 0.21);
-cyl(girl, white, 0, 0.39, 0, 0.45, 0.06, 0.44);
-ball(girl, skin, 0, 1.58, 0, 0.53, 0.52, 0.51);
-ball(girl, hair, 0, 1.64, -0.12, 0.56, 0.57, 0.52);
-for (let s of [-1, 1]) {
-  ball(girl, ink, s * 0.193, 1.55, 0.474, 0.047, 0.071, 0.04);
-  ball(girl, 0xff8071, s * 0.29, 1.425, 0.407, 0.078, 0.038, 0.04);
-  ball(girl, hair, s * 0.24, 1.91, 0.29, 0.31, 0.18, 0.17).rotation.z =
-    s * 0.36;
-}
-tube(
-  girl,
-  hair,
-  [
-    [-0.068, 1.418, 0.487],
-    [0, 1.39, 0.49],
-    [0.068, 1.418, 0.487],
-  ],
-  0.013,
-);
-cyl(girl, 0xffd261, 0, 2.01, 0, 0.81, 0.075, 0.8);
-ball(girl, 0xffcf59, 0, 2.08, 0, 0.53, 0.34, 0.53);
-cyl(girl, red, 0, 2.127, 0, 0.542, 0.14, 0.5);
-for (let s of [-1, 1]) ball(girl, red, s * 0.14, 2.13, -0.52, 0.17, 0.12, 0.07);
-ball(girl, gold, 0, 2.12, -0.57, 0.085);
-girl.position.z = 6;
-girl.traverse((m) => (m.castShadow = false));
-let shadows = [girl, ...pets].map(() => {
-  let m = ball(scene, ink, 0, 0, 0, 0.54, 0.012, 0.37);
-  m.material = new T.MeshBasicMaterial({
-    color: 0x773312,
-    transparent: true,
-    opacity: 0.2,
-  });
-  m.castShadow = false;
-  return m;
+import { buildGuests } from "./people.js";
+const { girl, feet, hair, skin, pets, animatePeople } = buildGuests({
+  T,
+  scene,
+  group,
+  put,
+  nav,
+  box,
+  mesh,
+  ball,
+  cyl,
+  ring,
+  tube,
+  land,
+  pi,
+  cos,
+  sin,
+  white,
+  red,
+  gold,
+  teal,
+  ink,
+  wood,
+  pink,
+  cars,
+  kart,
 });
-const float = ring(scene, gold, 0, 0, 0, 0.62, 0.15);
-float.castShadow = false;
-steam.forEach((m) => (m.castShadow = false));
-const sea = [];
-for (let i = 0; i < 12; i++) {
-  let p = group(),
-    t = i === 0,
-    c = t ? 0x40c27b : i === 1 ? 0x549cec : i % 2 ? gold : 0xff6746;
-  ball(p, t ? 0x208569 : c, 0, 0, 0, 0.76, 0.46, 0.54);
-  if (t) {
-    ball(p, c, 0.76, 0, 0, 0.35);
-    for (let s of [-1, 1])
-      for (let x of [-0.35, 0.35])
-        ball(p, c, x, -0.08, s * 0.54, 0.25, 0.1, 0.36);
-  } else {
-    ball(p, c, -0.73, 0, 0, 0.27, 0.41, 0.12);
-    ball(p, c, 0, 0.36, 0, 0.18, 0.31, 0.09);
-  }
-  for (let s of [-1, 1])
-    ball(p, ink, t ? 0.89 : 0.45, 0.1, s * (t ? 0.301 : 0.386), 0.055);
-  p.traverse((m) => (m.castShadow = false));
-  sea.push(p);
-}
+const shadows = [girl, ...pets].map(() =>
+  shade(scene, 0, 0.014, 0, 1.87, 1.26),
+);
+import { buildCoast } from "./water.js";
+const { float, sea, lifeBelt, slide, animateWater } = buildCoast({
+  T,
+  scene,
+  group,
+  put,
+  nav,
+  box,
+  mesh,
+  ball,
+  cyl,
+  ring,
+  tube,
+  land,
+  pi,
+  cos,
+  sin,
+  white,
+  red,
+  gold,
+  teal,
+  ink,
+  wood,
+  pink,
+  road,
+  steam,
+});
 // The attendants carry a serving tray or a stack of folded towels.
 const staff = [];
 function towel(p, c, x, y, z) {
@@ -696,107 +933,168 @@ function attendant(id, x, z, c) {
     ball(torso, 0xc8e6ef, 0, 0.52, 0.654, 0.456, 0.369, 0.457);
     ball(torso, gold, 0, 0.906, 0.65, 0.084);
   }
+  for (let s of [-1, 1]) {
+    ball(torso, hair, s * 0.21, 1.39, 0.472, 0.072, 0.016, 0.028).rotation.z =
+      s * 0.144;
+    ball(torso, white, s * 0.186, 1.251, 0.553, 0.019);
+    ball(torso, 0xee9364, s * 0.51, 1.219, 0.071, 0.053, 0.065, 0.054);
+    ball(torso, white, s * 0.36, 0.622, 0.161, 0.127, 0.123, 0.15);
+    box(torso, gold, s * 0.181, 0.125, 0.413, 0.038, 0.452, 0.018);
+  }
+  ball(torso, face, 0, 1.17, 0.542, 0.052, 0.041, 0.036);
+  cyl(torso, gold, 0, 0.812, 0, 0.35, 0.038);
+  ball(torso, gold, 0, 0.758, 0.409, 0.053);
   staff.push({ id, p, torso });
 }
 attendant(1, 8, -0.45, teal);
 attendant(5, -7.25, -1.31, 0xb12933);
 for (let [i, x] of [-25, -9, 5, 29].entries())
   attendant(i + 7, x - 0.91, 28.64, [red, teal, gold, pink][i]);
-// Trim, flower boxes, awnings and pendant lamps
-for (let [p, x, z, w] of structures) {
-  let color = x === 29 ? pink : x === -25 ? red : x === 5 ? gold : teal;
-  let count = Math.round(w / 0.6);
-  for (let j = 0; j < count; j++) {
-    let a = ((j + 0.5) * w) / count - w / 2;
-    box(
-      p,
-      j % 2 ? white : color,
-      a,
-      2.65,
-      3.06,
-      w / count + 0.003,
-      0.115,
-      1.43,
-    ).rotation.x = 0.28;
-    ball(p, j % 2 ? white : color, a, 2.43, 3.72, w / count / 2, 0.177, 0.062);
-  }
-  for (let s of [-1, 1]) {
-    let a = s * (w / 2 - 1);
-    box(p, wood, a, 0.42, 3.21, 1.69, 0.74, 0.53);
-    for (let j = 0; j < 6; j++) {
-      ball(p, 0x269657, a - 0.68 + j * 0.27, 0.85, 3.22, 0.255, 0.238, 0.25);
-      ball(p, j % 2 ? gold : pink, a - 0.68 + j * 0.27, 1.01, 3.35, 0.106);
-    }
-    cyl(p, wood, s * 1.39, 2.31, 2.81, 0.024, 0.62);
-    ball(p, 0xffcc57, s * 1.39, 2, 2.81, 0.19, 0.259, 0.19);
-  }
-  if (z === 24) {
-    box(p, 0x985239, 0, 0.58, 1.57, 7.96, 1.16, 0.8);
-    box(p, white, 0, 1.16, 1.57, 8.2, 0.12, 1.01);
-    for (let j = -3; j <= 3; j++) {
-      cyl(p, color, j, 1.42, 1.65, 0.22, 0.39);
-      ball(p, white, j, 1.62, 1.65, 0.225, 0.06, 0.225);
-    }
-  }
-}
-// Small details on the train, sun hat and dress.
-for (let p of cars) {
-  for (let s of [-1, 1]) {
-    box(p, gold, 0, 0.946, s * 0.8, 3.25, 0.07, 0.052);
-    box(p, wood, 0, 0.57, s * 1.046, 2.27, 0.095, 0.056);
-    for (let a of [-1.13, 0, 1.13]) ball(p, gold, a, 0.59, s * 1.09, 0.086);
-  }
-}
-for (let i = 0; i < 20; i++) {
-  let t = (i * pi) / 10;
-  ball(girl, white, 0.421 * cos(t), 0.456, 0.421 * sin(t), 0.041);
-}
-for (let i = 0; i < 4; i++)
-  ring(girl, 0xeaa442, 0, 2.05, 0, 0.59 + i * 0.055, 0.009);
-for (let j = 0; j < 6; j++)
-  ball(
-    girl,
-    white,
-    0.38 + 0.105 * cos((j * pi) / 3),
-    2.14 + 0.105 * sin((j * pi) / 3),
-    0.397,
-    0.069,
-  );
-ball(girl, gold, 0.38, 2.14, 0.452, 0.068);
-for (let s of [-1, 1]) ball(girl, white, s * 0.193 - 0.01, 1.573, 0.509, 0.018);
-for (let [i, p] of pets.entries()) {
-  for (let s of [-1, 1]) ball(p, white, s * 0.21 - 0.008, 1.126, 0.536, 0.018);
-  ball(p, gold, 0, 0.687, 0.471, 0.102);
-  ball(p, white, 0, 0.51, -0.396, 0.171);
-}
 nav.bake();
 
-// Batch repeated scenery into instanced meshes
+// Batch small scenery by neighbourhood so a bed of flowers behind the
+// camera does not force all other beds to be drawn.
 land.updateMatrixWorld();
-let batches = new Map();
+const batches = new Map(),
+  tiny = new T.SphereGeometry(1, 7, 5);
 land.traverse((m) => {
-  if (!m.isMesh) return;
-  let k = m.geometry.id + "-" + m.material.id + "-" + m.castShadow;
-  if (!batches.has(k)) batches.set(k, []);
-  batches.get(k).push(m);
+  if (!m.isMesh || (m.material.map && m.material !== contactMat)) return;
+  const e = m.matrixWorld.elements;
+  if (m.geometry === sphere && Math.max(m.scale.x, m.scale.y, m.scale.z) < 0.28)
+    m.geometry = tiny;
+  const local =
+    m.geometry === tiny ||
+    m.geometry === sphere ||
+    m.geometry === leaf ||
+    m.geometry === frond;
+  const key = [
+    m.geometry.id,
+    m.material.side,
+    m.castShadow,
+    local ? Math.floor((e[12] + 7) / 14) : 0,
+    local ? Math.floor((e[14] + 7) / 14) : 0,
+  ].join();
+  if (!batches.has(key)) batches.set(key, []);
+  batches.get(key).push(m);
 });
-for (let a of batches.values()) {
+for (const a of batches.values()) {
   if (a.length < 2) continue;
-  let m = new T.InstancedMesh(a[0].geometry, a[0].material, a.length);
+  const mat = a[0].material.clone();
+  mat.color.set(0xffffff);
+  const m = new T.InstancedMesh(a[0].geometry, mat, a.length);
   m.castShadow = a[0].castShadow;
-  m.receiveShadow = true;
+  m.receiveShadow = a[0].receiveShadow;
   a.forEach((o, i) => {
     m.setMatrixAt(i, o.matrixWorld);
+    m.setColorAt(i, o.material.color);
     o.removeFromParent();
   });
   scene.add(m);
 }
+batches.clear();
+
+// Combine opaque parts in the local coordinates of each rigid joint.
+// Keep animated children independent so picking, culling and posing still work.
+const finishes = new Map();
+function pack(root) {
+  const parts = [];
+  function collect(node) {
+    for (const child of [...node.children]) {
+      if (child.userData.animated) {
+        pack(child);
+        continue;
+      }
+      if (
+        child.isMesh &&
+        !child.material.map &&
+        child.material.isMeshStandardMaterial &&
+        !child.material.transparent &&
+        child.geometry.attributes.normal
+      )
+        parts.push(child);
+      collect(child);
+    }
+  }
+  collect(root);
+  if (parts.length < 2) return;
+  root.updateWorldMatrix(true, true);
+  const inv = root.matrixWorld.clone().invert();
+  const count = parts.reduce(
+    (n, o) => n + o.geometry.attributes.position.count,
+    0,
+  );
+  const indices = [],
+    xyz = new T.BufferAttribute(new Float32Array(3 * count), 3),
+    normals = new T.BufferAttribute(new Float32Array(3 * count), 3),
+    palette = new T.BufferAttribute(new Float32Array(3 * count), 3);
+  let offset = 0;
+  const v = new T.Vector3();
+  for (const part of parts) {
+    const matrix = new T.Matrix4().multiplyMatrices(inv, part.matrixWorld);
+    const normalMatrix = new T.Matrix3().getNormalMatrix(matrix);
+    const { position, normal, color } = part.geometry.attributes,
+      tint = part.material.color;
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(matrix);
+      xyz.setXYZ(offset + i, v.x, v.y, v.z);
+      v.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
+      normals.setXYZ(offset + i, v.x, v.y, v.z);
+      if (color) v.fromBufferAttribute(color, i);
+      else v.setScalar(1);
+      palette.setXYZ(offset + i, tint.r * v.x, tint.g * v.y, tint.b * v.z);
+    }
+    let index = part.geometry.index;
+    for (let i = 0; i < (index ? index.count : position.count); i++)
+      indices.push(offset + (index ? index.getX(i) : i));
+    offset += position.count;
+    part.removeFromParent();
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", xyz);
+  g.setAttribute("normal", normals);
+  g.setAttribute("color", palette);
+  g.setIndex(indices);
+  const roughness = cars.includes(root) || root === kart ? 0.32 : 0.61;
+  if (!finishes.has(roughness))
+    finishes.set(
+      roughness,
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness,
+        side: T.DoubleSide,
+      }),
+    );
+  const merged = new T.Mesh(g, finishes.get(roughness));
+  merged.castShadow = parts.some((m) => m.castShadow);
+  merged.receiveShadow = true;
+  root.add(merged);
+}
+for (const h of staff) {
+  h.torso.userData.animated = true;
+  h.p.traverse((o) => (o.castShadow = false));
+  shade(h.p, 0, 0.018, 0, 1.77, 1.04);
+}
+for (const root of [
+  ...palms,
+  ...structures.map((s) => s[0]),
+  ...staff.map((h) => h.p),
+  ...cars,
+  kart,
+  slide,
+  girl,
+  ...pets,
+  ...sea,
+  ...lifeBelt,
+  float,
+])
+  pack(root);
+
 const places = [
   ["🚂", "椰林车站", 0, 6, "坐小火车"],
   ["🏊", "儿童泳池", 9.7, -1.1, "玩滑梯"],
   ["🏖️", "沙滩", 0, -20, "下海游泳"],
   ["🐢", "浅海", 0, -27, "和海龟玩"],
-  ["🏎️", "卡丁车", -16, 8.4, "开卡丁车"],
+  ["🏎️", "卡丁车", -14, 8.4, "开卡丁车"],
   ["🛎️", "酒店大堂", -10, -1, "办入住"],
   ["🛏️", "海景客房", 19, 16, "睡个午觉"],
   ["🍢", "沙滩烧烤", -25, 30, "烤玉米", "🌽 烤玉米", "🍢 烤蔬菜"],
@@ -831,7 +1129,7 @@ $("#sound").onclick = () => {
 function resize() {
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(1.75, devicePixelRatio));
+  renderer.setPixelRatio(Math.min(1.6, devicePixelRatio));
   renderer.setSize(innerWidth, innerHeight);
 }
 resize();
@@ -1000,20 +1298,154 @@ function serve(host, icon, color) {
       ball(item, white, 0, 0.38, 0, 0.132);
     }
   } else {
-    const c = document.createElement("canvas");
-    c.width = c.height = 160;
-    let ctx = c.getContext("2d");
-    ctx.font = "120px system-ui";
-    ctx.textAlign = "center";
-    ctx.fillText(icon, 80, 125);
-    const texture = new T.CanvasTexture(c);
-    texture.colorSpace = T.SRGBColorSpace;
-    const snack = new T.Sprite(
-      new T.SpriteMaterial({ map: texture, depthTest: false }),
-    );
-    snack.renderOrder = 5;
-    snack.scale.setScalar(1.5);
-    item.add(snack);
+    cyl(item, teal, 0, -0.14, 0, 0.52, 0.076, 0.56);
+    cyl(item, white, 0, -0.101, 0, 0.529, 0.027);
+    const herb = 0x6cbe39,
+      chili = 0xea3425;
+    if (icon === "🍚") {
+      ball(item, white, -0.178, 0.014, 0, 0.256, 0.223, 0.254);
+      for (let j = 0; j < 4; j++) {
+        ball(
+          item,
+          0xffb545,
+          0.146,
+          0.004,
+          j * 0.134 - 0.18,
+          0.202,
+          0.134,
+          0.088,
+        );
+        ball(
+          item,
+          0xffecce,
+          0.165,
+          0.013,
+          j * 0.134 - 0.144,
+          0.187,
+          0.1,
+          0.071,
+        );
+      }
+      for (let i = 0; i < 3; i++)
+        ball(
+          item,
+          herb,
+          -0.18 + i * 0.076,
+          0.243,
+          0,
+          0.085,
+          0.019,
+          0.046,
+        ).rotation.y = i;
+    } else if (icon === "🥘") {
+      cyl(item, 0x764438, 0, 0.041, 0, 0.38, 0.28, 0.51);
+      cyl(item, 0xe95217, 0, 0.188, 0, 0.466, 0.021);
+      for (let j = 0; j < 12; j++) {
+        let a = (j * pi) / 6;
+        ball(
+          item,
+          [white, herb, gold, chili][j % 4],
+          0.315 * sin(a),
+          0.209,
+          0.314 * cos(a),
+          0.107,
+          0.083,
+          0.073,
+        );
+      }
+      for (let j of [-1, 1])
+        ball(item, wood, j * 0.516, 0.113, 0, 0.119, 0.079, 0.087);
+    } else if (icon === "🌽") {
+      cyl(item, gold, 0, 0.094, 0, 0.169, 0.748).rotation.z = pi / 2;
+      for (let j = -4; j <= 4; j++)
+        for (let i = 0; i < 7; i++) {
+          ball(
+            item,
+            (i + j) % 2 ? gold : 0xffdb44,
+            0.082 * j,
+            0.096 + 0.142 * cos(i * 0.65),
+            0.142 * sin(i * 0.65),
+            0.058,
+          );
+        }
+      for (let j of [-1, 1])
+        ball(
+          item,
+          herb,
+          -0.26,
+          0.02,
+          j * 0.143,
+          0.216,
+          0.056,
+          0.079,
+        ).rotation.y = -j * 0.37;
+    } else if (icon === "🍢") {
+      for (let z of [-0.15, 0.15]) {
+        cyl(item, wood, 0, 0.077, z, 0.019, 0.97).rotation.z = pi / 2;
+        for (let j = 0; j < 5; j++)
+          ball(
+            item,
+            [herb, chili, gold, 0x934528, red][j],
+            j * 0.173 - 0.312,
+            0.074,
+            z,
+            0.105,
+            0.145,
+            0.14,
+          );
+      }
+    } else if (icon === "🦐") {
+      for (let z of [-0.16, 0.16]) {
+        for (let i = 0; i < 6; i++)
+          ball(
+            item,
+            i % 2 ? 0xff6337 : 0xff955f,
+            0.311 * cos(i * 0.51),
+            0.034 + 0.14 * sin(i * 0.51),
+            z,
+            0.119,
+            0.123,
+            0.12,
+          );
+        ball(item, ink, 0.334, 0.083, z + 0.105, 0.03);
+        for (let j of [-1, 1])
+          ball(
+            item,
+            red,
+            -0.348,
+            0.075,
+            z + j * 0.067,
+            0.113,
+            0.035,
+            0.073,
+          ).rotation.y = j * 0.45;
+      }
+    } else {
+      ball(item, 0x61b6d1, 0.045, 0.038, 0, 0.372, 0.14, 0.158);
+      for (let j of [-1, 1])
+        ball(
+          item,
+          teal,
+          -0.346,
+          0.041,
+          j * 0.071,
+          0.14,
+          0.051,
+          0.097,
+        ).rotation.y = j * 0.61;
+      ball(item, ink, 0.296, 0.142, 0.079, 0.035);
+      for (let i = 0; i < 3; i++)
+        ball(
+          item,
+          herb,
+          -0.08 + i * 0.076,
+          0.177,
+          0,
+          0.024,
+          0.024,
+          0.127,
+        ).rotation.y = 0.28;
+    }
   }
   service = {
     host,
@@ -1030,12 +1462,6 @@ function serve(host, icon, color) {
 function cancelService() {
   if (!service) return;
   const { item, host } = service;
-  item.traverse((o) => {
-    if (o.isSprite) {
-      o.material.map.dispose();
-      o.material.dispose();
-    }
-  });
   item.removeFromParent();
   host.torso.rotation.x = 0;
   service = null;
@@ -1122,9 +1548,9 @@ function board(mode) {
   if (mode === "train" && distance(pos, { x: 0, z: 6 }) < 5) return begin(mode);
   const goal =
     mode === "train" ? { x: cars[1].position.x, z: 3.2 } : { x: -16, z: 8.4 };
-  if (distance(pos, goal) < 2.5) return begin(mode);
+  if (distance(pos, goal) < 3.3) return begin(mode);
   walk(goal, () => {
-    if (distance(pos, goal) < 2.5) begin(mode);
+    if (distance(pos, goal) < 3.3) begin(mode);
   });
 }
 function use(i) {
@@ -1179,7 +1605,7 @@ canvas.onclick = (e) => {
     [
       ...staff.map((h) => h.p),
       ...pets,
-      ...cars,
+      ...cars.filter((o) => o.visible),
       kart,
       slide,
       ...sea,
@@ -1243,15 +1669,17 @@ function move(dt) {
   } else {
     elapsed += dt * (fast ? 1.65 : 1);
     float.visible = false;
+    if (ride === "train" || ride === "kart")
+      feet.forEach((f) => (f.rotation.x = -1.36));
     if (ride === "train") {
       train(elapsed * 6);
       pos.copy(cars[1].position);
-      pos.y = 1.55;
+      pos.y = 1.109;
       girl.rotation.y = cars[1].rotation.y;
     } else if (ride === "kart") {
       drive(-pi / 2 + elapsed * 1.13);
       pos.copy(kart.position);
-      pos.y = 0.64;
+      pos.y = 0.345;
       girl.rotation.y = kart.rotation.y + pi / 2;
     } else {
       girl.rotation.y = 0;
@@ -1327,7 +1755,7 @@ function updatePets(dt) {
   shadows.forEach((m, i) => {
     let o = actors[i];
     m.position.copy(o.position);
-    m.position.y = 0.014;
+    m.position.y = o.position.z < -15.5 ? -0.032 : 0.014;
     m.visible = o.visible && !ride && !wet(o.position);
   });
 }
@@ -1403,6 +1831,9 @@ function controls() {
 }
 function update(dt) {
   move(dt);
+  animatePeople(time, stepsToWalk.length > 0, ride, elapsed, float.visible);
+  animateWater(time);
+  wheelsAt(ride === "train" ? elapsed * 6 : 0);
   updatePets(dt);
   water();
   animateService();
@@ -1425,13 +1856,34 @@ function update(dt) {
   const { x, z } = pos;
   for (let [m, u, v, w] of structures)
     m.visible = !(v > z && v < z + 15 && Math.abs(x - u) < w / 2 + 1);
+  const behindTrain =
+    ride !== "train" &&
+    z < 0.1 &&
+    z > -9.5 &&
+    x > cars[2].position.x - 2.6 &&
+    x < cars[0].position.x + 2.6;
+  for (const car of cars) car.visible = !behindTrain;
+  steam.forEach((m) => (m.visible = !behindTrain));
   const portrait = cam.aspect < 1;
-  cam.position.set(x, ride ? 7 : 5.18, z + (portrait ? 11 : 8.6));
-  cam.rotation.x = ride ? -0.49 : portrait ? -0.312 : -0.37;
+  cam.position.set(x, ride ? 7 : 4.55, z + (portrait ? 11.3 : 7.54));
+  cam.rotation.x = ride ? -0.49 : portrait ? -0.273 : -0.339;
   if (ride === "slide") {
     const a = Math.min(1, elapsed * 1.8, (3.11 - elapsed) * 2);
     cam.position.lerp(new T.Vector3(x + 6.4, 6, z + 5.1), a);
     cam.lookAt(x, 1.3 + a * (pos.y - 0.46), z);
+  }
+  // Cut away foreground trees only where the trunk or canopy crosses the player.
+  for (const tree of palms) {
+    const depth = (tree.position.z - z) / (cam.position.z - z);
+    const delta = Math.abs(tree.position.x - x - depth * (cam.position.x - x));
+    const canopyHeight = tree.scale.y * 4.85;
+    const cameraRayHeight =
+      pos.y + 1.25 + depth * (cam.position.y - pos.y - 1.25);
+    tree.visible = !(
+      depth > 0 &&
+      depth < 1.16 &&
+      (delta < 1.07 || (delta < 2.85 && cameraRayHeight > canopyHeight - 1.28))
+    );
   }
   cam.updateMatrixWorld();
 }
