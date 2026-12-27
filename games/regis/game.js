@@ -1,3 +1,5 @@
+import { world, distance } from "./walk.mjs";
+const nav = world();
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
@@ -149,6 +151,7 @@ for (let x of [-13, 8, 26]) {
   }
 }
 function palm(x, z, k = 1) {
+  nav.block(x, z, 1.36 * k, 1.36 * k);
   let p = group(land, x, 0, z);
   p.scale.setScalar(k);
   p.rotation.y = rand() * 6;
@@ -228,11 +231,11 @@ for (let s of [-1, 1]) {
   for (let [x, z, k] of [
     [5.65, 6, 1.18],
     [5, -5, 0.97],
-    [8, -16, 0.89],
-    [20, -17, 1],
-    [33, -14, 1.2],
+    [8, -13.4, 0.89],
+    [20, -13.5, 1],
+    [32, -12.6, 1.2],
     [21, 7, 1],
-    [5, 15, 1],
+    [4, 16, 1],
     [16, 23, 1.3],
   ])
     palm(x * s, z, k);
@@ -240,6 +243,7 @@ for (let s of [-1, 1]) {
   for (let i = 0; i < 8; i++) bush(s * (4 + rand() * 6), -10);
 }
 function umbrella(x, z, c) {
+  nav.block(x, z + 0.49, 2.63, 2.87);
   cyl(land, wood, x, 1, z, 0.055, 2.3);
   for (let i = 0; i < 10; i++)
     mesh(
@@ -260,6 +264,7 @@ for (let x of [-26, -14, -5, 5, 14, 26]) umbrella(x, -19, x % 2 ? red : teal);
 const structures = [];
 function hotel(x, z, n, w, c) {
   let p = group(scene, x, 0, z);
+  nav.block(x, z + 0.29, w + 0.42, 6.85);
   structures.push([p, x, z, w]);
   for (let j = 0; j < n; j++) {
     let y = j * 2.8;
@@ -300,6 +305,7 @@ for (let [x, c] of [
   hotel(x, 24, 1, 9, c);
 for (let x of [-25, -9, 5, 29]) {
   for (let a of [-3, 3]) {
+    nav.block(x + a, 28, 2, 3.52);
     let p = group(land, x + a, 0, 28);
     cyl(p, wood, 0, 0.42, 0, 0.13, 0.84);
     cyl(p, white, 0, 0.9, 0, 1, 0.12);
@@ -320,6 +326,7 @@ for (let x of [-25, -9, 5, 29]) {
   }
 }
 for (let x of [25, 33]) {
+  nav.block(x, 21, 2, 2);
   cyl(land, white, x, 2, 21, 1, 4);
   cyl(land, pink, x, 5, 21, 1.35, 2, 0);
 }
@@ -337,11 +344,30 @@ for (let i = 0; i < 55; i++)
     0.01,
     0.05,
   );
-for (let x of [8, 13, 17])
+for (let x of [13, 17])
   ring(land, x === 13 ? pink : gold, x, 0.19, -3, 0.58, 0.16);
+const slide = group();
+for (const x of [13, 17]) nav.block(x, -3, 1.43, 1.43);
+nav.block(12, -8.7, 1.65, 3.1);
+nav.block(11, -5.73, 2.4, 2.91);
+for (let s of [-1, 1]) {
+  tube(
+    slide,
+    white,
+    [
+      [12 + s * 0.76, 0.18, -10.35],
+      [12 + s * 0.76, 1.46, -10.29],
+      [12 + s * 0.76, 3.92, -8.08],
+      [12 + s * 0.76, 3.55, -7.5],
+    ],
+    0.067,
+  );
+  for (let j = 0; j < 4; j++)
+    cyl(slide, white, 12 + s * 0.76, 0.56 + j * 0.68, -10 + j * 0.6, 0.05, 1.1);
+}
 for (let i = -1; i <= 1; i++)
   tube(
-    land,
+    slide,
     i ? gold : 0xff8639,
     [
       [12 + i * 0.53, 3, -8],
@@ -349,11 +375,11 @@ for (let i = -1; i <= 1; i++)
       [11 + i * 0.53, 0.6, -5],
       [10 + i * 0.53, 0.4, -4],
     ],
-    i ? 0.16 : 0.5,
+    i ? 0.205 : 0.5,
   );
 for (let i = 0; i < 8; i++)
-  box(land, teal, 12, 0.18 + i * 0.34, -10 + i * 0.3, 1.5, 0.3, 0.4);
-umbrella(16, -9, pink);
+  box(slide, teal, 12, 0.18 + i * 0.34, -10 + i * 0.3, 1.5, 0.3, 0.4);
+umbrella(16, -11.8, pink);
 function oval(t) {
   return [-16 + 10 * cos(t), 11 + 4.8 * sin(t)];
 }
@@ -482,6 +508,9 @@ function train(d) {
   cars.forEach((m, i) => rail(m, start + d - 3.85 * i));
 }
 train(0);
+for (const p of cars) nav.block(p.position.x, 1, 3.81, 2.21);
+nav.block(kart.position.x, kart.position.z, 2.1, 1.62);
+
 const steam = Array.from({ length: 4 }, () => ball(scene, white, 0, 0, 0, 0.2));
 // Characters face +Z
 function friend(kind, c) {
@@ -513,8 +542,8 @@ function friend(kind, c) {
 }
 const pets = [friend(0, white), friend(1, 0xc57b40), friend(2, 0xffad41)];
 pets[0].position.set(2.4, 0, 4.5);
-pets[1].position.set(-10, 0, -1);
-pets[2].position.set(5, 0, 30);
+pets[1].position.set(-12, 0, -1.2);
+pets[2].position.set(3.7, 0, 31.48);
 for (let o of [...pets, ...cars, kart])
   o.traverse((m) => (m.castShadow = false));
 const girl = group(),
@@ -590,6 +619,158 @@ for (let i = 0; i < 12; i++) {
   p.traverse((m) => (m.castShadow = false));
   sea.push(p);
 }
+// The attendants carry a serving tray or a stack of folded towels.
+const staff = [];
+function towel(p, c, x, y, z) {
+  const m = group(p, x, y, z);
+  box(m, c, 0, 0, 0, 0.75, 0.135, 0.43);
+  for (let s of [-1, 1]) {
+    cyl(m, c, s * 0.37, 0, 0, 0.068, 0.43).rotation.x = pi / 2;
+    box(m, white, s * 0.29, 0.002, 0, 0.046, 0.14, 0.436);
+  }
+  return m;
+}
+function attendant(id, x, z, c) {
+  nav.block(x, z, 1.52, 1.56);
+  const p = group(scene, x, 0, z),
+    pool = id === 1,
+    face = id % 2 ? 0xf9b77b : 0xc47c51;
+  const torso = group(p, 0, 0.8, 0);
+  for (let s of [-1, 1]) {
+    cyl(p, ink, s * 0.178, 0.52, 0, 0.145, 0.85);
+    ball(p, wood, s * 0.18, 0.14, 0.06, 0.17, 0.14, 0.25);
+    ball(torso, c, s * 0.38, 0.6, 0.04, 0.19, 0.21, 0.19);
+    tube(
+      torso,
+      face,
+      [
+        [s * 0.4, 0.6, 0.06],
+        [s * 0.48, 0.29, 0.21],
+        [s * 0.4, 0.34, 0.57],
+      ],
+      0.123,
+    );
+    ball(torso, face, s * 0.38, 0.34, 0.57, 0.14);
+  }
+  cyl(torso, c, 0, 0.42, 0, 0.41, 0.84, 0.325);
+  box(torso, white, 0, 0.17, 0.375, 0.54, 0.57, 0.062);
+  box(torso, gold, 0.16, 0.588, 0.316, 0.18, 0.084, 0.05);
+  for (let i = 0; i < 3; i++) ball(torso, ink, 0, 0.55 - i * 0.14, 0.4, 0.029);
+  ball(torso, hair, 0, 1.26, -0.07, 0.563, 0.565, 0.51);
+  ball(torso, face, 0, 1.24, 0.054, 0.52, 0.506, 0.49);
+  for (let s of [-1, 1]) {
+    ball(torso, face, 0.51 * s, 1.22, 0, 0.09, 0.117, 0.09);
+    ball(torso, hair, s * 0.239, 1.58, 0.316, 0.288, 0.123, 0.142).rotation.z =
+      s * 0.32;
+    ball(torso, ink, s * 0.195, 1.24, 0.508, 0.049, 0.074, 0.04);
+    ball(torso, white, s * 0.195 - 0.01, 1.265, 0.541, 0.017);
+    ball(torso, 0xef8861, s * 0.316, 1.14, 0.431, 0.074, 0.037, 0.028);
+    ball(torso, c, s * 0.095, 0.765, 0.336, 0.118, 0.084, 0.074);
+  }
+  tube(
+    torso,
+    hair,
+    [
+      [-0.087, 1.11, 0.526],
+      [0, 1.073, 0.529],
+      [0.087, 1.11, 0.526],
+    ],
+    0.014,
+  );
+  cyl(torso, white, 0, 1.759, 0, 0.5, 0.27, 0.54);
+  cyl(torso, c, 0, 1.688, 0, 0.526, 0.096);
+  if (pool) ball(torso, teal, 0, 1.66, 0.42, 0.52, 0.045, 0.32);
+  else if (id >= 7)
+    for (let j = -1; j <= 1; j++)
+      ball(torso, white, j * 0.3, 1.92, 0, 0.289, 0.23, 0.459);
+  else cyl(torso, gold, 0, 1.91, 0, 0.54, 0.043);
+  cyl(torso, wood, 0, 0.455, 0.647, 0.559, 0.083);
+  cyl(torso, gold, 0, 0.503, 0.647, 0.565, 0.028);
+  if (pool) {
+    towel(torso, 0x42b9fc, 0, 0.59, 0.69);
+    towel(torso, pink, 0, 0.74, 0.69);
+  } else if (id === 5) {
+    cyl(torso, gold, 0, 0.64, 0.65, 0.25, 0.22, 0.19);
+    ball(torso, gold, 0, 0.81, 0.65, 0.078);
+  } else {
+    ball(torso, 0xc8e6ef, 0, 0.52, 0.654, 0.456, 0.369, 0.457);
+    ball(torso, gold, 0, 0.906, 0.65, 0.084);
+  }
+  staff.push({ id, p, torso });
+}
+attendant(1, 8, -0.45, teal);
+attendant(5, -7.25, -1.31, 0xb12933);
+for (let [i, x] of [-25, -9, 5, 29].entries())
+  attendant(i + 7, x - 0.91, 28.64, [red, teal, gold, pink][i]);
+// Trim, flower boxes, awnings and pendant lamps
+for (let [p, x, z, w] of structures) {
+  let color = x === 29 ? pink : x === -25 ? red : x === 5 ? gold : teal;
+  let count = Math.round(w / 0.6);
+  for (let j = 0; j < count; j++) {
+    let a = ((j + 0.5) * w) / count - w / 2;
+    box(
+      p,
+      j % 2 ? white : color,
+      a,
+      2.65,
+      3.06,
+      w / count + 0.003,
+      0.115,
+      1.43,
+    ).rotation.x = 0.28;
+    ball(p, j % 2 ? white : color, a, 2.43, 3.72, w / count / 2, 0.177, 0.062);
+  }
+  for (let s of [-1, 1]) {
+    let a = s * (w / 2 - 1);
+    box(p, wood, a, 0.42, 3.21, 1.69, 0.74, 0.53);
+    for (let j = 0; j < 6; j++) {
+      ball(p, 0x269657, a - 0.68 + j * 0.27, 0.85, 3.22, 0.255, 0.238, 0.25);
+      ball(p, j % 2 ? gold : pink, a - 0.68 + j * 0.27, 1.01, 3.35, 0.106);
+    }
+    cyl(p, wood, s * 1.39, 2.31, 2.81, 0.024, 0.62);
+    ball(p, 0xffcc57, s * 1.39, 2, 2.81, 0.19, 0.259, 0.19);
+  }
+  if (z === 24) {
+    box(p, 0x985239, 0, 0.58, 1.57, 7.96, 1.16, 0.8);
+    box(p, white, 0, 1.16, 1.57, 8.2, 0.12, 1.01);
+    for (let j = -3; j <= 3; j++) {
+      cyl(p, color, j, 1.42, 1.65, 0.22, 0.39);
+      ball(p, white, j, 1.62, 1.65, 0.225, 0.06, 0.225);
+    }
+  }
+}
+// Small details on the train, sun hat and dress.
+for (let p of cars) {
+  for (let s of [-1, 1]) {
+    box(p, gold, 0, 0.946, s * 0.8, 3.25, 0.07, 0.052);
+    box(p, wood, 0, 0.57, s * 1.046, 2.27, 0.095, 0.056);
+    for (let a of [-1.13, 0, 1.13]) ball(p, gold, a, 0.59, s * 1.09, 0.086);
+  }
+}
+for (let i = 0; i < 20; i++) {
+  let t = (i * pi) / 10;
+  ball(girl, white, 0.421 * cos(t), 0.456, 0.421 * sin(t), 0.041);
+}
+for (let i = 0; i < 4; i++)
+  ring(girl, 0xeaa442, 0, 2.05, 0, 0.59 + i * 0.055, 0.009);
+for (let j = 0; j < 6; j++)
+  ball(
+    girl,
+    white,
+    0.38 + 0.105 * cos((j * pi) / 3),
+    2.14 + 0.105 * sin((j * pi) / 3),
+    0.397,
+    0.069,
+  );
+ball(girl, gold, 0.38, 2.14, 0.452, 0.068);
+for (let s of [-1, 1]) ball(girl, white, s * 0.193 - 0.01, 1.573, 0.509, 0.018);
+for (let [i, p] of pets.entries()) {
+  for (let s of [-1, 1]) ball(p, white, s * 0.21 - 0.008, 1.126, 0.536, 0.018);
+  ball(p, gold, 0, 0.687, 0.471, 0.102);
+  ball(p, white, 0, 0.51, -0.396, 0.171);
+}
+nav.bake();
+
 // Batch repeated scenery into instanced meshes
 land.updateMatrixWorld();
 let batches = new Map();
@@ -612,38 +793,19 @@ for (let a of batches.values()) {
 }
 const places = [
   ["🚂", "椰林车站", 0, 6, "坐小火车"],
-  ["🏊", "儿童泳池", 9, -3, "玩滑梯"],
+  ["🏊", "儿童泳池", 9.7, -1.1, "玩滑梯"],
   ["🏖️", "沙滩", 0, -20, "下海游泳"],
   ["🐢", "浅海", 0, -27, "和海龟玩"],
-  ["🏎️", "卡丁车", -16, 7, "开卡丁车"],
+  ["🏎️", "卡丁车", -16, 8.4, "开卡丁车"],
   ["🛎️", "酒店大堂", -10, -1, "办入住"],
-  ["🛏️", "海景客房", 19, 15, "睡个午觉"],
+  ["🛏️", "海景客房", 19, 16, "睡个午觉"],
   ["🍢", "沙滩烧烤", -25, 30, "烤玉米", "🌽 烤玉米", "🍢 烤蔬菜"],
   ["🦐", "海鲜餐厅", -9, 30, "吃海鲜", "🦐 白灼虾", "🐟 清蒸鱼"],
   ["🍚", "海南餐厅", 5, 30, "尝海南菜", "🍚 海南鸡饭", "🥘 糟粕醋火锅"],
   ["🏰", "城堡餐厅", 29, 30, "吃甜点", "🍰 城堡蛋糕", "🍮 芒果布丁"],
 ];
-const names = ["小兔", "小熊", "小猫"],
-  icons = ["🐰", "🐻", "🐱"];
-let ride = "",
-  progress = 0,
-  buddy = -1,
-  target,
-  active = -1,
-  time = 0,
-  jump = 0,
-  muted = false,
-  audio,
-  timer;
-const dialog = $("dialog"),
-  act = $("#act"),
-  stick = $("#stick");
-function note(s) {
-  $("#toast").textContent = s;
-  $("#toast").hidden = false;
-  clearTimeout(timer);
-  timer = setTimeout(() => ($("#toast").hidden = true), 2400);
-}
+let muted = false,
+  audio;
 function beep(f = 570) {
   if (muted || !window.AudioContext) return;
   audio ??= new AudioContext();
@@ -666,236 +828,6 @@ $("#sound").onclick = () => {
   );
   beep();
 };
-function menu(title, options, info = "") {
-  reset();
-  $("h2").textContent = title;
-  $("#info").innerHTML = info;
-  let list = $("#choices");
-  list.replaceChildren();
-  options.forEach(([emoji, name, fn]) => {
-    let b = document.createElement("button");
-    b.innerHTML = "<em>" + emoji + "</em>" + name;
-    b.onclick = () => {
-      dialog.close();
-      beep();
-      fn();
-    };
-    list.append(b);
-  });
-  dialog.showModal();
-  dialog.scrollTop = 0;
-}
-$("#close").onclick = () => dialog.close();
-$("#help").onclick = () =>
-  menu(
-    "今天想去哪儿？",
-    [],
-    '<p>拖左下摇杆，或用方向键走路。<br>点地面也能走，点路牌就能到。<br>靠近小动物，点右下按钮邀请它。<br>按空格键也能互动。坐车再点就下车。</p><a href="../../">返回游戏厅</a>',
-  );
-function go(i) {
-  reset();
-  ride = "";
-  train(0);
-  drive(-pi / 2);
-  let [, , x, z] = places[i];
-  girl.position.set(x, 0, z);
-  girl.rotation.y = 0;
-  if (buddy >= 0) pets[buddy].position.set(x + 1.4, 0, z);
-}
-$("#map").onclick = () =>
-  menu(
-    "三亚 · 瑞吉度假地图",
-    places.map(([e, n], i) => [e, n, () => go(i)]),
-  );
-const tags = [];
-for (let [i, x, y, z] of [
-  [0, innerWidth < 600 ? -2.2 : -3.9, 3.6, 1],
-  [1, 10, 3.7, -6],
-  [2, 0, 1.45, -17],
-  [4, -16, 2, 6],
-  [5, -10, 3, -3],
-  [6, 19, 3, 13],
-  ...[7, 8, 9, 10].map((i) => [i, places[i][2], 3.3, 27]),
-]) {
-  let b = document.createElement("button");
-  b.className = "tag";
-  b.textContent = places[i][0] + " " + places[i][1];
-  b.onclick = () => {
-    beep();
-    go(i);
-    if (i === 0 || i === 4 || i >= 7) use(i);
-  };
-  document.body.append(b);
-  tags.push([b, new T.Vector3(x, y, z), i]);
-}
-function use(i) {
-  beep(i === 0 ? 390 : 610);
-  if (ride) {
-    if (ride === "train") {
-      const { x, z } = girl.position;
-      go(0);
-      girl.position.set(x, 0, z + (z < -6 ? -2 : 2));
-      if (buddy >= 0) pets[buddy].position.copy(girl.position);
-    } else go(ride === "kart" ? 4 : 1);
-    return;
-  }
-  if (i >= 11) {
-    let n = i - 11;
-    buddy = buddy === n ? -1 : n;
-    note(names[n] + (buddy < 0 ? "在这里等你" : "跟你一起玩！"));
-    jump = time;
-    return;
-  }
-  if (i < 0) {
-    $("#map").click();
-    return;
-  }
-  if ([0, 1, 4].includes(i)) {
-    go(i);
-    ride = i === 0 ? "train" : i === 4 ? "kart" : "slide";
-    progress = 0;
-    if (i === 4) note("摇杆往上加速，往下减速");
-    return;
-  }
-  if (i === 2) {
-    go(3);
-    note("套好泳圈，和海龟一起游！");
-    return;
-  }
-  if (i === 3) {
-    jump = time;
-    note("🐢 小海龟来和你碰鼻子啦！");
-    return;
-  }
-  if (i === 5) {
-    menu("🛎️ 欢迎入住瑞吉", [
-      ["🔑", "去海景房", () => go(6)],
-      [
-        "🐻",
-        "请小熊带路",
-        () => {
-          buddy = 1;
-          go(6);
-        },
-      ],
-      ["🚂", "去车站", () => go(0)],
-    ]);
-    return;
-  }
-  if (i === 6) {
-    menu(
-      "🌙 海风轻轻吹",
-      [
-        ["☀️", "睡醒啦", () => note("伸个懒腰，出发！")],
-        ["🏖️", "去沙滩", () => go(2)],
-        ["🍚", "去吃饭", () => go(9)],
-      ],
-      "<p>💤　🛏️　💤</p>",
-    );
-    return;
-  }
-  let p = places[i];
-  menu(
-    p[1],
-    p.slice(5).map((d) => [
-      d.split(" ")[0],
-      d.split(" ")[1],
-      () =>
-        menu(
-          "谁来尝尝" + d.split(" ")[1] + "？",
-          names.map((n, k) => [
-            icons[k],
-            n,
-            () => {
-              buddy = k;
-              go(i);
-              jump = time;
-              let snack = document.createElement("div");
-              snack.textContent = d.split(" ")[0];
-              snack.style.cssText =
-                "position:fixed;font-size:42px;left:50%;top:51%;pointer-events:none";
-              document.body.append(snack);
-              snack.animate(
-                [
-                  { transform: "translate(-80px,-55px)" },
-                  { transform: "translate(55px,-105px)" },
-                  { transform: "translate(75px,0) scale(.1)" },
-                ],
-                { duration: 920 },
-              ).onfinish = () => snack.remove();
-              note(icons[k] + " 啊呜！" + d + " 真香！");
-            },
-          ]),
-        ),
-    ]),
-  );
-}
-act.onclick = () => use(active);
-let dx = 0,
-  dz = 0,
-  keys = {},
-  pointer;
-function reset() {
-  dx = dz = 0;
-  keys = {};
-  pointer = null;
-  target = null;
-  $("#stick b").style.transform = "";
-}
-function steer(e) {
-  if (pointer !== e.pointerId) return;
-  let r = stick.getBoundingClientRect(),
-    x = e.clientX - r.left - r.width / 2,
-    z = e.clientY - r.top - r.height / 2,
-    l = Math.max(Math.hypot(x, z), r.width * 0.29);
-  dx = x / l;
-  dz = z / l;
-  target = null;
-  $("#stick b").style.transform =
-    "translate(" + dx * r.width * 0.29 + "px," + dz * r.width * 0.29 + "px)";
-}
-stick.onpointerdown = (e) => {
-  pointer = e.pointerId;
-  stick.setPointerCapture(pointer);
-  steer(e);
-};
-stick.onpointermove = steer;
-stick.onlostpointercapture = reset;
-window.onblur = reset;
-window.onkeydown = (e) => {
-  if (dialog.open || e.repeat) return;
-  if (e.code === "Space") {
-    e.preventDefault();
-    act.click();
-  } else {
-    keys[e.code] = 1;
-    target = null;
-  }
-};
-window.onkeyup = (e) => (keys[e.code] = 0);
-canvas.onpointerdown = (e) => {
-  if (ride) return;
-  let ray = new T.Raycaster();
-  ray.setFromCamera(
-    {
-      x: (e.clientX / innerWidth) * 2 - 1,
-      y: 1 - (e.clientY / innerHeight) * 2,
-    },
-    cam,
-  );
-  let hit = ray.intersectObjects([...pets, ...cars, kart], true)[0];
-  if (hit) {
-    let m = hit.object;
-    while (m.parent !== scene) m = m.parent;
-    let i = pets.indexOf(m);
-    use(i >= 0 ? 11 + i : m === kart ? 4 : 0);
-    return;
-  }
-  target = ray.ray.intersectPlane(
-    new T.Plane(new T.Vector3(0, 1, 0), 0),
-    new T.Vector3(),
-  );
-};
 function resize() {
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
@@ -904,179 +836,608 @@ function resize() {
 }
 resize();
 window.onresize = resize;
-function update(dt) {
-  let pos = girl.position,
-    { x, z } = pos;
-  let a =
-      dx + !!(keys.ArrowRight || keys.KeyD) - !!(keys.ArrowLeft || keys.KeyA),
-    b = dz + !!(keys.ArrowDown || keys.KeyS) - !!(keys.ArrowUp || keys.KeyW);
-  if (target) {
-    a = target.x - x;
-    b = target.z - z;
-    if (Math.hypot(a, b) < 0.18) {
-      target = null;
-      a = b = 0;
-    }
+const dialog = $("dialog"),
+  act = $("#act"),
+  boost = $("#boost"),
+  pos = girl.position;
+let ride = "",
+  elapsed = 0,
+  time = 0,
+  buddy = -1,
+  stepsToWalk = [],
+  follow = [],
+  nextFollow = 0,
+  arrival = null,
+  service = null,
+  splash = -10,
+  leap = -10,
+  fast = false,
+  active = -1;
+const actors = [girl, ...pets];
+const others = (o) => actors.filter((m) => m !== o).map((m) => m.position);
+const wet = (p) =>
+  p.z < -24.4 || (p.x > 6.5 && p.x < 19.5 && p.z < -1 && p.z > -9);
+const marker = ring(scene, white, 0, 0, 0, 0.39, 0.055);
+const ripples = Array.from({ length: 3 }, () =>
+  ring(scene, 0xe6ffff, 0, 0, 0, 0.5, 0.027),
+);
+const drops = Array.from({ length: 15 }, () =>
+  ball(scene, 0x82efff, 0, 0, 0, 0.075, 0.126, 0.075),
+);
+const coat = group(girl, 0, 1, 0);
+cyl(coat, teal, 0, 0, 0, 0.5, 0.25, 0.456);
+for (let s of [-1, 1]) {
+  box(coat, teal, s * 0.18, -0.175, 0.435, 0.27, 0.58, 0.124);
+  box(coat, white, s * 0.18, -0.395, 0.435, 0.272, 0.05, 0.129);
+}
+coat.visible = false;
+function menu(options, title) {
+  const list = $("#choices");
+  list.replaceChildren();
+  list.style.setProperty(
+    "--n",
+    options.length > 4
+      ? Math.min(4, innerHeight > innerWidth ? 3 : 4)
+      : options.length,
+  );
+  dialog.setAttribute("aria-label", title);
+  for (let [icon, name, fn] of options) {
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", name);
+    if (icon.startsWith("<svg")) b.innerHTML = icon;
+    else b.textContent = icon;
+    b.onclick = () => {
+      dialog.close();
+      beep();
+      fn();
+    };
+    list.append(b);
   }
-  let l = Math.hypot(a, b),
-    step = (dt * 5.7) / Math.max(l, 1);
-  if (target && l < 1) step = (dt * 5.7) / l;
-  let swim = false;
-  if (!ride) {
-    x = T.MathUtils.clamp(x + a * step, -39, 39);
-    z = T.MathUtils.clamp(z + b * step, -34, 33);
-    if (l) girl.rotation.y = Math.atan2(a, b);
-    swim = z < -24.4 || (x > 6.5 && x < 19.5 && z < -1 && z > -9);
-    pos.set(
-      x,
-      swim
-        ? (z < -24 ? -0.85 : -0.54) + 0.06 * sin(time * 4)
-        : l
-          ? 0.07 * Math.abs(sin(time * 10))
-          : 0,
-      z,
-    );
+  dialog.showModal();
+}
+$("#close").onclick = () => dialog.close();
+dialog.onclick = (e) => {
+  if (e.target === dialog) dialog.close();
+};
+function stop() {
+  stepsToWalk = [];
+  arrival = null;
+  follow = [];
+}
+function place(o, dest) {
+  const p = nav.nearest(dest, others(o));
+  o.position.set(p.x, 0, p.z);
+  o.rotation.y = 0;
+}
+function go(id, dest) {
+  stop();
+  ride = "";
+  fast = false;
+  train(0);
+  drive(-pi / 2);
+  cancelService();
+  let [, , x, z] = places[id];
+  splash = -10;
+  place(girl, dest || { x: id >= 7 ? x + 0.72 : x, z });
+  if (buddy >= 0) place(pets[buddy], { x: pos.x + 1.83, z: pos.z + 0.38 });
+}
+$("#map").onclick = () =>
+  menu(
+    places.map(([icon, name], i) => [icon, name, () => go(i)]),
+    "地图",
+  );
+function walk(dest, then = null) {
+  if (ride || service) return;
+  stepsToWalk = nav.route(pos, dest, others(girl));
+  arrival = then;
+  if (stepsToWalk.length) {
+    let p = stepsToWalk.at(-1);
+    marker.position.set(p.x, p.z < -24.4 ? -0.18 : 0.115, p.z);
+  }
+}
+function advance(o, steps, speed, dt) {
+  if (!steps.length) return false;
+  const p = o.position,
+    q = steps[0],
+    l = distance(p, q),
+    f = Math.min(1, (dt * speed) / (l || 1));
+  const n = { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f };
+  if (!nav.clear(p, n, others(o))) {
+    const dest = steps.at(-1);
+    steps.splice(0, steps.length, ...nav.route(p, dest, others(o)));
+    return false;
+  }
+  if (l > 0.001) o.rotation.y = Math.atan2(q.x - p.x, q.z - p.z);
+  p.x = n.x;
+  p.z = n.z;
+  if (f === 1 || l < 0.001) steps.shift();
+  return true;
+}
+function adopt(i) {
+  buddy = buddy === i ? -1 : i;
+  follow = [];
+  nextFollow = 0;
+  leap = time;
+  beep(780);
+}
+function towelIcon(c) {
+  return (
+    '<svg viewBox="0 0 40 40" style="width:84%;stroke:white;stroke-width:1.5"><rect x="4" y="9" width="32" height="22" rx="5" fill="' +
+    c +
+    '"/><path d="M9 10v20m4-20v20M4 24h32M4 27h32"/></svg>'
+  );
+}
+function serve(host, icon, color) {
+  const item = group();
+  if (color) towel(item, color, 0, 0, 0).scale.setScalar(1.6);
+  else if (icon === "🍰" || icon === "🍮") {
+    cyl(item, white, 0, -0.145, 0, 0.54, 0.057);
+    if (icon === "🍰") {
+      for (let j = 0; j < 5; j++)
+        cyl(
+          item,
+          [gold, white, pink, white, 0xffce79][j],
+          0,
+          -0.07 + j * 0.09,
+          0,
+          0.366,
+          0.091,
+        );
+      for (let j = 0; j < 8; j++)
+        ball(
+          item,
+          white,
+          0.28 * cos((j * pi) / 4),
+          0.34,
+          0.28 * sin((j * pi) / 4),
+          0.099,
+        );
+      ball(item, red, 0, 0.42, 0, 0.141, 0.191, 0.141);
+      ball(item, 0x50b841, 0.06, 0.58, 0, 0.112, 0.041, 0.067);
+    } else {
+      cyl(item, 0xffce49, 0, 0.087, 0, 0.37, 0.41, 0.248);
+      cyl(item, wood, 0, 0.3, 0, 0.25, 0.05);
+      ball(item, white, 0, 0.38, 0, 0.132);
+    }
   } else {
-    progress += dt * (ride === "kart" ? Math.max(0.45, 1 - b * 0.65) : 1);
+    const c = document.createElement("canvas");
+    c.width = c.height = 160;
+    let ctx = c.getContext("2d");
+    ctx.font = "120px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(icon, 80, 125);
+    const texture = new T.CanvasTexture(c);
+    texture.colorSpace = T.SRGBColorSpace;
+    const snack = new T.Sprite(
+      new T.SpriteMaterial({ map: texture, depthTest: false }),
+    );
+    snack.renderOrder = 5;
+    snack.scale.setScalar(1.5);
+    item.add(snack);
+  }
+  service = {
+    host,
+    item,
+    color,
+    start: time,
+    recipient:
+      !color && buddy >= 0 && distance(pos, pets[buddy].position) < 4
+        ? pets[buddy]
+        : girl,
+  };
+  girl.rotation.y = 0;
+}
+function cancelService() {
+  if (!service) return;
+  const { item, host } = service;
+  item.traverse((o) => {
+    if (o.isSprite) {
+      o.material.map.dispose();
+      o.material.dispose();
+    }
+  });
+  item.removeFromParent();
+  host.torso.rotation.x = 0;
+  service = null;
+}
+function offer(host) {
+  const i = host.id;
+  if (i === 1)
+    menu(
+      [
+        [towelIcon("#1cb9fb"), "蓝毛巾", () => serve(host, "", 0x1cb9fb)],
+        [towelIcon("#ff6892"), "粉毛巾", () => serve(host, "", pink)],
+      ],
+      "选毛巾",
+    );
+  else if (i === 5)
+    menu(
+      [
+        ["🔑", "客房", () => go(6)],
+        ["🚂", "车站", () => go(0)],
+      ],
+      "办理入住",
+    );
+  else
+    menu(
+      places[i].slice(5).map((d) => {
+        let [emoji, name] = d.split(" ");
+        return [emoji, name, () => serve(host, emoji)];
+      }),
+      "选餐",
+    );
+}
+function talk(host) {
+  const p = host.p.position;
+  const target = { x: p.x + 1.63, z: p.z + 1.88 };
+  if (host.id === 1) {
+    target.x = p.x + 1.88;
+    target.z = p.z - 0.55;
+  }
+  if (host.id === 5) {
+    target.x = p.x - 1.9;
+    target.z = p.z;
+  }
+  const ready = () =>
+    distance(pos, p) < 3.8 && nav.clear(pos, target, []) && offer(host);
+  if (distance(pos, p) < 3.6 && nav.clear(pos, target, [])) ready();
+  else walk(target, ready);
+}
+function animateService() {
+  if (!service) return;
+  const { host, item, start, color, recipient } = service;
+  const t = Math.min(1, (time - start) / 1.45),
+    u = Math.min(1, t * 1.35);
+  host.torso.rotation.x = 0.21 * sin(pi * t);
+  item.position.copy(host.p.position).add(new T.Vector3(0, 1.65, 0.86));
+  item.position.lerp(
+    recipient.position
+      .clone()
+      .add(new T.Vector3(0, recipient === girl ? 1.19 : 0.9, 0.83)),
+    u,
+  );
+  item.position.y += sin(u * pi) * 0.36;
+  item.scale.setScalar(Math.min(1, t * 10, (1 - t) * 4));
+  if (t >= 1) {
+    if (color) {
+      coat.visible = true;
+      coat.traverse((m) => {
+        if (m.material && m.material !== mats.get(white))
+          m.material = mats.get(color);
+      });
+    }
+    leap = time;
+    beep(880);
+    cancelService();
+  }
+}
+function begin(mode) {
+  stop();
+  ride = mode;
+  elapsed = 0;
+  fast = false;
+  coat.visible = false;
+}
+function board(mode) {
+  if (mode === "train" && distance(pos, { x: 0, z: 6 }) < 5) return begin(mode);
+  const goal =
+    mode === "train" ? { x: cars[1].position.x, z: 3.2 } : { x: -16, z: 8.4 };
+  if (distance(pos, goal) < 2.5) return begin(mode);
+  walk(goal, () => {
+    if (distance(pos, goal) < 2.5) begin(mode);
+  });
+}
+function use(i) {
+  if (service) return;
+  beep();
+  if (ride === "train") {
+    go(0, { x: pos.x, z: pos.z + (pos.z < -6 ? -2 : 2) });
+    return;
+  }
+  if (ride === "kart") {
+    go(4);
+    return;
+  }
+  if (ride) return;
+  stop();
+  if (i === 0) board("train");
+  if (i === 4) board("kart");
+  if (i === 1)
+    walk({ x: 12, z: -11.15 }, () => {
+      if (distance(pos, { x: 12, z: -11.15 }) < 0.8) begin("slide");
+    });
+  if (i === 2) walk({ x: pos.x, z: -27 });
+  if (i === 3) leap = time;
+  if (i === 6)
+    menu(
+      [
+        ["☀️", "起床", () => {}],
+        ["🏝️", "沙滩", () => go(2)],
+        ["🍚", "海南餐厅", () => go(9)],
+      ],
+      "午休",
+    );
+  if (i === 5 || (i >= 7 && i <= 10)) talk(staff.find((h) => h.id === i));
+  if (i === 11) talk(staff[0]);
+}
+act.onclick = () => use(active);
+boost.onclick = () => {
+  fast = !fast;
+  beep(fast ? 910 : 400);
+};
+const ray = new T.Raycaster();
+canvas.onclick = (e) => {
+  if (service || ride) return;
+  ray.setFromCamera(
+    {
+      x: (e.clientX / innerWidth) * 2 - 1,
+      y: 1 - (e.clientY / innerHeight) * 2,
+    },
+    cam,
+  );
+  const hit = ray.intersectObjects(
+    [
+      ...staff.map((h) => h.p),
+      ...pets,
+      ...cars,
+      kart,
+      slide,
+      ...sea,
+      ...structures.map((s) => s[0]).filter((m) => m.visible),
+    ],
+    true,
+  )[0];
+  const ground = ray.ray.intersectPlane(
+    new T.Plane(new T.Vector3(0, 1, 0), pos.z < -24.4 ? 0.29 : 0),
+    new T.Vector3(),
+  );
+  if (
+    hit &&
+    (!ground || hit.distance <= ground.distanceTo(cam.position) + 0.5)
+  ) {
+    let m = hit.object;
+    while (m.parent !== scene) m = m.parent;
+    let h = staff.find((h) => h.p === m);
+    stop();
+    if (h) return talk(h);
+    if (pets.includes(m)) return adopt(pets.indexOf(m));
+    if (m === slide) return use(1);
+    if (cars.includes(m)) return use(0);
+    if (m === kart) return use(4);
+    if (sea.includes(m)) {
+      leap = time;
+      return walk(m.position);
+    }
+    return walk(hit.point);
+  }
+  if (ground) walk(ground);
+};
+const slidePath = new T.CatmullRomCurve3(
+  [
+    [12, 3.48, -8],
+    [12, 3.27, -7],
+    [11, 1.01, -5],
+    [10, 0.81, -4],
+    [9.6, -0.53, -3.12],
+  ].map((p) => new T.Vector3(...p)),
+);
+function move(dt) {
+  if (!ride) {
+    const moving = advance(girl, stepsToWalk, 5.8, dt);
+    if (!stepsToWalk.length && arrival) {
+      let f = arrival;
+      arrival = null;
+      f();
+    }
+    const swim = wet(pos);
+    pos.y = swim
+      ? (pos.z < -24 ? -0.85 : -0.54) + 0.06 * sin(time * 4)
+      : moving
+        ? 0.078 * Math.abs(sin(time * 11))
+        : 0;
+    feet.forEach(
+      (f, i) => (f.rotation.x = moving ? 0.62 * sin(time * 12 + i * pi) : 0),
+    );
+    float.visible = swim;
+    float.position.set(pos.x, pos.y + 0.83, pos.z);
+  } else {
+    elapsed += dt * (fast ? 1.65 : 1);
+    float.visible = false;
     if (ride === "train") {
-      train(progress * 6);
-      let m = cars[1];
-      pos.copy(m.position);
-      pos.y = 1.12;
-      girl.rotation.y = m.rotation.y;
+      train(elapsed * 6);
+      pos.copy(cars[1].position);
+      pos.y = 1.55;
+      girl.rotation.y = cars[1].rotation.y;
     } else if (ride === "kart") {
-      let t = -pi / 2 + progress * 1.13;
-      drive(t);
+      drive(-pi / 2 + elapsed * 1.13);
       pos.copy(kart.position);
-      pos.y = 0.42;
+      pos.y = 0.64;
       girl.rotation.y = kart.rotation.y + pi / 2;
     } else {
-      let t = Math.min(1, progress / 2);
-      pos.set(12 - 2 * t, 3.45 - 3.6 * t * t, -8 + 5 * t);
       girl.rotation.y = 0;
-      if (t === 1) {
-        ride = "";
-        note("💦 哗啦！");
+      if (elapsed < 1.65) {
+        let f = elapsed / 1.65;
+        pos.set(
+          12,
+          3.48 * f + 0.07 * Math.abs(sin(f * 8 * pi)),
+          -11.15 + 3.15 * f,
+        );
+        feet.forEach(
+          (m, i) => (m.rotation.x = 0.52 * sin(f * 8 * pi + i * pi)),
+        );
+      } else {
+        const t = Math.min(1, (elapsed - 1.65) / 1.46);
+        pos.copy(slidePath.getPointAt(t * t));
+        feet.forEach((m) => (m.rotation.x = -1.14));
+        if (t === 1) {
+          ride = "";
+          splash = time;
+          place(girl, pos);
+          pos.y = -0.54;
+          for (let m of [...ripples, ...drops]) m.position.copy(pos);
+        }
       }
     }
-    x = pos.x;
-    z = pos.z;
   }
-  float.visible = swim;
-  float.position.set(x, pos.y + 0.83, z);
-  feet.forEach(
-    (f, i) => (f.rotation.x = l && !ride ? 0.6 * sin(time * 12 + i * pi) : 0),
-  );
-  let nearest = Infinity,
-    id = -1;
-  places.forEach(([, , u, v], i) => {
-    let d = Math.hypot(x - u, z - v);
-    if (d < nearest) {
-      nearest = d;
-      id = i;
-    }
-  });
-  if (z < -24.4) id = 3;
-  else if (swim) id = 1;
-  else if (z < -16) id = 2;
-  else if (z > 26)
-    id = [7, 8, 9, 10].sort(
-      (a, b) => Math.abs(places[a][2] - x) - Math.abs(places[b][2] - x),
-    )[0];
-  else if (id === 3) id = 2;
-  else if (nearest > 6 && !(z >= 0 && z < 5 && x > -11 && x < 1)) id = -1;
-  else if (z >= 0 && z < 5 && x > -11 && x < 1) id = 0;
-  $("#zone").textContent = "三亚 · " + (places[id]?.[1] || "椰林花园");
+  marker.visible = !!stepsToWalk.length;
+  marker.scale.setScalar(1 + 0.15 * sin(time * 8));
+}
+function updatePets(dt) {
   pets.forEach((p, i) => {
-    if (buddy === i) {
-      p.position.lerp(
-        new T.Vector3(x + 1.45, pos.y, z + 0.3),
-        Math.min(1, dt * 5),
-      );
-      p.visible = !ride;
-    } else p.visible = true;
+    p.visible = !ride;
+    if (ride) return;
+    if (i === buddy && !service) {
+      if (time > nextFollow) {
+        nextFollow = time + 0.44;
+        const d = distance(p.position, pos);
+        if (
+          d > 2.23 ||
+          (!stepsToWalk.length && Math.abs(p.position.x - pos.x) < 1.34)
+        ) {
+          let goal = {
+            x: pos.x + 1.94 * Math.sign(p.position.x - pos.x || 1),
+            z: pos.z + 0.32,
+          };
+          if (!nav.open(goal, others(p)))
+            goal = {
+              x: pos.x + (1.92 * (p.position.x - pos.x)) / d,
+              z: pos.z + (1.92 * (p.position.z - pos.z)) / d,
+            };
+          follow = nav.route(p.position, goal, others(p));
+        } else follow = [];
+      }
+      // Leave the next stretch of the child's path free.
+      if (
+        follow.length &&
+        (!stepsToWalk.length || distance(pos, p.position) > 2.6)
+      )
+        advance(p, follow, 5.5, dt);
+    }
     p.position.y =
-      (buddy === i && swim ? -0.52 : 0) +
-      0.04 * Math.sin(time * 4 + i) +
-      (time - jump < 1 && buddy === i
-        ? 0.46 * Math.abs(sin((time - jump) * 10))
+      (wet(p.position) ? -0.53 : 0) +
+      0.035 * sin(time * 4 + i) +
+      (i === buddy && time - leap < 1
+        ? 0.4 * Math.abs(sin((time - leap) * 10))
         : 0);
-    p.rotation.y = Math.atan2(x - p.position.x, Math.max(1, z - p.position.z));
-    if (
-      !swim &&
-      id !== 5 &&
-      buddy !== i &&
-      Math.hypot(x - p.position.x, z - p.position.z) < 1.9 &&
-      !(id >= 7)
-    )
-      id = i + 11;
+    p.rotation.y = Math.atan2(
+      pos.x - p.position.x,
+      Math.max(1, pos.z - p.position.z),
+    );
   });
   shadows.forEach((m, i) => {
-    let o = [girl, ...pets][i];
+    let o = actors[i];
     m.position.copy(o.position);
     m.position.y = 0.014;
-    m.visible = o.visible && !ride && o.position.y >= -0.05;
+    m.visible = o.visible && !ride && !wet(o.position);
+  });
+}
+function water() {
+  const t = time - splash;
+  ripples.forEach((m, i) => {
+    let a = t - i * 0.16;
+    m.visible = a >= 0 && a < 1;
+    m.position.y = 0.09;
+    m.scale.setScalar(0.48 + a * 3.6);
+  });
+  drops.forEach((m, i) => {
+    m.visible = t < 0.8;
+    if (m.visible)
+      m.position.set(
+        9.6 + cos(i * 2.4) * t * 2.8,
+        0.1 + sin((t * pi) / 0.8) * (1.35 + 0.4 * cos(i)),
+        -3.12 + sin(i * 2.4) * t * 2.8,
+      );
   });
   sea.forEach((p, i) => {
-    let t = time * 0.64 + i;
+    let a = time * 0.64 + i;
     p.position.set(
-      i ? cos(t) * 3 + ((i % 5) - 2) * 5 : x + 1.65,
+      i ? cos(a) * 2.3 + ((i % 5) - 2) * 6 : pos.x + 2.1,
       -0.25 +
-        0.19 * sin(t * 3) +
-        (i === 0 && time - jump < 1 ? 0.8 * sin((time - jump) * pi) : 0),
-      i ? -28 + 3 * sin(t) : Math.min(-26, z - 0.5),
+        0.19 * sin(a * 3) +
+        (i === 0 && time - leap < 1 ? 0.8 * sin((time - leap) * pi) : 0),
+      i ? -26 - Math.floor(i / 5) * 3.8 + sin(a) : Math.min(-26, pos.z - 0.5),
     );
-    p.rotation.y = i ? t + pi / 2 : pi;
+    p.rotation.y = i ? a + pi / 2 : pi;
+    if (actors.some((o) => distance(o.position, p.position) < 1.87))
+      p.position.y = -2;
   });
+}
+function controls() {
+  let id = -1;
+  if (
+    distance(pos, { x: 0, z: 6 }) < 4.5 ||
+    (pos.z >= -1 && pos.z <= 4 && pos.x > -14 && pos.x < 1)
+  )
+    id = 0;
+  if (pos.z < -16) id = 2;
+  if (pos.z < -24.4) id = 3;
+  if (pos.x > 5 && pos.x < 20 && pos.z < 0.3 && pos.z > -12) id = 1;
+  if (pos.x < -5 && pos.x > -27 && pos.z > 4 && pos.z < 17) id = 4;
+  if (distance(pos, { x: 19, z: 16 }) < 5) id = 6;
+  for (let h of staff)
+    if (h.id !== 1 && distance(pos, h.p.position) < 4.6) id = h.id;
+  if (
+    id === 1 &&
+    distance(pos, staff[0].p.position) < 3 &&
+    time - splash < 7 &&
+    splash > 0
+  )
+    id = 11;
+  active = id;
+  act.hidden =
+    !!service || ride === "slide" || (!ride && (id < 0 || !!arrival));
+  boost.hidden = ride !== "kart";
+  const [icon, label] = ride
+    ? ["⏏️", "下车"]
+    : id === 11
+      ? ["🛎️", "拿毛巾"]
+      : id === 1
+        ? ["🛝", "玩滑梯"]
+        : id < 0
+          ? ["", ""]
+          : [places[id][0], places[id][4]];
+  if (act.textContent !== icon) {
+    act.textContent = icon;
+    act.setAttribute("aria-label", label);
+  }
+}
+function update(dt) {
+  move(dt);
+  updatePets(dt);
+  water();
+  animateService();
+  controls();
+  for (const h of staff)
+    h.p.rotation.y = Math.max(
+      -0.74,
+      Math.min(
+        0.74,
+        Math.atan2(pos.x - h.p.position.x, Math.max(1, pos.z - h.p.position.z)),
+      ),
+    );
   steam.forEach((m, i) => {
-    let t = (time * 0.47 + i / 4) % 1;
+    const t = (time * 0.47 + i / 4) % 1;
     m.position
       .set(1.05 - t * t * 1.6, 3.4 + t * 2.9, 0)
       .applyMatrix4(cars[0].matrixWorld);
     m.scale.setScalar(0.32 * sin(pi * t) ** 0.65);
   });
-  let label = ride
-    ? ride === "slide"
-      ? "💦 回泳池"
-      : "👋 下车"
-    : id < 0
-      ? "🗺️ 去哪里"
-      : id >= 11
-        ? icons[id - 11] + " 邀请" + names[id - 11]
-        : places[id][0] + " " + places[id][4];
-  if (act.textContent !== label) act.textContent = label;
-  active = id;
+  const { x, z } = pos;
   for (let [m, u, v, w] of structures)
-    m.visible = !(v > z - 0.6 && v < z + 15 && Math.abs(x - u) < w / 2 + 1);
-  let distance = cam.aspect < 1 ? 12 : 9;
-  cam.position.set(x, 4.45 + (ride ? 2 : 0), z + distance);
-  cam.rotation.x = ride ? -0.46 : cam.aspect < 1 ? -0.225 : -0.292;
-  cam.updateMatrixWorld();
-  let rects = [];
-  for (let [el, v, i] of tags) {
-    let q = v.clone().project(cam),
-      u = ((q.x + 1) * innerWidth) / 2,
-      h = ((1 - q.y) * innerHeight) / 2;
-    let hide =
-      ride ||
-      q.z > 1 ||
-      u < 54 ||
-      u > innerWidth - 54 ||
-      h < 104 ||
-      h > innerHeight * 0.72 ||
-      v.distanceTo(pos) > 26 ||
-      rects.some(([a, b]) => Math.abs(a - u) < 114 && Math.abs(b - h) < 45);
-    el.style.display = hide ? "none" : "flex";
-    if (!hide) {
-      rects.push([u, h]);
-      el.style.left = u + "px";
-      el.style.top = h + "px";
-    }
+    m.visible = !(v > z && v < z + 15 && Math.abs(x - u) < w / 2 + 1);
+  const portrait = cam.aspect < 1;
+  cam.position.set(x, ride ? 7 : 5.18, z + (portrait ? 11 : 8.6));
+  cam.rotation.x = ride ? -0.49 : portrait ? -0.312 : -0.37;
+  if (ride === "slide") {
+    const a = Math.min(1, elapsed * 1.8, (3.11 - elapsed) * 2);
+    cam.position.lerp(new T.Vector3(x + 6.4, 6, z + 5.1), a);
+    cam.lookAt(x, 1.3 + a * (pos.y - 0.46), z);
   }
+  cam.updateMatrixWorld();
 }
 let last = 0;
 renderer.setAnimationLoop((ms) => {
-  let dt = Math.min(0.08, (ms - last) / 1000);
+  const dt = Math.min(0.08, (ms - last) / 1000);
   last = ms;
   if (!dialog.open) {
     time += dt;
