@@ -1,0 +1,464 @@
+"""Bake a fully clothed dance rig using Google GNM Body v4 (Apache-2.0)."""
+
+import numpy as np
+from scipy.interpolate import PchipInterpolator
+from scipy.spatial.transform import Rotation
+import json, struct, sys
+
+d = np.load(sys.argv[1])
+J = dict(zip(d["joint_names"], d["template_joint_positions"]))
+bones = {}
+
+
+def bone(name, parent, xyz):
+    bones[name] = [parent, list(map(float, xyz))]
+
+
+bone("Hips", None, [0, 1.04, 0])
+bone("Chest", "Hips", [0, 1.22, 0])
+bone("Head", "Chest", [0, 1.818, 0])
+# Retarget joint spans to the shorter limbs of the stage character.
+for s, side in [(-1, "right_"), (1, "left_")]:
+    k = str(s)
+
+    def span(a, b):
+        return np.linalg.norm(J[side + a] - J[side + b])
+
+    x = 0.221 * s
+    elbow = 1.657 - span("arm", "elbow") * 1.22
+    wrist = elbow - span("elbow", "hand") * 1.14
+    knee = 1.04 - span("leg", "knee") * 1.12
+    ankle = knee - span("knee", "foot") * 1.17
+    bone("Arm" + k, "Chest", [x, 1.657, 0])
+    bone("Elbow" + k, "Arm" + k, [x, elbow, 0])
+    bone("Wrist" + k, "Elbow" + k, [x, wrist, 0])
+    bone("Leg" + k, "Hips", [0.118 * s, 1.04, 0])
+    bone("Knee" + k, "Leg" + k, [0.118 * s, knee, 0])
+    bone("Foot" + k, "Knee" + k, [0.118 * s, ankle, 0])
+chunks = []
+faces = []
+count = 0
+
+
+def color(hex):
+    return (np.array(list(bytes.fromhex(hex))) / 255) ** 2.2
+
+
+def mesh(p, f, c, b, other=None, weight=0):
+    global count
+    n = len(p)
+    # Attach the top of each trouser leg to the waistband.
+
+    c = np.broadcast_to(c, (n, 3))
+    chunks.append(
+        np.column_stack(
+            [
+                p,
+                c,
+                np.full(n, list(bones).index(b)),
+                np.full(n, list(bones).index(other or b)),
+                np.broadcast_to(weight, (n,)),
+                (
+                    (1 - smooth(p[:, 1], 0.961, 0.095))
+                    if b.startswith("Leg")
+                    else np.zeros(n)
+                ),
+            ]
+        )
+    )
+    faces.append(f + count)
+    count += n
+
+
+def grid(n, m):
+    a = np.arange(n * m).reshape(m, n)
+    b = np.roll(a, -1, axis=1)
+    return np.stack([a[:-1], b[:-1], a[1:], b[:-1], b[1:], a[1:]], -1).reshape(-1, 3)
+
+
+def smooth(y, center, r):
+    t = np.clip(0.5 + 0.5 * (center - y) / r, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def cloth(rows, c, b, child=None, joint=0, fold=None, n=64, m=44, offset=0, side=1):
+    rows = np.array(rows)
+    a, y = np.meshgrid(np.arange(n) * np.pi * 2 / n, np.linspace(*rows[[0, -1], 0], m))
+    a = a.ravel()
+    y = y.ravel()
+    w, r, z = PchipInterpolator(rows[:, 0], rows[:, 1:])(y).T
+    shade = np.ones_like(a)
+    if fold:
+        dr, shade = fold(a, y)
+        w = w + dr
+        r = r + dr
+    x = w * np.sin(a)
+    z = z + r * np.cos(a)
+    p = np.c_[x + offset, y, z]
+    col = color(c) * shade[:, None]
+    if b == "Chest" and c == ivory:
+        # Raglan panel continues from sleeve to neckline.
+        panel = smooth(0.212 - abs(x), 1.03 * (y - 1.605), 0.018)
+        col = col * (1 - panel[:, None]) + color(red) * shade[:, None] * panel[:, None]
+    mesh(p, grid(n, m), col, b, child, smooth(y, joint, 0.107) if child else 0)
+
+
+def seam(points, r, c, b, child=None, joint=0, n=7):
+    p = np.array(points)
+
+    def unit(v):
+        return v / np.maximum(1e-8, np.linalg.norm(v, axis=-1, keepdims=True))
+
+    axis = unit(np.gradient(p, axis=0))
+    u = unit(np.cross(axis, [0.01, 0.04, 1]))
+    v = np.cross(axis, u)
+    a = np.arange(n) * 2 * np.pi / n
+    q = (
+        p[:, None, :]
+        + r * (np.cos(a)[:, None] * u[:, None, :] + np.sin(a)[:, None] * v[:, None, :])
+    ).reshape(-1, 3)
+    mesh(
+        q,
+        grid(n, len(p)),
+        color(c),
+        b,
+        child,
+        smooth(q[:, 1], joint, 0.107) if child else 0,
+    )
+
+
+def ripple(a, y):
+    f = (
+        np.sin(9 * a + 3 * y)
+        + 0.53 * np.sin(17 * a - 8 * y)
+        + 0.34 * np.cos(23 * a + 13 * y)
+    )
+    return f
+
+
+def torso(a, y):
+    t = np.exp(-(((y - 1.21) / 0.12) ** 2))
+    g = np.sin(67 * y + 3 * np.sin(2 * a + y) + 1.5 * np.sin(3 * a))
+    f = ripple(a, y)
+    return 0.004 * f + 0.008 * t * g, 0.94 + 0.031 * f + 0.06 * t * g - 0.17 * np.exp(
+        -(((y - 1.15) / 0.024) ** 2)
+    )
+
+
+ivory = "f0e8d9"
+denim = "405576"
+red = "ab3945"
+cloth(
+    [
+        [1.07, 0.222, 0.16, 0],
+        [1.14, 0.252, 0.186, 0],
+        [1.2, 0.266, 0.196, 0],
+        [1.34, 0.248, 0.169, 0],
+        [1.54, 0.253, 0.166, 0],
+        [1.647, 0.26, 0.145, 0],
+        [1.699, 0.22, 0.11, 0],
+        [1.742, 0.11, 0.095, 0],
+        [1.75, 0.074, 0.077, 0],
+    ],
+    ivory,
+    "Chest",
+    "Hips",
+    1.24,
+    torso,
+    96,
+    72,
+)
+cloth(
+    [
+        [1.035, 0.246, 0.188, 0],
+        [1.044, 0.251, 0.191, 0],
+        [1.144, 0.253, 0.193, 0],
+        [1.15, 0.244, 0.182, 0],
+    ],
+    "d4cabe",
+    "Chest",
+    "Hips",
+    1.24,
+    lambda a, y: (0.002 * np.sin(64 * a), 0.95 + 0.05 * np.sin(64 * a)),
+    192,
+    10,
+)
+cloth(
+    [[1.68, 0.098, 0.094, 0], [1.786, 0.081, 0.081, 0], [1.893, 0.092, 0.09, 0]],
+    "d6a080",
+    "Chest",
+    "Head",
+    1.84,
+    lambda a, y: (0.002 * np.cos(4 * a), 0.7 + 0.23 * np.cos(2 * a) ** 2),
+)
+cloth(
+    [
+        [1.718, 0.137, 0.126, 0],
+        [1.734, 0.139, 0.124, 0],
+        [1.761, 0.107, 0.107, 0],
+        [1.767, 0.068, 0.071, 0],
+    ],
+    red,
+    "Chest",
+    fold=lambda a, y: (0.001 * np.sin(50 * a), 0.94 + 0.06 * np.cos(50 * a)),
+    n=160,
+    m=12,
+)
+# A curved embroidered chest patch.
+for radius, c in [(0.076, red), (0.063, ivory), (0.058, red)]:
+    a = np.linspace(0, 2 * np.pi, 90)
+    x = radius * np.sin(a)
+    y = 1.507 + radius * np.cos(a)
+    seam(np.c_[x, y, 0.176 - 1.33 * x * x], 0.004, c, "Chest")
+a = np.arange(11) * np.pi / 5
+r = np.where(np.arange(11) % 2 == 0, 0.047, 0.021)
+seam(
+    np.c_[r * np.sin(a), 1.507 + r * np.cos(a), np.full(11, 0.181)],
+    0.0045,
+    red,
+    "Chest",
+)
+cloth(
+    [
+        [0.884, 0.035, 0.032, 0],
+        [0.953, 0.203, 0.128, 0],
+        [1.01, 0.216, 0.15, 0],
+        [1.115, 0.202, 0.121, 0],
+    ],
+    denim,
+    "Hips",
+    fold=lambda a, y: (0.002 * ripple(a, y), 0.86 + 0.08 * ripple(a, y)),
+)
+for s, side in [(-1, "right_"), (1, "left_")]:
+    k = str(s)
+    x = s * 0.221
+    arm = "Arm" + k
+    el = "Elbow" + k
+    hand = "Wrist" + k
+    wrist = bones[hand][1][1]
+    elbow = bones[el][1][1]
+    leg = "Leg" + k
+    knee = "Knee" + k
+    foot = "Foot" + k
+    ky = bones[knee][1][1]
+
+    def sleeve(a, y):
+        g = np.sin(
+            82 * y
+            + 3.8 * np.cos(a + 3 * y)
+            + 0.83 * np.sin(26 * y + a)
+            + 0.9 * np.sin(3 * a + 4 * y)
+        )
+        t = np.exp(-(((y - elbow) / 0.091) ** 2)) + np.exp(
+            -(((y - 1.164) / 0.068) ** 2)
+        )
+        f = ripple(a, y)
+        return 0.002 * f + 0.006 * t * g, 0.9 + 0.046 * f + 0.082 * t * g
+
+    cloth(
+        [
+            [wrist + 0.02, 0.051, 0.052, 0],
+            [1.134, 0.089, 0.092, 0],
+            [1.205, 0.092, 0.095, 0],
+            [1.32, 0.083, 0.092, 0],
+            [1.45, 0.094, 0.098, 0],
+            [1.57, 0.103, 0.115, 0],
+            [1.648, 0.099, 0.106, 0],
+            [1.693, 0.09, 0.096, 0],
+            [1.727, 0.001, 0.001, 0],
+        ],
+        red,
+        arm,
+        el,
+        elbow,
+        sleeve,
+        64,
+        66,
+        x,
+    )
+    cloth(
+        [
+            [wrist - 0.018, 0.044, 0.046, 0],
+            [wrist - 0.01, 0.056, 0.059, 0],
+            [wrist + 0.063, 0.067, 0.067, 0],
+            [wrist + 0.07, 0.051, 0.05, 0],
+        ],
+        "852534",
+        el,
+        fold=lambda a, y: (0.001 * np.sin(33 * a), 0.88 + 0.1 * np.cos(33 * a)),
+        n=100,
+        m=10,
+        offset=x,
+    )
+    for yy in [wrist + 0.022, wrist + 0.038]:
+        cloth(
+            [[yy, 0.069, 0.069, 0], [yy + 0.008, 0.069, 0.069, 0]],
+            ivory,
+            el,
+            n=52,
+            m=2,
+            offset=x,
+        )
+    # Preserve the hand topology, curl the fingers slightly in the relaxed pose.
+    v = d["template_vertex_positions"].copy()
+    idx = d["joint_names"].tolist()
+    for finger in ["index", "middle", "ring", "pinky"]:
+        for j in [3, 2, 1]:
+            label = side + "hand_" + finger + "_"
+            w = d["skinning_weights"][
+                [idx.index(label + str(i)) for i in range(j, 5)]
+            ].sum(0)
+            center = J[label + str(j)]
+            v += w[:, None] * (
+                Rotation.from_rotvec([0, 0, -s * 0.19]).apply(v - center) - (v - center)
+            )
+    p = (
+        Rotation.from_euler("z", -s * 46, degrees=True).apply(v - J[side + "hand"])
+        * 1.14
+    )
+    tri = d["triangles"]
+    valid = (s * v[:, 0] > 0.47) & (p[:, 1] < 0.05)
+    f = tri[valid[tri].all(1)]
+    ids, inv = np.unique(f, return_inverse=True)
+    p = p[ids]
+    mesh(
+        p + [x, wrist, 0],
+        inv.reshape(-1, 3),
+        color("d99e7d") * (0.93 + 0.06 * np.sin(p[:, 1:2] * 105)),
+        hand,
+        el,
+        1 - smooth(p[:, 1], 0, 0.037),
+    )
+
+    def jeans(a, y):
+        t = (
+            0.85 * np.exp(-(((y - 0.217) / 0.066) ** 2))
+            + 0.53 * np.exp(-(((y - 0.56) / 0.079) ** 2))
+            + 0.07
+        )
+        g = np.sin(
+            81 * y
+            + 3 * np.cos(a + 3 * y)
+            + 1.9 * np.sin(2 * a - 10 * y)
+            + 0.85 * np.sin(21 * y + a)
+            + s
+        )
+        f = ripple(a, y)
+        seamline = np.exp(-(((np.cos(a) - 0.035) / 0.058) ** 2))
+        return (
+            0.0026 * f + 0.009 * t * g + 0.002 * seamline,
+            0.97
+            + 0.063 * f
+            + 0.105 * t * g
+            + 0.16 * seamline
+            - 0.28 * np.exp(-(((y - 1.04) / 0.081) ** 2)),
+        )
+
+    cloth(
+        [
+            [0.116, 0.078, 0.086, -0.005],
+            [0.15, 0.097, 0.105, 0.007],
+            [0.205, 0.111, 0.125, 0.007],
+            [0.25, 0.093, 0.113, 0],
+            [0.345, 0.097, 0.11, 0],
+            [0.52, 0.098, 0.119, 0],
+            [0.61, 0.104, 0.127, 0],
+            [0.8, 0.111, 0.136, 0],
+            [0.958, 0.121, 0.156, 0],
+            [1.06, 0.089, 0.122, 0],
+        ],
+        denim,
+        leg,
+        knee,
+        ky,
+        jeans,
+        84,
+        96,
+        s * 0.118,
+    )
+    y = np.linspace(0.14, 1, 135)
+    dr, _ = jeans(s * np.pi / 2, y)
+    for dz in [-0.008, 0.008]:
+        seam(
+            np.c_[
+                s
+                * (
+                    0.118
+                    + np.interp(
+                        y,
+                        [0.14, 0.2, 0.28, 0.55, 0.95],
+                        [0.095, 0.112, 0.096, 0.101, 0.12],
+                    )
+                    + dr
+                ),
+                y,
+                y * 0 + dz,
+            ],
+            0.0019,
+            "8090a2",
+            leg,
+            knee,
+            ky,
+        )
+    # Leather low tops with contrast outsole, toe box, lace rows and ankle opening.
+    x = 0.118 * s
+    for c, rows in [
+        (
+            "634943",
+            [
+                [0.001, 0.0001, 0.0001, 0.066],
+                [0.002, 0.051, 0.13, 0.066],
+                [0.007, 0.075, 0.17, 0.066],
+                [0.021, 0.079, 0.174, 0.066],
+            ],
+        ),
+        (
+            "e5dfcf",
+            [
+                [0.018, 0.079, 0.174, 0.066],
+                [0.029, 0.082, 0.176, 0.066],
+                [0.057, 0.081, 0.174, 0.066],
+                [0.06, 0.075, 0.169, 0.066],
+            ],
+        ),
+        (
+            "eee9df",
+            [
+                [0.052, 0.08, 0.173, 0.066],
+                [0.089, 0.078, 0.167, 0.062],
+                [0.108, 0.074, 0.13, 0.026],
+                [0.154, 0.068, 0.09, -0.01],
+                [0.186, 0.055, 0.071, -0.016],
+            ],
+        ),
+        (
+            red,
+            [
+                [0.053, 0.082, 0.098, -0.008],
+                [0.071, 0.082, 0.105, -0.008],
+                [0.085, 0.077, 0.104, -0.008],
+            ],
+        ),
+    ]:
+        cloth(rows, c, foot, n=56, m=12, offset=x)
+    for i in range(5):
+        z = 0.145 - i * 0.019
+        y = 0.111 + i * 0.009
+        for sign in [-1, 1]:
+            seam(
+                [
+                    [x - 0.043, y - 0.012, z],
+                    [x, y + 0.004, z + 0.009 * sign],
+                    [x + 0.043, y - 0.01, z + 0.017 * sign],
+                ],
+                0.0049,
+                "faf5ee",
+                foot,
+            )
+with open(sys.argv[2], "wb") as f:
+    meta = json.dumps(bones).encode()
+    meta += b" " * (-len(meta) % 4)
+    f.write(struct.pack("<II", len(meta), count))
+    f.write(meta)
+    f.write(np.vstack(chunks).astype("<f4").tobytes())
+    f.write(np.vstack(faces).astype("<u4").tobytes())

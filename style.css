@@ -173,3 +173,6 @@ h1 {
 }
 
 .regis { background: #83dfff url("./games/regis/cover.webp") center / cover no-repeat; }
+
+.studio-links { display: flex; justify-content: center; gap: 1rem; margin-top: 2rem; color: #536e60; font-size: .9rem; }
+.studio-links a { color: inherit; text-underline-offset: .25em; }

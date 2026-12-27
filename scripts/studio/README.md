@@ -1,0 +1,22 @@
+# Summer Pop
+
+The static page at `games/studio/real.html` uses two locally baked assets.
+The original Blender character and its scripts still serve the cartoon studio.
+
+To rebuild, use a Python 3.12 environment with NumPy, SciPy and
+[GNM Shape](https://github.com/google/GNM/tree/main/gnm/shape) installed.
+Use the official Head v3.0 and Body v4.0 preview NPZs locally. From the arcade root run
+
+```sh
+python scripts/studio/portrait.py /path/to/gnm_head.npz games/studio/face.bin
+python scripts/studio/tailor.py /path/to/gnm_body.npz games/studio/rig.bin
+python scripts/generate-precache.py
+```
+
+The projected UVs are fitted to the fictional portrait in `summer.jpg`.
+Body v4 supplies joint measurements and hands. The custom rig uses a
+shortened skeleton, skinned garments and shoes, with no hidden body surface
+under the clothes. Hair, the dance and foot placement are built in real.js.
+The character is an artistic approximation, not an age-calibrated GNM model.
+The studio background and portrait are generated textures. Summer Pop is an
+original instrumental loop generated with Sound, 32 beats at 120 BPM.

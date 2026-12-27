@@ -1,0 +1,8 @@
+This character incorporates modified Google GNM data under Apache 2.0.
+https://github.com/google/GNM — see GNM-LICENSE.txt.
+
+face.bin — GNM Head v3, averaged identity, reshaped geometry, cropped
+neck, custom texture coordinates, smile and bilateral blink offsets.
+rig.bin — GNM Body v4 preview, retargeted joint measurements and posed
+hand meshes, custom clothing geometry and reduced animation skeleton.
+Neither file is a standalone GNM model.
