@@ -1,3 +1,4 @@
+import { createTurtle } from "./turtle.mjs";
 import { world, distance } from "./walk.mjs";
 const nav = world();
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
@@ -1148,7 +1149,7 @@ let ride = "",
   arrival = null,
   service = null,
   splash = -10,
-  leap = -10,
+  petLeap = -10,
   fast = false,
   active = -1;
 const actors = [girl, ...pets];
@@ -1255,7 +1256,7 @@ function adopt(i) {
   buddy = buddy === i ? -1 : i;
   follow = [];
   nextFollow = 0;
-  leap = time;
+  petLeap = time;
   beep(780);
 }
 function towelIcon(c) {
@@ -1532,7 +1533,7 @@ function animateService() {
           m.material = mats.get(color);
       });
     }
-    leap = time;
+    petLeap = time;
     beep(880);
     cancelService();
   }
@@ -1573,7 +1574,7 @@ function use(i) {
       if (distance(pos, { x: 12, z: -11.15 }) < 0.8) begin("slide");
     });
   if (i === 2) walk({ x: pos.x, z: -27 });
-  if (i === 3) leap = time;
+  if (i === 3) meetTurtle();
   if (i === 6)
     menu(
       [
@@ -1630,10 +1631,8 @@ canvas.onclick = (e) => {
     if (m === slide) return use(1);
     if (cars.includes(m)) return use(0);
     if (m === kart) return use(4);
-    if (sea.includes(m)) {
-      leap = time;
-      return walk(m.position);
-    }
+    if (m === sea[0]) return meetTurtle();
+    if (sea.includes(m)) return walk(m.position);
     return walk(hit.point);
   }
   if (ground) walk(ground);
@@ -1744,8 +1743,8 @@ function updatePets(dt) {
     p.position.y =
       (wet(p.position) ? -0.53 : 0) +
       0.035 * sin(time * 4 + i) +
-      (i === buddy && time - leap < 1
-        ? 0.4 * Math.abs(sin((time - leap) * 10))
+      (i === buddy && time - petLeap < 1
+        ? 0.4 * Math.abs(sin((time - petLeap) * 10))
         : 0);
     p.rotation.y = Math.atan2(
       pos.x - p.position.x,
@@ -1759,7 +1758,14 @@ function updatePets(dt) {
     m.visible = o.visible && !ride && !wet(o.position);
   });
 }
-function water() {
+const turtle = createTurtle();
+function meetTurtle() {
+  if (turtle.greet(pos)) return;
+  // The swimmer goes to the reef, even when the turtle is far away.
+  const { x, z } = sea[0].position;
+  walk({ x, z: z + 1.9 }, () => turtle.greet(pos));
+}
+function water(dt) {
   const t = time - splash;
   ripples.forEach((m, i) => {
     let a = t - i * 0.16;
@@ -1776,18 +1782,29 @@ function water() {
         -3.12 + sin(i * 2.4) * t * 2.8,
       );
   });
+  const swimmingTurtle = turtle.update(dt, pos);
   sea.forEach((p, i) => {
-    let a = time * 0.64 + i;
-    p.position.set(
-      i ? cos(a) * 2.3 + ((i % 5) - 2) * 6 : pos.x + 2.1,
-      -0.25 +
-        0.19 * sin(a * 3) +
-        (i === 0 && time - leap < 1 ? 0.8 * sin((time - leap) * pi) : 0),
-      i ? -26 - Math.floor(i / 5) * 3.8 + sin(a) : Math.min(-26, pos.z - 0.5),
-    );
-    p.rotation.y = i ? a + pi / 2 : pi;
-    if (actors.some((o) => distance(o.position, p.position) < 1.87))
-      p.position.y = -2;
+    const a = time * 0.64 + i;
+    if (i === 0) {
+      p.position.set(
+        swimmingTurtle.x,
+        swimmingTurtle.height + 0.09 * sin(time * 2.2),
+        swimmingTurtle.z,
+      );
+      p.rotation.y = swimmingTurtle.heading;
+    } else {
+      p.position.set(
+        cos(a) * 2.3 + ((i % 5) - 2) * 6,
+        -0.25 + 0.19 * sin(a * 3),
+        -26 - Math.floor(i / 5) * 3.8 + sin(a),
+      );
+      p.rotation.y = a + pi / 2;
+    }
+    // Dive under a passing swimmer or the turtle without changing course.
+    let clearance = i ? distance(swimmingTurtle, p.position) : Infinity;
+    for (const o of actors)
+      clearance = Math.min(clearance, distance(o.position, p.position));
+    p.position.y -= Math.min(2, Math.max(0, (2.05 - clearance) * 3));
   });
 }
 function controls() {
@@ -1835,7 +1852,7 @@ function update(dt) {
   animateWater(time);
   wheelsAt(ride === "train" ? elapsed * 6 : 0);
   updatePets(dt);
-  water();
+  water(dt);
   animateService();
   controls();
   for (const h of staff)
