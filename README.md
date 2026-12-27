@@ -61,3 +61,26 @@
 - 点前台办理入住，点四家餐厅的服务员选餐。游戏界面用图示，控件保留中文无障碍名称。
 
 场景是根据度假回忆创作的虚构布局。复用 `games/candy-tail-3d/vendor/` 内的 Three.js 和授权文件。运行 `node tests/regis.mjs` 检查绕行、边界和角色间距。
+
+## 夏日小剧场 · 角色样片
+
+单独打开 `games/studio/`。拖动旋转，双指或滚轮缩放。顶部可以摘戴帽子、切换特写和回正。下方可以任意组合动作和表情。该页面复用 animal-push 的 Three.js 和 GLTFLoader，未替换瑞吉假日的游戏角色。
+
+[Summer.glb](games/studio/Summer.glb) 包含 18 根骨骼、5 段循环动作和 6 个表情形态键。第四个网格 Sunhat 可以单独隐藏。浏览器使用预生成的资产，不加载 GNM 权重，也不需要照片或摄像头。
+
+### 制作方法
+
+用 Blender 4.3.2 在仓库根目录运行以下命令。第一条会写出工作文件 `Summer.blend` 并更新游戏目录中的 GLB。
+
+```bash
+blender -b -t 4 --python-exit-code 1 -P scripts/studio/model.py
+python3 scripts/generate-precache.py
+```
+
+角色、服装、头发、骨架及动画在 Blender 脚本中生成。表情用 [Google GNM](https://github.com/google/GNM/tree/69a73d4e70c0daacdb2af9e71cc8e52260868781) 的 ExpressionSampler 和 [GNM Head v3.0](https://huggingface.co/google/gnm-v3) 作为离线参考。每种表情按固定随机种子采样 64 次，取平均系数。在中性姿态下用 68 个关键点提取嘴宽、唇距、左右眼睑间距、左右眉高、嘴角高度和下巴高度的变化。将这八个量按卡通脸比例重映射，再调整眯眼、嘴形等细节。自然表情为基础形状，自动眨眼单独制作。仓库仅保存测量结果和自制角色，未捆绑 GNM 代码、模型或人体网格。
+
+如需重新采样，使用上述 Google 仓库及其 [Apache 2.0 许可](https://github.com/google/GNM/blob/main/LICENSE)，在已安装 NumPy、etils[epath] 和 absl-py 的 Python 3.12 环境执行以下命令，替换路径为实际的检出目录和权重位置。
+
+```bash
+PYTHONPATH=/path/to/GNM python3 scripts/studio/sample.py /path/to/v3_0/gnm_head.npz > scripts/studio/expressions.json
+```

@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#b5eafa" />
+  <link rel="icon" href="../../icons/arcade-cube.svg" /><title>
+    夏日小剧场 · 我的瑞吉假日
+  </title>
+  <script type="importmap">
+    { "imports": { "three": "../animal-push/vendor/build/three.module.js" } }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :root {
+      color: #235661;
+      font:
+        bold 15px system-ui,
+        "PingFang SC",
+        sans-serif;
+      --gap: clamp(10px, 2vw, 26px);
+      --top: max(env(safe-area-inset-top), var(--gap));
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: linear-gradient(
+        #81d6f1,
+        #e1f9f8 55%,
+        #96e3dc 55%,
+        #6ed8ce 67%,
+        #ffedcc 67%,
+        #ffe6ba
+      );
+      height: 100dvh;
+    }
+    canvas,
+    #view {
+      position: fixed;
+      inset: 0;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    #view {
+      background: url(bay.svg) center / 100% 100% no-repeat;
+    }
+    #view:after {
+      content: "";
+      position: absolute;
+      background: #fff7bd;
+      right: 16%;
+      top: 28%;
+      width: min(12vw, 11vh);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 13px #fff5ae30,
+        0 0 50px 18px #fff4c453;
+    }
+    header,
+    nav,
+    aside,
+    section,
+    footer,
+    button,
+    a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    header,
+    nav,
+    aside,
+    footer {
+      position: fixed;
+    }
+    header {
+      left: var(--gap);
+      top: var(--top);
+      gap: 13px;
+      color: #174d59;
+      font-size: 20px;
+      letter-spacing: 1px;
+      background: #fffef6f5;
+      padding-right: 19px;
+      border-radius: 50px;
+      box-shadow: 0 4px 0 #38778026;
+    }
+    button,
+    a,
+    section,
+    aside {
+      background: #fffef6;
+      box-shadow:
+        0 4px 0 #3877802b,
+        0 8px 18px #3172761a;
+      border: 2px solid white;
+      color: inherit;
+      cursor: pointer;
+    }
+    button,
+    a {
+      font: inherit;
+      border-radius: 50%;
+      height: 51px;
+      width: 51px;
+      padding: 0;
+      transition:
+        background 0.16s,
+        transform 0.16s;
+    }
+    button:hover,
+    a:hover {
+      transform: translateY(-2px);
+    }
+    button:active {
+      transform: scale(0.94);
+    }
+    svg {
+      width: 26px;
+      height: 26px;
+      stroke: currentColor;
+      stroke-width: 2;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    nav {
+      right: var(--gap);
+      top: var(--top);
+      gap: 10px;
+    }
+    nav [aria-pressed="true"] {
+      background: #fff1b6;
+      color: #a65624;
+    }
+    footer {
+      bottom: max(3.4dvh, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      gap: 10px;
+      flex-direction: column;
+    }
+    aside {
+      position: static;
+      border-radius: 30px;
+      padding: 3px;
+      gap: 4px;
+    }
+    aside button,
+    section button {
+      box-shadow: none;
+      border: 0;
+      border-radius: 20px;
+      background: none;
+    }
+    aside button {
+      width: 85px;
+      height: 33px;
+      gap: 7px;
+    }
+    aside svg {
+      width: 20px;
+      height: 20px;
+    }
+    aside [aria-pressed="true"] {
+      color: white;
+      background: #147f80;
+    }
+    section {
+      border-radius: 31px;
+      padding: 8px;
+      gap: 6px;
+      cursor: auto;
+    }
+    section button {
+      width: min(80px, 15vw);
+      height: 73px;
+      flex-direction: column;
+      font-size: 13px;
+      gap: 2px;
+      color: #426369;
+    }
+    section svg {
+      width: 40px;
+      height: 40px;
+    }
+    section [aria-pressed="true"] {
+      background: #ffe4ce;
+      box-shadow: inset 0 0 0 2px #ffab73;
+      color: #934424;
+    }
+    #status {
+      position: fixed;
+      left: 50%;
+      top: 42%;
+      transform: translate(-50%, -50%);
+    }
+    @media (max-width: 620px), (max-height: 610px) {
+      header {
+        font-size: 15px;
+        gap: 8px;
+      }
+      nav {
+        gap: 6px;
+      }
+      button,
+      a {
+        width: 40px;
+        height: 40px;
+      }
+      svg {
+        width: 22px;
+        height: 22px;
+      }
+      section {
+        padding: 6px;
+        gap: 2px;
+        border-radius: 23px;
+      }
+      section button {
+        height: 60px;
+        font-size: 12px;
+        border-radius: 16px;
+      }
+      section svg {
+        width: 33px;
+        height: 33px;
+      }
+      footer {
+        gap: 7px;
+      }
+      aside button {
+        height: 29px;
+        width: 72px;
+        font-size: 13px;
+      }
+    }
+    @media (max-aspect-ratio: 4/5) {
+      #view {
+        background-size: 170% 100%;
+      }
+      #view:after {
+        right: 6%;
+        top: 18%;
+      }
+      header {
+        padding-right: 12px;
+      }
+    }
+    @media (max-height: 520px) {
+      footer {
+        flex-direction: row;
+        bottom: 8px;
+      }
+      aside {
+        flex-direction: column;
+        border-radius: 18px;
+      }
+      section button {
+        width: 61px;
+        height: 55px;
+      }
+      aside button {
+        height: 25px;
+        width: 62px;
+      }
+    }
+  </style>
+  <div id="view"></div>
+  <canvas aria-label="拖动旋转，双指或滚轮缩放"></canvas>
+  <header>
+    <a href="../../" aria-label="游戏厅"
+      ><svg viewBox="0 0 24 24">
+        <path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z" /></svg></a
+    >夏日小剧场
+  </header>
+  <nav>
+    <button id="hat" aria-label="草帽" aria-pressed="true">
+      <svg viewBox="0 0 24 24">
+        <path
+          d="M5 14C5 5 8 4 12 4s7 1 7 10M6 10q6 3 12 0M5 13c-6 1-6 7 7 7s13-6 7-7q-7 3-14 0Z"
+        />
+      </svg>
+    </button>
+    <button id="zoom" aria-label="特写">
+      <svg viewBox="0 0 24 24">
+        <circle cx="10" cy="10" r="7" />
+        <path d="m15 15 6 6M6.8 10h6.4M10 6.8v6.4" />
+      </svg>
+    </button>
+    <button id="reset" aria-label="回正">
+      <svg viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a9 9 0 1 1 .4 7" /></svg>
+    </button>
+  </nav>
+  <div id="status">准备登场…</div>
+  <footer>
+    <aside>
+      <button id="motion">
+        <svg viewBox="0 0 24 24">
+          <path d="m8 4 12 8-12 8z" fill="currentColor" /></svg
+        >动作</button
+      ><button id="mood">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9 9v1m6-1v1m-6 4q3 4 6 0" /></svg
+        >表情
+      </button>
+    </aside>
+    <section></section>
+  </footer>
+  <script type="module" src="preview.js"></script>
+</html>
