@@ -104,6 +104,11 @@ col[inside] = [0.13, 0.015, 0.021]
 col[g["teeth"]] = [0.84, 0.75, 0.69]
 tri = d["triangles"].reshape(-1, 3)
 tri = tri[(y[tri].min(1) > 177)]
+from occlusion import visibility
+
+ao = visibility(pos, tri, 58)
+col *= ao[:, None] ** [0.65, 0.84, 0.9]
+col[g["ears"]] *= [1.04, 0.9, 0.9]
 with open(sys.argv[2], "wb") as f:
     f.write(struct.pack("<II", len(v), tri.size))
 

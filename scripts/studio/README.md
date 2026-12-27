@@ -3,7 +3,7 @@
 The static page at `games/studio/real.html` uses two locally baked assets.
 The original Blender character and its scripts still serve the cartoon studio.
 
-To rebuild, use a Python 3.12 environment with NumPy, SciPy and
+To rebuild, use a Python 3.12 environment with NumPy, SciPy, embreex and
 [GNM Shape](https://github.com/google/GNM/tree/main/gnm/shape) installed.
 Use the official Head v3.0 and Body v4.0 preview NPZs locally. From the arcade root run
 
@@ -20,3 +20,5 @@ under the clothes. Hair, the dance and foot placement are built in real.js.
 The character is an artistic approximation, not an age-calibrated GNM model.
 The studio background and portrait are generated textures. Summer Pop is an
 original instrumental loop generated with Sound, 32 beats at 120 BPM.
+
+The bake uses Embree to estimate short-range ambient occlusion separately for each arm, leg, the torso and the face. The browser only reads the baked vertex colors. The two shoulder helper bones are created at runtime.

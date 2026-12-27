@@ -1,6 +1,7 @@
 """Bake a fully clothed dance rig using Google GNM Body v4 (Apache-2.0)."""
 
 import numpy as np
+from occlusion import visibility
 from scipy.interpolate import PchipInterpolator
 from scipy.spatial.transform import Rotation
 import json, struct, sys
@@ -94,11 +95,20 @@ def cloth(rows, c, b, child=None, joint=0, fold=None, n=64, m=44, offset=0, side
         r = r + dr
     x = w * np.sin(a)
     z = z + r * np.cos(a)
+    # Let the knit hem follow the gathers in the sweatshirt.
+    if b == "Chest" and y.max() < 1.17:
+        y += 0.005 * np.sin(3 * a + 0.5) + 0.003 * np.sin(7 * a - 1)
+        x *= 1 + 0.009 * np.cos(6 * a)
+    if b.startswith("Arm"):
+        # A rounded cap and a soft gathered seam at the shoulder.
+        y += 0.017 * np.exp(-(((y - 1.693) / 0.055) ** 2))
     p = np.c_[x + offset, y, z]
     col = color(c) * shade[:, None]
     if b == "Chest" and c == ivory:
         # Raglan panel continues from sleeve to neckline.
-        panel = smooth(0.212 - abs(x), 1.03 * (y - 1.605), 0.018)
+        panel = smooth(0.212 - abs(x), 1.03 * (y - 1.605), 0.012)
+        stitch = np.exp(-(((0.212 - abs(x) - 1.03 * (y - 1.605) - 0.01) / 0.0038) ** 2))
+        col *= 1 - 0.18 * stitch[:, None]
         col = col * (1 - panel[:, None]) + color(red) * shade[:, None] * panel[:, None]
     mesh(p, grid(n, m), col, b, child, smooth(y, joint, 0.107) if child else 0)
 
@@ -189,7 +199,10 @@ cloth(
     "Chest",
     "Head",
     1.84,
-    lambda a, y: (0.002 * np.cos(4 * a), 0.7 + 0.23 * np.cos(2 * a) ** 2),
+    lambda a, y: (
+        0.002 * np.cos(4 * a),
+        0.91 - 0.23 * np.exp(-(((y - 1.839) / 0.042) ** 2)),
+    ),
 )
 cloth(
     [
@@ -264,8 +277,8 @@ for s, side in [(-1, "right_"), (1, "left_")]:
             [1.45, 0.094, 0.098, 0],
             [1.57, 0.103, 0.115, 0],
             [1.648, 0.099, 0.106, 0],
-            [1.693, 0.09, 0.096, 0],
-            [1.727, 0.001, 0.001, 0],
+            [1.693, 0.079, 0.089, 0],
+            [1.736, 0.001, 0.001, 0],
         ],
         red,
         arm,
@@ -346,8 +359,15 @@ for s, side in [(-1, "right_"), (1, "left_")]:
         f = ripple(a, y)
         seamline = np.exp(-(((np.cos(a) - 0.035) / 0.058) ** 2))
         return (
-            0.0026 * f + 0.009 * t * g + 0.002 * seamline,
-            0.97
+            0.0026 * f
+            + 0.009 * t * g
+            + 0.004
+            * np.sin(52 * y + 3 * np.cos(a) + s)
+            * np.exp(-(((y - 0.845) / 0.09) ** 2))
+            + 0.002 * seamline,
+            0.89
+            + 0.19 * np.exp(-(((y - 0.72) / 0.17) ** 2)) * np.cos(a) ** 4
+            + 0.12 * np.exp(-(((y - 0.54) / 0.06) ** 2)) * np.maximum(0, np.cos(a))
             + 0.063 * f
             + 0.105 * t * g
             + 0.16 * seamline
@@ -441,6 +461,14 @@ for s, side in [(-1, "right_"), (1, "left_")]:
         ),
     ]:
         cloth(rows, c, foot, n=56, m=12, offset=x)
+    # Toe stitching and double row of outsole welts.
+    for yy, ww, zz, rr, c in [
+        (0.064, 0.080, 0.173, 0.0022, "c4b4a1"),
+        (0.042, 0.082, 0.176, 0.0015, "c8bdaf"),
+        (0.023, 0.081, 0.175, 0.0021, "f0e6da"),
+    ]:
+        t = np.linspace(-1.9, 1.9, 56)
+        seam(np.c_[x + ww * np.sin(t), yy + 0 * t, 0.066 + zz * np.cos(t)], rr, c, foot)
     for i in range(5):
         z = 0.145 - i * 0.019
         y = 0.111 + i * 0.009
@@ -455,10 +483,29 @@ for s, side in [(-1, "right_"), (1, "left_")]:
                 "faf5ee",
                 foot,
             )
+# Keep moving limbs separate so their rest pose casts no permanent
+# shadow across the torso.
+vertices = np.vstack(chunks)
+triangles = np.vstack(faces)
+group = []
+for name in bones:
+    suffix = name[-2:] if "-" in name else name[-1]
+    group.append(
+        ("sleeve" if name.startswith(("Arm", "Elbow", "Wrist")) else "jeans") + suffix
+        if suffix[-1] == "1"
+        else "chest"
+    )
+groups = np.array(group)[vertices[:, 6].astype(int)]
+for part in set(groups):
+    mask = groups == part
+    local = np.cumsum(mask) - 1
+    faces_part = local[triangles[mask[triangles[:, 0]]]]
+    ao = visibility(vertices[mask, :3], faces_part, 0.069)
+    vertices[mask, 3:6] *= ao[:, None] ** [0.85, 1.0, 1.08]
 with open(sys.argv[2], "wb") as f:
     meta = json.dumps(bones).encode()
     meta += b" " * (-len(meta) % 4)
     f.write(struct.pack("<II", len(meta), count))
     f.write(meta)
-    f.write(np.vstack(chunks).astype("<f4").tobytes())
-    f.write(np.vstack(faces).astype("<u4").tobytes())
+    f.write(vertices.astype("<f4").tobytes())
+    f.write(triangles.astype("<u4").tobytes())

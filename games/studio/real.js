@@ -1,3 +1,4 @@
+import { mergeGeometries } from "../animal-push/vendor/examples/jsm/utils/BufferGeometryUtils.js";
 import * as T from "three";
 
 const $ = (s) => document.querySelector(s),
@@ -7,7 +8,7 @@ const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, 40);
 const pivot = new T.Group();
 scene.add(pivot);
-scene.add(new T.HemisphereLight(0xfffaff, 0xffebee, 1.48));
+scene.add(new T.HemisphereLight(0xfff8f4, 0xffe3cf, 1.34));
 function light(x, y, z, c, i) {
   let l = new T.DirectionalLight(c, i);
   l.position.set(x, y, z);
@@ -31,16 +32,16 @@ function light(x, y, z, c, i) {
     l.shadow.camera.updateProjectionMatrix();
   }
 }
-light(-4, 6, 5, 0xfff2d8, 2.19);
-light(-2.9, 4, -4, 0xffe2bf, 2.04);
-light(4, 2, 3, 0xc1eeff, 0.29);
+light(-4, 4.5, 4.2, 0xfff4e6, 2.35);
+light(-2.9, 4, -4, 0xffdfb8, 2.68);
+light(4, 2, 3, 0xd3e4ff, 0.43);
 const tex = document.createElement("canvas");
 tex.width = tex.height = 128;
 const ctx = tex.getContext("2d"),
   g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-g.addColorStop(0, "#42203593");
-g.addColorStop(0.45, "#38253649");
-g.addColorStop(1, "#55343900");
+g.addColorStop(0, "#382215c4");
+g.addColorStop(0.45, "#39211555");
+g.addColorStop(1, "#55301800");
 ctx.fillStyle = g;
 ctx.fillRect(0, 0, 128, 128);
 function shadow(w, h, y) {
@@ -57,7 +58,14 @@ function shadow(w, h, y) {
   scene.add(m);
   return m;
 }
-shadow(1.86, 2.12, 0);
+// A broad penumbra trails away from the windows. The smaller moving
+// occlusion patches directly under each sole follow the ankle height.
+const penumbra = shadow(2.72, 1.76, 0);
+penumbra.position.set(0.55, 0, -0.32);
+penumbra.rotation.order = "YXZ";
+penumbra.rotation.y = 0.64;
+penumbra.material.opacity = 0.58;
+const sole = [shadow(0.32, 0.72, 0), shadow(0.32, 0.72, 0)];
 const contacts = [shadow(0.53, 1.46, 0), shadow(0.53, 1.46, 0)];
 const { sin, cos, PI } = Math;
 const head = new T.Group(),
@@ -89,12 +97,15 @@ function portrait(data, map) {
   geo.morphTargetsRelative = true;
   geo.setIndex(new T.BufferAttribute(new Uint16Array(data, offset, count), 1));
   geo.computeVertexNormals();
-  const material = new T.MeshLambertMaterial({
+  const blink = { value: 0 };
+  const material = new T.MeshStandardMaterial({
+    roughness: 0.78,
     map,
     vertexColors: true,
     side: T.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.blink = blink;
     shader.vertexShader =
       "attribute float coverage; varying float weightUV;\n" +
       shader.vertexShader.replace(
@@ -102,15 +113,35 @@ function portrait(data, map) {
         "#include <begin_vertex>\nweightUV=coverage;",
       );
     shader.fragmentShader =
-      "varying float weightUV;\n" +
+      "uniform float blink; varying float weightUV;\n" +
       shader.fragmentShader
         .replace("#include <map_fragment>", "")
         .replace(
           "#include <color_fragment>",
           "#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,vMapUv).rgb,weightUV);",
         );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+    vec2 eye=(vMapUv*1254.-vec2(633.,531.));
+    eye.x=abs(eye.x)-108.;
+    float cornea=(1.-smoothstep(.63,1.,length(eye/vec2(29.,16.))))*weightUV;
+    roughnessFactor=mix(.8,.34,cornea);`,
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `
+    vec2 glint=vMapUv*1254.-vec2(vMapUv.x<.5?517.:733.,523.);
+    float reflection=1.-smoothstep(.48,1.15,length(glint/vec2(4.,5.)));
+    outgoingLight+=vec3(.49,.45,.38)*cornea*reflection*(1.-blink);
+    #include <opaque_fragment>`,
+      );
   };
   const mesh = new T.Mesh(geo, material);
+  mesh.onBeforeRender = () => {
+    blink.value = mesh.morphTargetInfluences[1];
+  };
   head.add(mesh);
   return mesh;
 }
@@ -126,8 +157,8 @@ function oval(parent, mat, x, y, z, w, h, d, tilt = 0) {
 // on the front, so the scalp retains volume all the way around.
 function hair(map) {
   const dark = new T.MeshStandardMaterial({
-    color: 0x1a1213,
-    roughness: 0.68,
+    color: 0x211617,
+    roughness: 0.55,
     side: T.DoubleSide,
   });
   const band = new T.MeshStandardMaterial({ color: 0xa62d31, roughness: 0.8 });
@@ -140,16 +171,25 @@ function hair(map) {
       -1.18 +
       1.805 * Math.pow(front, 0.47) +
       0.1 * sin(3 * a) * front +
-      0.39 * Math.exp(-1 * ((Math.abs(sin(a)) - 1) * 16) ** 2);
+      0.25 * Math.exp(-1 * ((Math.abs(sin(a)) - 1) * 9) ** 2) +
+      0.018 * sin(15 * a) +
+      0.008 * sin(29 * a);
     const lat = edge + (PI / 2 - edge) * t;
-    const dir = a + 0.39 * sin(t * PI) * cos(a);
-    return new T.Vector3(
-      (339 + offset - 60 * Math.exp(-1 * ((lat + 0.18) * 3.4) ** 2)) *
+    const dir =
+      a + 0.52 * sin(t * PI) * cos(a) + 0.08 * sin(2 * PI * t) * sin(2 * a);
+    const point = new T.Vector3(
+      (339 + offset - 92 * Math.exp(-1 * ((lat + 0.22) * 4.9) ** 2)) *
         sin(dir) *
         cos(lat),
       433 + (428 + offset) * sin(lat),
       -34 + (426 + offset) * cos(dir) * cos(lat),
     );
+    // Route swept strands behind the outer ear.
+    const ear =
+      (1 - T.MathUtils.smoothstep(point.y, 320, 492)) *
+      (1 - T.MathUtils.smoothstep(Math.abs(point.z + 6), 65, 146));
+    point.x *= 1 - 0.24 * ear;
+    return point;
   }
   for (let i = 0; i < p.count; i++) {
     const a = ((i % 145) * PI) / 72,
@@ -216,28 +256,83 @@ function hair(map) {
     940,
     (j, t) =>
       scalp(
-        j * 2.39996 + 0.009 * sin(j + t * 7),
-        t - 0.042 * (1 - t) * (0.45 + 0.55 * cos(17 * j)),
-        1 + sin(j * 121) + (j % 19 === 0 ? 8 : 1),
+        j * 2.39996 + 0.014 * sin(j + t * 7),
+        t - 0.061 * (1 - t) * (0.45 + 0.55 * cos(17 * j)),
+        1 +
+          sin(j * 121) +
+          (j % 23 === 0 ? 2 + 4 * sin(PI * t) * cos(2 * j) : 1),
       ),
     0.32,
   );
+  // Fine wisps sweep across the temples in the direction of the part.
+  fibers(
+    head,
+    148,
+    (j, t) => {
+      const side = j % 2 === 0 ? 1 : -1;
+      const angle = side * (0.48 + 0.74 * (j / 148) + 0.16 * t);
+      return scalp(
+        angle,
+        0.21 * (1 - t) - (0.045 + 0.042 * cos(j * 34)) * t,
+        1 + 4 * sin(PI * t),
+      );
+    },
+    0.27,
+  );
   for (const s of [-1, 1]) {
+    // Loose strands sweep from the part down past the temple.
+    fibers(
+      head,
+      96,
+      (j, t) => {
+        const a = s * (0.61 + j * 0.004 + 0.53 * t);
+        const v = scalp(
+          a,
+          0.164 * (1 - t) - t * (0.084 + 0.045 * sin(j * 11)),
+          0.7 + 2 * sin(t * PI),
+        );
+        v.x += s * 4 * sin(PI * t + j * 0.035);
+        return v;
+      },
+      0.38,
+    );
+    // Taper from the crown toward the tragus without crossing the ear.
+    fibers(
+      head,
+      170,
+      (j, t) => {
+        const fraction = j / 170;
+        const w = sin(j * 137);
+        const start = scalp(s * (0.95 + 0.48 * fraction), 0.24 + 0.065 * w, -5);
+        const end = new T.Vector3(
+          s * (268 + 33 * fraction + 4 * w),
+          372 + 42 * fraction + 31 * sin(2.39996 * j) - (j % 17 === 0 ? 36 : 0),
+          88 - 89 * fraction + 13 * w,
+        );
+        const pt = start.lerp(end, t);
+        pt.x += s * (18 + 5 * w) * sin(PI * t);
+        pt.z += (15 + 5 * w) * sin(PI * t);
+        return pt;
+      },
+      0.29,
+    );
     const tail = new T.Group();
     tails.push(tail);
     head.add(tail);
     tail.position.set(s * 266, 202, -143);
     const path = (j, t) => {
       const a = j * 2.39996 + 0.33 * sin(t * 4 + j * 0.3);
-      const length = 316 + 47 * cos(j * 43) + 17 * sin(6 * j);
+      const length = 313 + 52 * cos(j * 43) + 24 * sin(6 * j);
       const radius =
-        (34 + 37 * sin(PI * t * 0.85)) * (0.78 + 0.21 * cos(j * 12));
+        (31 + 39 * sin(PI * t * 0.91)) * (0.78 + 0.21 * cos(j * 12));
       return new T.Vector3(
-        s * (86 * t + 12 * sin(4 * t)) + radius * sin(a),
+        s * (85 * t + 18 * sin(4 * t) + 21 * t ** 3 * sin(j * 3 + 6 * t)) +
+          radius * sin(a),
         -t * length,
-        -35 * t + radius * cos(a),
+        -44 * t + 17 * sin(t * 5 + j) * t + radius * cos(a),
       );
     };
+    const locks = [];
     for (let j = 0; j < 20; j++) {
       const lock = new T.SphereGeometry(1, 8, 16, 0, 2 * PI, 0, PI - 0.001);
       const q = lock.attributes.position;
@@ -249,9 +344,35 @@ function hair(map) {
         q.setXYZ(i, center.x + r * cos(a), center.y, center.z + r * sin(a));
       }
       lock.computeVertexNormals();
-      tail.add(new T.Mesh(lock, dark));
+      locks.push(lock);
     }
-    fibers(tail, 470, path, 0.72);
+    tail.add(new T.Mesh(mergeGeometries(locks), dark));
+    fibers(tail, 640, path, 0.64);
+    // A folded grosgrain ribbon catches the light on both sides of each tie.
+    const ribbon = new T.MeshStandardMaterial({
+      color: 0x9b2532,
+      roughness: 0.66,
+      side: T.DoubleSide,
+    });
+    for (const d of [-1, 1]) {
+      const ribbonGeo = new T.PlaneGeometry(1, 1, 24, 8);
+      const attr = ribbonGeo.attributes.position;
+      for (let i = 0; i < attr.count; i++) {
+        const t = attr.getX(i) + 0.5,
+          h = attr.getY(i) * 2;
+        const u = sin(t * PI);
+        attr.setXYZ(
+          i,
+          d * (13 + u * 85),
+          h * (12 + 25 * u) + s * d * 23 * u - 9,
+          79 + 27 * sin(t * 2 * PI) + 6 * cos(h * 5) * u,
+        );
+      }
+      ribbonGeo.computeVertexNormals();
+      tail.add(new T.Mesh(ribbonGeo, ribbon));
+    }
+    oval(tail, ribbon, 0, -7, 86, 23, 25, 19, s * 0.22);
+
     for (let i = 0; i < 3; i++)
       oval(tail, band, 0, -i * 12, 0, 75, 21, 75, s * 0.38);
   }
@@ -336,24 +457,55 @@ function costume(data) {
       bone.position.sub(points[parent]);
     }
   }
+  // The deltoid rolls through a fraction of each arm swing. This lets
+  // the top of the raglan sleeve retain its volume above shoulder level.
+  for (const side of [-1, 1]) {
+    const roll = new T.Bone();
+    roll.position.copy(bones["Arm" + side].position);
+    bones.Chest.add(roll);
+    bones["Roll" + side] = roll;
+  }
   const start = 8 + length,
     vertex = new Float32Array(data, start, count * 10);
   const geo = new T.BufferGeometry();
+  const layers = [],
+    names = Object.keys(bones);
   const positions = [],
     colors = [],
     indices = [],
     weights = [];
   for (let i = 0; i < vertex.length; i += 10) {
+    const joint = names[vertex[i + 6]];
+    layers.push(
+      joint.startsWith("Foot")
+        ? 3
+        : joint.startsWith("Wrist") ||
+            (joint === "Chest" && names[vertex[i + 7]] === "Head")
+          ? 2
+          : joint === "Hips" || joint.startsWith("Leg")
+            ? 1
+            : 0,
+    );
     positions.push(vertex[i], vertex[i + 1], vertex[i + 2]);
     colors.push(vertex[i + 3], vertex[i + 4], vertex[i + 5]);
-    indices.push(vertex[i + 6], vertex[i + 7], 0, 0);
+    const shoulder = joint.startsWith("Arm");
+    const roll = shoulder
+      ? T.MathUtils.smoothstep(vertex[i + 1], 1.518, 1.742) * 0.79
+      : 0;
+    indices.push(
+      vertex[i + 6],
+      vertex[i + 7],
+      0,
+      shoulder ? names.indexOf(joint.replace("Arm", "Roll")) : 0,
+    );
     weights.push(
-      1 - vertex[i + 8] - vertex[i + 9],
+      1 - vertex[i + 8] - vertex[i + 9] - roll,
       vertex[i + 8],
       vertex[i + 9],
-      0,
+      roll,
     );
   }
+  geo.setAttribute("layer", new T.Float32BufferAttribute(layers, 1));
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(indices, 4));
@@ -369,20 +521,34 @@ function costume(data) {
   });
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
-      "varying vec3 fabric;\n" +
+      "attribute float layer; varying float surface; varying vec3 fabric;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nfabric=position;",
+        "#include <begin_vertex>\nsurface=layer;fabric=position;",
       );
     shader.fragmentShader =
-      "varying vec3 fabric;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
- float weave=sin(fabric.y*1460.)*cos((fabric.x+fabric.z)*1120.);
- float grain=fract(sin(dot(floor(fabric*540.),vec3(12.98,74.2,45.4)))*43758.54);
- diffuseColor.rgb*=1.+(grain-.5)*.13+weave*.043;`,
-      );
+      "varying float surface; varying vec3 fabric;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+ // Filter the weave at distance so threads do not shimmer during turns.
+ vec2 clothUV=vec2(fabric.x+.57*fabric.z,fabric.y);
+ float footprint=max(fwidth(clothUV.x),fwidth(clothUV.y));
+ float detail=1.-smoothstep(.001,.0045,footprint);
+ float twill=sin(dot(clothUV,vec2(1040.,1350.)));
+ float knit=cos(clothUV.x*1590.)*sin(clothUV.y*1150.);
+ float grain=fract(sin(dot(floor(fabric*480.),vec3(12.98,74.2,45.4)))*43758.54)-.5;
+ if(surface<1.5){
+   diffuseColor.rgb*=1.+detail*(surface<.5?.063*knit:.077*twill)+(.035+.085*detail)*grain;
+   if(surface>.5) diffuseColor.rgb*=1.+.028*sin(357.*clothUV.y+sin(clothUV.x*18.));
+ }`,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+      roughnessFactor=surface>2.5?.52:surface>1.5?.7:.91;`,
+        );
   };
   const body = new T.SkinnedMesh(geo, mat);
   body.add(bones.Hips);
@@ -441,6 +607,40 @@ async function start() {
     foot.rotateY(0.135 * s);
     foot.rotateX(-0.25 * lift);
   }
+  // Test the two ends of the hand in chest space. Turn the arm outward
+  // before the fingers reach the midline on a crossing gesture.
+  const probe = new T.Vector3();
+  function clearHands(side) {
+    const arm = bones["Arm" + side],
+      elbow = bones["Elbow" + side],
+      wrist = bones["Wrist" + side];
+    let turn = 0;
+    for (const tip of [0, -0.095, -0.195]) {
+      probe
+        .set(0, tip, 0.045)
+        .applyQuaternion(wrist.quaternion)
+        .add(wrist.position);
+      probe
+        .applyQuaternion(elbow.quaternion)
+        .add(elbow.position)
+        .applyQuaternion(arm.quaternion);
+      const clearance = tip === -0.195 ? 0.037 : 0.064;
+      const distance = side * (arm.position.x + probe.x);
+      if (distance < clearance && probe.z > 0.07) {
+        const heading = Math.atan2(side * probe.x, probe.z);
+        const target = Math.asin(
+          T.MathUtils.clamp(
+            (clearance - side * arm.position.x) / Math.hypot(probe.x, probe.z),
+            -1,
+            1,
+          ),
+        );
+        turn = Math.max(turn, target - heading);
+      }
+    }
+    arm.rotation.y = side * turn;
+    bones["Roll" + side].quaternion.identity().slerp(arm.quaternion, 0.56);
+  }
   function dance(beat) {
     const a = beat * PI,
       sway = sin(a / 2),
@@ -478,20 +678,34 @@ async function start() {
           -1.14 + 0.28 * step,
           0.54 + 0.26 * step,
           -0.9 + 0.51 * bounce,
-          -0.48 + 0.32 * sway,
+          -0.28 + 0.22 * sway,
         ],
         [-0.31, 0.86 + 0.35 * bounce, -0.58, 1.24 * sway * s],
-        [-0.14, 1.51 - 0.63 * bounce + 0.36 * s * step, -0.21, 0.26],
+        [-0.14, 1.51 - 0.57 * cos(2 * a - 0.22) + 0.36 * s * step, -0.21, 0.26],
       ];
       const prev = poses[(part + 3) % 4],
-        blend = Math.min(1, (beat % 8) * 1.8);
+        blend = Math.min(1, (beat % 8) * 1.32);
       const [x, z, ex, ez] = poses[part].map((v, i) =>
         T.MathUtils.lerp(prev[i], v, blend * blend * (3 - 2 * blend)),
       );
       rot("Arm" + s, x, 0, s * (z + 0.24 + 0.08 * sin(2 * a - 0.1)));
+
       rot("Elbow" + s, ex, 0, s * ez);
-      rot("Wrist" + s, 0.17 * step, 0, s * 0.21 * bounce);
-      tails[(s + 1) / 2].rotation.z = s * (0.09 - 0.067 * bounce) + 0.13 * step;
+      rot(
+        "Wrist" + s,
+        0.16 * sin(a - 0.31),
+        0.18 * s * sin(a * 0.5 - 0.4),
+        s * 0.18 * cos(2 * a - 0.46),
+      );
+      clearHands(s);
+      const tail = tails[(s + 1) / 2];
+      tail.rotation.z =
+        s * (0.11 - 0.082 * cos(2 * a - 0.86)) +
+        0.14 * sin(a - 0.67) +
+        0.085 * sin(0.5 * a - 0.5);
+      tail.rotation.x =
+        0.14 + 0.09 * sin(2 * a - 0.38) + s * 0.1 * sin(a * 0.5);
+      tail.rotation.y = 0.18 * sin(a - 0.36);
     }
     for (const s of [-1, 1]) {
       const contact = contacts[(s + 1) / 2];
@@ -500,6 +714,15 @@ async function start() {
         0,
         1 - (contact.position.y - 0.123) * 6,
       );
+      const patch = sole[(s + 1) / 2];
+      patch.material.opacity = contact.material.opacity ** 3;
+      patch.position.copy(contact.position);
+      const angle = yaw + s * 0.135;
+      patch.rotation.order = "YXZ";
+      patch.rotation.y = angle;
+      patch.position.x += 0.076 * sin(angle);
+      patch.position.z += 0.076 * cos(angle);
+      patch.position.y = 0;
       contact.position.y = 0;
     }
     pivot.worldToLocal(bones.Head.getWorldPosition(head.position));
@@ -509,8 +732,13 @@ async function start() {
       .multiply(bones.Head.quaternion);
     face.morphTargetInfluences[0] =
       0.33 + 0.16 * cos(a * 0.5) + 0.08 * sin(a * 0.25);
-    face.morphTargetInfluences[1] = Math.exp(
-      -1 * (((beat % 7.8) - 3.2) / 0.14) ** 2,
+    // A quicker close and a slower release, away from the same beat on each phrase.
+    const blinkAt = [3.2, 10.76, 19.4, 24.2, 29.7];
+    face.morphTargetInfluences[1] = Math.max(
+      ...blinkAt.map((mark) => {
+        const phase = (beat - mark) / (beat < mark ? 0.1 : 0.172);
+        return Math.exp(-phase * phase);
+      }),
     );
   }
   function frame(now) {
@@ -529,17 +757,17 @@ async function start() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     const scale = Math.min(
-      Math.max(80, h - 143) / (close ? 0.82 : 2.54),
+      Math.max(80, h - 143) / (close ? 0.82 : 2.56),
       w / (close ? 1.02 : 1.95),
     );
-    const y = close ? head.position.y + 0.14 : 1.16;
+    const y = close ? head.position.y + 0.14 : 1.218;
     document.body.style.backgroundPosition = close
       ? "center center"
       : "center bottom";
     document.body.style.backgroundSize = close
       ? "max(100%, 310vh) auto"
       : "max(100%, " +
-        (h * 0.5 - 1.16 * scale + Math.min(62, h * 0.077)) * 11 +
+        (h * 0.5 - 1.218 * scale + Math.min(62, h * 0.077)) * 11 +
         "px) auto";
     camera.position.set(
       close ? head.position.clone().applyQuaternion(pivot.quaternion).x : 0,
