@@ -171,3 +171,5 @@ h1 {
 .wonder-island {
   background: #a7dcef url("./games/wonder-island/cover.webp") center / cover no-repeat;
 }
+
+.regis { background: #83dfff url("./games/regis/cover.webp") center / cover no-repeat; }
