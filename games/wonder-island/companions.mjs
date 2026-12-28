@@ -28,15 +28,17 @@ export function companions(scene, { play, save, advance, water }) {
   let game = null;
   function stop() {
     if (!game) return;
-    const { a, b, moved } = game;
+    const { a, b, moved, third } = game;
+    if (third) third.pose = null;
     for (const pet of [a, b]) pet.pose = null;
     brush.visible = false;
     game = null;
     if (moved) save();
   }
-  function start(kind, a, b, t, prop = null) {
+  function start(kind, a, b, t, prop = null, third = null) {
     stop();
-    game = { kind, a, b, prop, t, beat: -1 };
+    game = { kind, a, b, prop, t, beat: -1, third };
+    if (kind === 'rally') game.passes = [prop, a, b, third || a, prop];
     a.walk = b.walk = null;
     a.wish = b.wish = 0;
   }
@@ -56,6 +58,32 @@ export function companions(scene, { play, save, advance, water }) {
       return stop();
     const beat = Math.floor(age / 0.68);
     const [giver, receiver] = beat % 2 ? [b, a] : [a, b];
+    if (kind === 'dance' && age < 2.04) {
+      const side = giver.x < receiver.x ? 1 : -1;
+      giver.pose = { action: 'brush', side, stroke: sin(age * 14) };
+      receiver.pose = { action: 'happy', side: -side };
+      if (beat !== game.beat) {
+        play('drum');
+        game.beat = beat;
+      }
+      return;
+    }
+    if (kind === 'rally' && age < 2.72) {
+      const from = game.passes[beat],
+        to = game.passes[beat + 1];
+      for (const pet of game.passes) {
+        if (pet === prop) continue;
+        pet.pose = {
+          action: pet === from ? 'throw' : pet === to ? 'happy' : 'idle',
+          side: pet.x < to.x ? 1 : -1,
+        };
+      }
+      if (beat !== game.beat) {
+        play('drop');
+        game.beat = beat;
+      }
+      return;
+    }
     if (kind === 'brush' && beat < 2) {
       const u = age / 0.68 - beat;
       const side = giver.x < receiver.x ? 1 : -1;
@@ -114,6 +142,7 @@ export function companions(scene, { play, save, advance, water }) {
     }
     if (kind !== 'tuck') a.love = t + 1.06;
     b.love = t + 1.16;
+    if (game.third) game.third.love = t + 1.25;
     play(kind === 'tuck' ? 'pick' : 'chime');
     stop();
   }
@@ -121,6 +150,21 @@ export function companions(scene, { play, save, advance, water }) {
     if (!game?.prop) return;
     const { a, b, kind, prop } = game;
     const age = t - game.t;
+    // Borrow a nearby ball and return it to the exact same spot.
+    if (kind === 'rally') {
+      const points = game.passes;
+      const n = Math.min(3, Math.floor(age / 0.68)),
+        u = age / 0.68 - n;
+      const from = points[n],
+        to = points[n + 1];
+      prop.g.position.set(
+        from.x + (to.x - from.x) * u,
+        (from === prop ? 0 : 0.9) * (1 - u) + (to === prop ? 0 : 0.9) * u + 3.6 * u * (1 - u),
+        from.z + (to.z - from.z) * u + 0.48 * sin(PI * u),
+      );
+      prop.g.rotation.z = t * 5;
+      return;
+    }
     const hat = kind === 'hat';
     const beat = hat ? 0 : Math.floor(age / 0.68);
     if (beat > 2) return;
@@ -146,5 +190,14 @@ export function companions(scene, { play, save, advance, water }) {
     q.visible = !!show;
     q.scale.setScalar(show ? Math.min(1, q.scale.x + dt * 2.5) : 0.001);
   }
-  return { start, stop, tick, draw, cover };
+  return {
+    start,
+    stop,
+    tick,
+    draw,
+    cover,
+    get busy() {
+      return !!game;
+    },
+  };
 }

@@ -363,6 +363,7 @@ function pack(i) {
 }
 bag.onclick = () => {
   if (drag || pinch) return;
+  wildlife.interrupt(time);
   pairing.stop();
   unlock();
   if (packed) {
@@ -391,7 +392,9 @@ bag.onclick = () => {
   }
   save();
 };
+let resetting = false;
 function save() {
+  if (resetting) return;
   try {
     localStorage.setItem(
       key,
@@ -456,7 +459,47 @@ function seat(a, i) {
   play('pick');
   return true;
 }
+const inviteButton = document.querySelector('#invitation');
+const activities = {
+  rally: ['⚽', '传球'],
+  brush: ['🪮', '梳毛'],
+  dance: ['🥁', '一起跳舞'],
+  tuck: ['🛏️', '盖毯子'],
+};
+let host = null;
+function showInvite(a, kind, replay) {
+  if (!a) {
+    host = null;
+    inviteButton.hidden = true;
+    return;
+  }
+  if (host === a && !inviteButton.hidden) return;
+  host = a;
+  const [icon, name] = activities[kind];
+  inviteButton.textContent = icon;
+  inviteButton.setAttribute('aria-label', (replay ? '再玩一次，' : '一起玩，') + name);
+  inviteButton.classList.toggle('replay', replay);
+  inviteButton.hidden = false;
+}
+function placeInvite() {
+  if (!host) return;
+  const p = center(host);
+  const side = p.x < innerWidth / 2 ? 1 : -1;
+  const x = clamp(p.x + side * 43, 30, innerWidth - 30),
+    y = clamp(p.y - 64, 94, innerHeight - 96);
+  inviteButton.style.transform = 'translate(' + (x - 25) + 'px,' + (y - 23) + 'px)';
+  inviteButton.classList.toggle('left', side < 0);
+}
+function inView(a) {
+  if (!a.g.visible) return false;
+  const p = center(a);
+  return p.x > 18 && p.x < innerWidth - 18 && p.y > 58 && p.y < innerHeight - 35;
+}
 const wildlife = life({
+  pairing,
+  meet: friendsBook.meet,
+  inView,
+  showInvite,
   animals,
   items,
   react,
@@ -470,6 +513,10 @@ const wildlife = life({
   limitX,
   limitZ,
 });
+inviteButton.onclick = () => {
+  unlock();
+  wildlife.accept();
+};
 const defaultLabel = canvas.getAttribute('aria-label');
 let houseWalk = null,
   tourStarted = false,
@@ -480,6 +527,7 @@ const eyes = animalEyes(scene, canvas, {
   save,
   stop() {
     goal = null;
+    wildlife.interrupt(time);
     pairing.stop();
     menu(false);
     showTrips(false);
@@ -518,6 +566,7 @@ function toggleEyes(on, id) {
   cancel();
   pointers.clear();
   goal = null;
+  wildlife.interrupt(time);
   pairing.stop();
   menu(false);
   showTrips(false);
@@ -850,6 +899,7 @@ const friend = document.querySelector('#friend'),
 const mapButton = document.querySelector('#map'),
   trips = document.querySelector('#trips');
 function showTrips(open) {
+  if (open) wildlife.interrupt(time);
   trips.hidden = !open;
   mapButton.setAttribute('aria-expanded', open);
 }
@@ -883,6 +933,7 @@ for (const [icon, title, x, z] of stops) {
   b.setAttribute('aria-label', title);
   b.onclick = () => {
     if (drag || pinch) return;
+    wildlife.interrupt(time);
     pairing.stop();
     showTrips(false);
     goal = null;
@@ -905,8 +956,31 @@ for (const [icon, title, x, z] of stops) {
   };
   trips.append(b);
 }
+const restore = document.querySelector('#restore');
+const resetButton = document.querySelector('#resetIsland');
+trips.append(resetButton);
+resetButton.onclick = () => {
+  showTrips(false);
+  eyes.cancel();
+  goal = null;
+  restore.showModal();
+};
+document.querySelector('#keepIsland').onclick = () => restore.close();
+document.querySelector('#confirmReset').onclick = () => {
+  if (!restore.open) return;
+  // The normal pagehide handler must not write the old world back on reload.
+  resetting = true;
+  try {
+    localStorage.removeItem(key);
+    location.reload();
+  } catch {
+    resetting = false;
+    restore.querySelector('p').textContent = '无法清除本机存档，请检查浏览器存储权限。';
+  }
+};
 const faces = ['🐰', '🐻', '🐿️', '🐱', '🦆', '🐶'];
 function menu(open) {
+  if (open) wildlife.interrupt(time);
   if (open) {
     showTrips(false);
     for (const a of animals)
@@ -919,6 +993,7 @@ function menu(open) {
   friend.setAttribute('aria-expanded', open);
 }
 function select(i) {
+  if (time > 0) wildlife.interrupt(time);
   pairing.stop();
   goal = null;
   hero.model.rotation.y = 0;
@@ -962,6 +1037,7 @@ canvas.addEventListener('pointerdown', () => {
 });
 function enterHouse() {
   if (inside || drag || pinch) return;
+  wildlife.interrupt(time);
   pairing.stop();
   goal = null;
   kitchen ??= createKitchen(play, cooking, (next) => {
@@ -1934,10 +2010,12 @@ function cancel() {
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
   if (eyes.active) {
+    wildlife.interrupt(time);
     pairing.stop();
     return eyes.down(e);
   }
   if (inside) return activeRoom.down(e);
+  wildlife.interrupt(time);
   pairing.stop();
   goal = null;
   canvas.setPointerCapture(e.pointerId);
@@ -2329,6 +2407,10 @@ function updateItem(i, dt) {
 let last = performance.now(),
   powered = false;
 function animate(now) {
+  if (restore.open || resetting) {
+    last = now;
+    return;
+  }
   // Reduce fill rate and shadow updates after sustained slow frames.
   // Keep touch projection in CSS pixels and avoid resizing during a grab.
   if (!lightMode && !document.hidden) {
@@ -2368,7 +2450,8 @@ function animate(now) {
     water,
     drag,
   });
-  if (!inside && !drag && !pinch) wildlife.tick(time, dt, hero);
+  if (!inside && !drag && !pinch && !goal && !walking && friends.hidden && trips.hidden)
+    wildlife.tick(time, dt, hero);
   if (eyes.active) stepEyes(dt);
   if (!inside) stroll(dt);
   trails(hero, time, portrait);
@@ -2481,6 +2564,7 @@ function animate(now) {
     }
     for (const i of items) if (i.owner === hero.id) i.g.visible = false;
   }
+  placeInvite();
   world.house.visible = !inside;
   hintPairs();
   clues(time, night, flowers, flow, portrait, center, unit);
