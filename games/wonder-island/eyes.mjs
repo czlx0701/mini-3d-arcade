@@ -55,6 +55,7 @@ export function animalEyes(scene, canvas, { tap, stop, save }) {
   specks.material = new T.MeshBasicMaterial({ color: 0xfff4bf });
   const haze = new T.Fog(0xd2f7ff, 10, 43);
   const paws = group(camera);
+  paws.name = 'paws';
   paws.visible = false;
   const hands = [-1, 1].map((s) => {
     const g = group(paws);
@@ -108,8 +109,8 @@ export function animalEyes(scene, canvas, { tap, stop, save }) {
     camera.updateProjectionMatrix();
   }
   resize();
-  function frame(hero, t, dt, night, room, moving) {
-    const height = heights[hero.kind];
+  function frame(hero, t, dt, night, room, moving, mode, seated) {
+    const height = heights[hero.kind] - (seated && !room ? 0.26 : 0);
     const eyeY = room ? height : height + hero.g.position.y;
     level = level === null ? eyeY : level + (eyeY - level) * (1 - Math.exp(-dt * 9));
     camera.rotation.set(pitch, -yaw, 0, 'YXZ');
@@ -124,7 +125,9 @@ export function animalEyes(scene, canvas, { tap, stop, save }) {
     clouds.visible = !night;
     haze.color.set(night ? 0x746eae : 0xd2f8ff);
     mat.uniforms.rim.value.copy(haze.color);
-    mat.uniforms.top.value.set(night ? 0x242250 : 0x50b9fa);
+    mat.uniforms.top.value.set(
+      night ? 0x242250 : mode === 'rain' ? 0x738faa : mode === 'snow' ? 0x98c8e8 : 0x50b9fa,
+    );
     const v = 0.26 * Math.tan((camera.fov * PI) / 360);
     if (moving) phase += dt * 9;
     for (const { g, m, s } of hands) {

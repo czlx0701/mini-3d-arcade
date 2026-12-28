@@ -1,5 +1,4 @@
 """Outdoor planting, pollination, furniture, seating and save restoration."""
-import math
 import shutil
 import sys
 from playwright.sync_api import sync_playwright
@@ -68,4 +67,63 @@ with sync_playwright() as pw:
     assert item('rabbit')['owner']==chair and item('picnicTable')['turn']==1
     assert not errors, errors
     print('Picnic, chair and save OK')
+
+    travel('蝴蝶花园')
+    tap('yellowPlanter')
+    assert item('yellowPlanter')['garden']['stage']==1
+    for mode in ['snow','rain']:
+        page.locator('#weather').tap()
+        assert state()['mode']==mode
+        page.wait_for_timeout(450)
+    page.wait_for_function("""JSON.parse(localStorage['wonder-stroll-v1']).items
+      .some(i=>i.kind==='yellowPlanter' && i.garden.stage===3)""",timeout=50000)
+    page.locator('#weather').tap()
+    assert state()['mode']=='clear'
+    print('Snow, rain watering and clear sky OK')
+
+    # Place the pair in a clear patch facing each other for perspective ray picking.
+    data=state()
+    data['items'][0].update(x=-22.5,z=10)
+    data['items'][1].update(x=-22.5,z=7)
+    page.evaluate("s=>addEventListener('pagehide',()=>localStorage['wonder-stroll-v1']=JSON.stringify(s))",data)
+    page.reload()
+    page.wait_for_function("!!document.querySelector('#eyes').onclick")
+    page.locator('#eyes').tap()
+    page.wait_for_timeout(500)
+    for count in range(4):
+        tap('bear')
+        assert item('bear')['memory'].get('care')==count+1,(point('bear'),item('bear'),errors)
+        page.wait_for_timeout(300)
+    page.wait_for_function("""JSON.parse(localStorage['wonder-stroll-v1']).items
+      .some(i=>i.kind==='present' && !i.unused)""")
+    page.locator('#eyes').tap()
+    page.wait_for_timeout(1050)
+    tap('present')
+    assert item('bear')['memory']['flower']
+    page.reload()
+    page.wait_for_function("!!document.querySelector('#eyes').onclick")
+    assert item('bear')['memory']['flower']
+    assert all(i['unused'] for i in state()['items'] if i['kind']=='present')
+    print('First person petting and persistent gifts OK')
+    assert not errors, errors
+    # Put a chair and the hat within reach, one on each side of the bear.
+    data=state()
+    for kind,dx in [('chair',-1.65),('hat',1.65)]:
+        next(i for i in data['items'] if i['kind']==kind).update(x=-22.5+dx,z=7)
+    page.evaluate("s=>addEventListener('pagehide',()=>localStorage['wonder-stroll-v1']=JSON.stringify(s))",data)
+    page.reload()
+    page.wait_for_function("!!document.querySelector('#eyes').onclick")
+    page.locator('#eyes').tap()
+    page.wait_for_timeout(400)
+    tap('hat')
+    assert state()['items'][state()['packed']]['kind']=='hat'
+    page.locator('#bag').tap()
+    tap('chair')
+    assert state()['items'][item('rabbit')['owner']]['kind']=='chair',errors
+    page.keyboard.down('w')
+    page.wait_for_timeout(350)
+    page.keyboard.up('w')
+    assert item('rabbit')['owner'] is None
+    assert not errors, errors
+    print('First-person pickup, seating and standing OK')
     browser.close()

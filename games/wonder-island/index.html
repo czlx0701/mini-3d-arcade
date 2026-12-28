@@ -400,6 +400,21 @@
           padding: 8px;
         }
       }
+      #weather {
+        font-size: 23px;
+      }
+      .inside #weather {
+        display: none;
+      }
+      @media (max-width: 365px) {
+        header {
+          gap: 4px;
+        }
+        header :is(a, button) {
+          width: 42px;
+          height: 42px;
+        }
+      }
     </style>
     <script type="module" src="game.mjs"></script>
   </head>
@@ -424,6 +439,7 @@
           </g>
         </svg>
       </button>
+      <button id="weather" aria-label="切换天气">🌤️</button>
       <button id="night" aria-pressed="false" aria-label="夜晚">
         <svg viewBox="0 0 24 24">
           <g class="off" stroke="#ee9426">

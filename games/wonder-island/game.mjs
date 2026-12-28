@@ -1,3 +1,6 @@
+import { hands } from './hands.mjs';
+import { weather } from './weather.mjs';
+import { bonds } from './bonds.mjs';
 import { life } from './life.mjs';
 import { garden as createGarden, gardenPositions, buildGarden, gardenIcons } from './garden.mjs';
 import { patioPositions, patioIcons, buildPatio, seats, patioTick, swingOffset } from './patio.mjs';
@@ -57,6 +60,9 @@ let saved;
 try {
   saved = JSON.parse(localStorage.getItem(key));
 } catch {}
+const climates = ['clear', 'snow', 'rain'];
+let mode = climates.includes(saved?.mode) ? saved.mode : 'clear';
+const weatherButton = document.querySelector('#weather');
 let night = !!saved?.night,
   mute = !!saved?.mute,
   music = saved?.music ?? true;
@@ -157,6 +163,18 @@ for (const [kind, x, z] of positions.slice(0, 6)) positions.push([favorite(kind)
 const picnicEnd = positions.length;
 positions.push(['ball', -11.45, 4.02]);
 positions.push(...patioPositions, ...gardenPositions);
+const giftStart = positions.length;
+for (const [, x, z] of positions.slice(0, 6)) positions.push(['present', x, z]);
+function wrapGift(model, k) {
+  const color = [0xf5789d, 0xffaa2f, 0x62ccac, 0xb68eff, 0x54cfff, 0xff8062][k];
+  box(model, color, 0, 0.29, 0, 0.68, 0.56, 0.64, 0.08);
+  box(model, color, 0, 0.58, 0, 0.74, 0.15, 0.7, 0.04);
+  box(model, 0xfff4cc, 0, 0.34, 0, 0.125, 0.66, 0.715, 0.024);
+  box(model, 0xfff4cc, 0, 0.34, 0, 0.754, 0.66, 0.125, 0.024);
+  for (const side of [-1, 1]) ring(model, 0xfff4cc, side * 0.13, 0.755, 0, 0.118, 0.042).scale.y = 0.74;
+  ball(model, 0xffdd68, 0, 0.745, 0, 0.105);
+  bake(model);
+}
 const meadow = group(scene);
 const grove = [];
 for (const side of [-1, 1]) {
@@ -193,7 +211,8 @@ const items = positions.map(([kind, x, z], id) => {
   const animal = id < 6,
     g = group(scene),
     model = animal ? createAnimal(kind) : new T.Group();
-  if (!animal && !buildPatio(model, kind) && !buildGarden(model, kind) && !makeProp(model, kind))
+  if (kind === 'present') wrapGift(model, id - giftStart);
+  else if (!animal && !buildPatio(model, kind) && !buildGarden(model, kind) && !makeProp(model, kind))
     toy(model, kind);
   g.add(model);
   if (animal) {
@@ -220,7 +239,9 @@ const items = positions.map(([kind, x, z], id) => {
     model,
     id,
     animal,
-    unused: id >= picnicStart && id < picnicEnd ? !valid || !!a.unused : undefined,
+    memory: animal && valid ? a.memory : undefined,
+    unused:
+      kind === 'present' || (id >= picnicStart && id < picnicEnd) ? !valid || !!a.unused : undefined,
     band: animal ? floatie(g, id) : null,
     home: { x, z },
     x: valid ? a.x : x,
@@ -267,7 +288,7 @@ function plugsIn(i, j) {
   return (i.kind === 'star' || i.kind === 'carrot') && pairs[i.kind] === j?.kind;
 }
 function fits(i, j) {
-  if (!j || i === j) return false;
+  if (!j || i === j || i.kind === 'present') return false;
   if (plugsIn(i, j)) return j.changed;
   if (j.kind in seats) return i.animal;
   if (j.kind === 'picnicTable')
@@ -376,6 +397,7 @@ function save() {
       key,
       JSON.stringify({
         wideIsland: true,
+        mode,
         packed: packed?.id,
         hero: hero.kind,
         night,
@@ -384,18 +406,21 @@ function save() {
         flowers,
         cooking,
         home,
-        items: items.map(({ kind, x, z, owner, sleep, grown, changed, unused, garden, turn }) => ({
-          garden,
-          turn,
-          unused,
-          kind,
-          x,
-          z,
-          owner,
-          sleep,
-          grown,
-          changed,
-        })),
+        items: items.map(
+          ({ kind, x, z, owner, sleep, grown, changed, unused, garden, turn, memory }) => ({
+            memory,
+            garden,
+            turn,
+            unused,
+            kind,
+            x,
+            z,
+            owner,
+            sleep,
+            grown,
+            changed,
+          }),
+        ),
       }),
     );
   } catch {}
@@ -421,6 +446,8 @@ let zoom = defaultZoom(),
   focusEnd = 0,
   flow = 0,
   turn = 0;
+const climate = weather(scene);
+const friendsBook = bonds({ animals, items, react, burst, play, save, water, advance, seat, separate });
 const pots = createGarden({ scene, items, animals, play, save, react, burst });
 function seat(a, i) {
   if (!(i.kind in seats) || items.some((j) => j.owner === i.id) || i === packed) return false;
@@ -458,8 +485,14 @@ const eyes = animalEyes(scene, canvas, {
     showTrips(false);
   },
 });
+const paws = hands(eyes.camera);
 const eyesButton = document.querySelector('#eyes');
 function faceIsland() {
+  if (items[hero.owner]?.kind in seats) {
+    const angle = items[hero.owner].model.rotation.y;
+    eyes.face(sin(angle), cos(angle), -0.2);
+    return;
+  }
   if (Math.hypot(hero.x - 3.59, hero.z + 1.92) < 6) eyes.face(3.59 - hero.x, -1.92 - hero.z, -0.045);
   else if (Math.abs(hero.x) > edgeX || Math.abs(hero.z) > edgeZ) {
     const island = islands.find(([, , x, z]) => distance({ x, z }, hero) < 7);
@@ -491,6 +524,7 @@ function toggleEyes(on, id) {
   walking = false;
   foot = 0;
   eyes.enable(on);
+  if (!on) paws.tick(null, time, 0);
   for (const a of animals) a.model.rotation.y = 0;
   canvas.setAttribute('aria-label', on ? '左下角摇杆走路，滑动画面转头，点地面走过去。' : defaultLabel);
   if (inside) {
@@ -537,9 +571,33 @@ function eyeTap(p) {
     if (item) break;
     node = node.parent;
   }
+  // A little finger can land in the gap between the seat and backrest.
+  // Only fill that gap when the ray continued beyond the furniture.
+  if (!item) {
+    item = items.find((i) => {
+      if (!(i.kind in seats) || !i.g.visible || distance(hero, i) >= hit.distance) return false;
+      const q = center(i);
+      return Math.hypot(p.x - q.x, p.y - q.y) < 24;
+    });
+  }
   if (item && distance(hero, item) < 5) {
     goal = null;
-    if (item.animal) {
+    if (item.kind === 'present') friendsBook.take(item);
+    else if (packed && pots.accepts(packed, item)) pots.combine(packed, item);
+    else if (item.kind in gardenIcons) pots.tap(item);
+    else if (item.kind in seats) {
+      if (seat(hero, item)) {
+        faceIsland();
+        walking = false;
+      } else bounce(item);
+    } else if (packed && fits(packed, item)) {
+      const held = packed;
+      packed = null;
+      held.g.visible = true;
+      showBag();
+      interact(held, item);
+      wildlife.invite(held, time);
+    } else if (item.animal) {
       if (packed) {
         const gift = packed;
         packed = null;
@@ -549,18 +607,44 @@ function eyeTap(p) {
         if (!interact(gift, item)) beside(gift, item);
         if (!gift.eaten && gift.owner == null) separate(gift);
       } else {
-        react(item);
+        paws.pet(time);
+        friendsBook.pet(item);
+        react(item, 'relax', 1);
         item.love = time + 1.3;
         play(['dog', 'cat', 'duck'].includes(item.kind) ? item.kind : 'pick');
       }
+    } else if (!packed && item.owner != null && item.kind in icons) {
+      item.owner = null;
+      pack(item);
     } else if (!packed && portable(item)) pack(item);
     else tap(item);
+    save();
+    return;
+  }
+  if (packed && !item && hit.point.y < 0.2 && distance(hero, { x, z }) < 4) {
+    const held = packed;
+    packed = null;
+    showBag();
+    held.g.visible = true;
+    Object.assign(held, { x: clamp(x, -limitX, limitX), z: clamp(z, -limitZ, limitZ) });
+    separate(held);
+    bounce(held);
+    play('drop');
+    wildlife.invite(held, time);
     save();
     return;
   }
   if (waters.touch((a, b, y, r) => Math.hypot(x - a, z - b) < r, time)) return;
   if (Math.abs(hit.point.y) < 0.2 || hit.point.y < 0 || item) {
     go(p, { x, z });
+  }
+}
+function stand() {
+  const chair = items[hero.owner];
+  hero.owner = null;
+  if (chair?.kind in seats) {
+    hero.model.rotation.y = 0;
+    separate(hero);
   }
 }
 function stepEyes(dt) {
@@ -578,7 +662,7 @@ function stepEyes(dt) {
     if (input) {
       goal = null;
       hero.walk = null;
-      hero.owner = null;
+      stand();
       hero.sleep = false;
       const speed = dt * (ocean(hero) ? 3.6 : 2.84);
       const dx = input.x * speed,
@@ -688,7 +772,9 @@ export function screen(kind) {
     const [, , x, z] = island;
     return project(x - 2.32, 0.13, z - 1.39);
   }
-  if (kind === 'gardenCan') return center(items.at(-1));
+  if (kind === 'gardenCan') return center(items[giftStart - 1]);
+  if (kind === 'present')
+    return center(items.find((i) => i.kind === 'present' && !i.unused) ?? items[giftStart]);
   if (kind === 'picnicBall') return center(items[picnicEnd]);
   if (kind === 'door') return project(3.59, 1, -1.92);
   if (kind === 'leftEnd' || kind === 'rightEnd') {
@@ -717,9 +803,21 @@ function ui() {
   sky.color.set(night ? 0x849eff : 0xfff8f8);
   sky.groundColor.set(night ? 0x947eb7 : 0xffdfc6);
   sky.intensity = night ? 1.39 : 1.93;
-  sun.intensity = night ? 1.21 : 2.05;
+  sun.intensity = night ? 1.21 : mode === 'rain' ? 1.1 : 1.99;
+  if (!night && mode !== 'clear') sky.color.set(mode === 'rain' ? 0xb5cff6 : 0xdef8ff);
+  const idx = climates.indexOf(mode);
+  weatherButton.textContent = ['🌤️', '❄️', '🌧️'][idx];
+  weatherButton.setAttribute(
+    'aria-label',
+    ['晴天，切换到下雪', '下雪，切换到下雨', '下雨，切换到晴天'][idx],
+  );
   save();
 }
+weatherButton.onclick = () => {
+  mode = climates[(climates.indexOf(mode) + 1) % climates.length];
+  ui();
+  play(mode === 'rain' ? 'water' : mode === 'snow' ? 'chime' : 'bird');
+};
 document.querySelector('#night').onclick = () => {
   night = !night;
   animals.forEach((a) => (a.sleep = night));
@@ -1231,6 +1329,10 @@ function transform(i) {
 }
 function tap(i) {
   wildlife.pause(i, time);
+  if (i.kind === 'present') {
+    friendsBook.take(i);
+    return;
+  }
   if (pots.tap(i)) return;
   if (i.kind in patioIcons) {
     i.turn = ((i.turn || 0) + 1) % 4;
@@ -1251,6 +1353,7 @@ function tap(i) {
     const nap = hero === i && !i.sleep && time - i.lastTap < 0.75;
     i.lastTap = time;
     const waking = i.sleep;
+    if (!nap && !waking) friendsBook.pet(i);
     select(i);
     const buddy = landFriend(i);
     if (nap) {
@@ -1487,6 +1590,7 @@ function greet(a) {
     one.interest = other;
     one.interestEnd = time + 1.17;
   }
+  friendsBook.meet(a, b);
   a.love = time + 1.29;
   shareSnack(a, b);
   play('chime');
@@ -1509,6 +1613,7 @@ function offer(item, animal) {
     play('pushback');
     return;
   }
+  friendsBook.feed(animal, item.kind);
   const fetch = result === 'fetch';
   const loved = fetch || result === 'favorite';
   react(animal, fetch ? 'happy' : 'eat', fetch ? 0.95 : 1.38);
@@ -1723,7 +1828,7 @@ mark.visible = false;
 let path = [],
   replan = 0;
 function go(p, point) {
-  hero.owner = null;
+  stand();
   hero.walk = null;
   hero.sleep = false;
   const end = point ?? surface(p);
@@ -2246,7 +2351,23 @@ function animate(now) {
   }
   time += dt;
   pairing.tick(time, dt);
-  pots.tick(time, dt, false);
+  pots.tick(time, dt, mode === 'rain');
+  if (!inside && !drag && !pinch) friendsBook.tick(time, dt, hero);
+  climate({
+    mode,
+    time,
+    dt,
+    x: px,
+    z: pz,
+    night,
+    eyes: eyes.active,
+    hero,
+    animals,
+    items,
+    play,
+    water,
+    drag,
+  });
   if (!inside && !drag && !pinch) wildlife.tick(time, dt, hero);
   if (eyes.active) stepEyes(dt);
   if (!inside) stroll(dt);
@@ -2343,7 +2464,17 @@ function animate(now) {
   halo.position.y += hero.band.visible ? 0.21 : 0.055;
   halo.visible = !eyes.active && hero.owner == null && drag?.item !== hero;
   if (eyes.active) {
-    eyes.frame(hero, time, dt, night, inside ? houseWalk.pos : null, walking);
+    eyes.frame(
+      hero,
+      time,
+      dt,
+      night,
+      inside ? houseWalk.pos : null,
+      walking,
+      mode,
+      items[hero.owner]?.kind in seats,
+    );
+    paws.tick(inside ? null : packed, time, dt);
     for (const a of animals) {
       if (a === hero) a.g.visible = false;
       else a.model.rotation.y = Math.atan2(hero.x - a.x, hero.z - a.z);
