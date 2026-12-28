@@ -5,10 +5,10 @@ const $ = (s) => document.querySelector(s),
   canvas = $("canvas"),
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
 const scene = new T.Scene(),
-  camera = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, 40);
+  camera = new T.PerspectiveCamera(32, 1, 0.1, 40);
 const pivot = new T.Group();
 scene.add(pivot);
-scene.add(new T.HemisphereLight(0xfff8f4, 0xffe3cf, 1.34));
+scene.add(new T.HemisphereLight(0xfffaff, 0xffe1c7, 1.16));
 function light(x, y, z, c, i) {
   let l = new T.DirectionalLight(c, i);
   l.position.set(x, y, z);
@@ -20,7 +20,7 @@ function light(x, y, z, c, i) {
     l.shadow.mapSize.set(1024, 1024);
     l.shadow.normalBias = 0.006;
     l.shadow.bias = -0.00012;
-    l.shadow.radius = 4;
+    l.shadow.radius = 6;
     Object.assign(l.shadow.camera, {
       left: -1.4,
       right: 1.4,
@@ -32,8 +32,8 @@ function light(x, y, z, c, i) {
     l.shadow.camera.updateProjectionMatrix();
   }
 }
-light(-4, 4.5, 4.2, 0xfff4e6, 2.35);
-light(-2.9, 4, -4, 0xffdfb8, 2.68);
+light(-4, 4.5, 4.2, 0xfff7ea, 2.57);
+light(-2.9, 4, -4, 0xffe0bd, 2.43);
 light(4, 2, 3, 0xd3e4ff, 0.43);
 const tex = document.createElement("canvas");
 tex.width = tex.height = 128;
@@ -60,18 +60,139 @@ function shadow(w, h, y) {
 }
 // A broad penumbra trails away from the windows. The smaller moving
 // occlusion patches directly under each sole follow the ankle height.
+const floor = new T.Mesh(
+  new T.PlaneGeometry(10, 7),
+  new T.ShadowMaterial({ color: 0x472715, opacity: 0.205, depthWrite: false }),
+);
+floor.rotation.x = -(Math.PI / 2);
+floor.receiveShadow = true;
+// Soften the projected shadow towards the back of the photographed floor.
+floor.material.onBeforeCompile = (shader) => {
+  shader.vertexShader =
+    "varying float floorDepth;\n" +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nfloorDepth=position.y;",
+    );
+  shader.fragmentShader =
+    "varying float floorDepth;\n" +
+    shader.fragmentShader.replace(
+      "#include <tonemapping_fragment>",
+      "gl_FragColor.a*=1.-smoothstep(.55,1.95,floorDepth);\n#include <tonemapping_fragment>",
+    );
+};
+scene.add(floor);
 const penumbra = shadow(2.72, 1.76, 0);
 penumbra.position.set(0.55, 0, -0.32);
 penumbra.rotation.order = "YXZ";
 penumbra.rotation.y = 0.64;
-penumbra.material.opacity = 0.58;
+penumbra.material.opacity = 0.33;
 const sole = [shadow(0.32, 0.72, 0), shadow(0.32, 0.72, 0)];
-const contacts = [shadow(0.53, 1.46, 0), shadow(0.53, 1.46, 0)];
+const contacts = [shadow(0.48, 0.83, 0), shadow(0.48, 0.83, 0)];
 const { sin, cos, PI } = Math;
 const head = new T.Group(),
   tails = [];
 pivot.add(head);
 head.scale.setScalar(0.000547);
+function morphNormals(geo) {
+  // Match lighting to the altered geometry
+  // Compute normal deltas once, not on every frame.
+  const deformed = new T.BufferGeometry();
+  deformed.setIndex(geo.index);
+  const rest = geo.attributes.position;
+  const pose = rest.clone();
+  deformed.setAttribute("position", pose);
+  geo.morphAttributes.normal = geo.morphAttributes.position.map((delta) => {
+    for (let k = 0; k < pose.array.length; k++)
+      pose.array[k] = rest.array[k] + delta.array[k];
+    deformed.computeVertexNormals();
+    const normals = deformed.attributes.normal.clone();
+    for (let k = 0; k < normals.array.length; k++)
+      normals.array[k] -= geo.attributes.normal.array[k];
+    return normals;
+  });
+}
+// Local cloth correctives in bind space. Each sleeve and trouser leg
+// has an independent compression field. The neck and shoes stay fixed.
+function tailorFolds(geo, names, points) {
+  const { position, skinIndex, layer } = geo.attributes;
+  const offsets = Array.from(
+    { length: 7 },
+    () => new T.BufferAttribute(new Float32Array(position.count * 3), 3),
+  );
+  const smooth = T.MathUtils.smoothstep;
+  const bell = (u) => Math.exp(-u * u);
+  for (let i = 0; i < position.count; i++) {
+    const name = names[skinIndex.getX(i)];
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    const s = x < 0 ? -1 : 1,
+      k = s < 0 ? 0 : 1;
+    if (name === "Chest" && layer.getX(i) === 0 && y < 1.718) {
+      const angle = Math.atan2(x, z);
+      const side = smooth(Math.abs(x), 0.045, 0.24);
+      const lower = 1 - smooth(y, 1.14, 1.54);
+      const drape =
+        bell((y - 1.304) / 0.135) *
+        sin(53 * y - 4.8 * Math.abs(x) + 2.4 * cos(angle * 2));
+      const pinch = 0.011 * drape * side;
+      const lift =
+        0.056 * side * lower + 0.022 * side * bell((y - 1.55) / 0.12);
+      offsets[k].setXYZ(
+        i,
+        pinch * sin(angle) - s * 0.012 * side * lower,
+        lift,
+        pinch * cos(angle),
+      );
+      const settle =
+        0.008 * bell((y - 1.212) / 0.08) * sin(68 * y + 3.8 * sin(2 * angle));
+      offsets[6].setXYZ(
+        i,
+        settle * sin(angle),
+        0.013 * lower,
+        settle * cos(angle),
+      );
+    } else if (name.startsWith("Arm")) {
+      const u = y - points["Elbow" + s].y;
+      const a = Math.atan2(x - points["Arm" + s].x, z);
+      const inner = 0.5 + 0.5 * cos(a);
+      const fold =
+        bell(u / 0.097) *
+        (0.009 * sin(87 * u + 2.9 * sin(a) + 0.7 * s) * inner + 0.006);
+      offsets[k + 2].setXYZ(
+        i,
+        fold * sin(a),
+        -0.012 * inner * sin(35 * u) * bell(u / 0.09),
+        fold * cos(a),
+      );
+      const pull =
+        bell((y - 1.56) / 0.075) * (0.005 * sin(61 * y + 3 * cos(a)) + 0.003);
+      offsets[k].setXYZ(
+        i,
+        pull * sin(a),
+        0.004 * sin(a) * s * bell((y - 1.62) / 0.085),
+        pull * cos(a),
+      );
+    } else if (name.startsWith("Leg")) {
+      const u = y - points["Knee" + s].y;
+      const a = Math.atan2(x - points["Leg" + s].x, z);
+      const crease = sin(76 * u + 1.8 * cos(a) + s * 2 * sin(a));
+      const fold =
+        bell(u / 0.105) * (0.013 * crease * (0.6 - 0.4 * cos(a)) + 0.007);
+      offsets[k + 4].setXYZ(
+        i,
+        fold * sin(a),
+        -0.008 * bell(u / 0.1) * sin(28 * u),
+        fold * cos(a),
+      );
+    }
+  }
+  geo.morphAttributes.position = offsets;
+  geo.morphTargetsRelative = true;
+  morphNormals(geo);
+}
+
 function portrait(data, map) {
   map.flipY = false;
   map.colorSpace = T.SRGBColorSpace;
@@ -102,22 +223,7 @@ function portrait(data, map) {
   geo.morphTargetsRelative = true;
   geo.setIndex(new T.BufferAttribute(new Uint16Array(data, offset, count), 1));
   geo.computeVertexNormals();
-  // Match lighting to each expression, including the raised cheek
-  // beneath a closed eyelid. Compute deltas once, not on every frame.
-  const deformed = new T.BufferGeometry();
-  deformed.setIndex(geo.index);
-  const rest = geo.attributes.position;
-  const pose = rest.clone();
-  deformed.setAttribute("position", pose);
-  geo.morphAttributes.normal = geo.morphAttributes.position.map((delta) => {
-    for (let k = 0; k < pose.array.length; k++)
-      pose.array[k] = rest.array[k] + delta.array[k];
-    deformed.computeVertexNormals();
-    const normals = deformed.attributes.normal.clone();
-    for (let k = 0; k < normals.array.length; k++)
-      normals.array[k] -= geo.attributes.normal.array[k];
-    return normals;
-  });
+  morphNormals(geo);
   offset += count * 2;
   const fit = {
     edge: new Float32Array(data, offset, 257),
@@ -378,7 +484,7 @@ function hair(map, fit) {
       );
   };
   head.add(new T.Mesh(cap, mat));
-  function fibers(parent, count, path, opacity, taper = false) {
+  function fibers(parent, count, path, opacity, taper = false, tips = false) {
     const geo = new T.BufferGeometry(),
       pos = [],
       tangents = [],
@@ -397,7 +503,11 @@ function hair(map, fit) {
           dz = next.z - prev.z;
         tangents.push(dx, dy, dz, dx, dy, dz);
         const alpha = (k) =>
-          taper ? T.MathUtils.smoothstep(k, 0, segments * 0.47) : 1;
+          tips
+            ? 1 - T.MathUtils.smoothstep(k, segments * 0.68, segments)
+            : taper
+              ? T.MathUtils.smoothstep(k, 0, segments * 0.47)
+              : 1;
         rgb.push(c.r, c.g, c.b, alpha(k - 1), c.r, c.g, c.b, alpha(k));
         prev = next;
       }
@@ -553,11 +663,15 @@ function hair(map, fit) {
     tail.position.set(s * 257, 202, -155);
     const path = (j, t) => {
       const a = j * 2.39996 + 0.25 * sin(t * 4 + j * 0.3) + 0.24 * t * t;
-      const length = 311 + 36 * cos(j * 43) + 28 * sin(6 * j);
+      const length = 319 + 44 * cos(j * 43 + s) + 32 * sin(6 * j);
       const radius =
-        (32 + 40 * sin(PI * t * 0.83)) * (0.78 + 0.21 * cos(j * 12));
+        (32 + 35 * sin(PI * t * 0.96)) * (0.78 + 0.21 * cos(j * 12));
       return new T.Vector3(
-        s * (88 * t + 21 * sin(4 * t) + 30 * t ** 3 * sin(j * 3 + 6 * t)) +
+        s *
+          (88 * t +
+            21 * sin(4 * t) +
+            24 * t ** 3 * sin(j * 3 + 6 * t) -
+            18 * t ** 4) +
           radius * sin(a),
         -t * length,
         -44 * t + 17 * sin(t * 5 + j) * t + radius * cos(a),
@@ -571,14 +685,35 @@ function hair(map, fit) {
         const t = Math.floor(i / 9) / 16,
           a = ((i % 9) * PI) / 4;
         const center = path(j, t);
-        const r = (22 + 14 * sin(3 * t)) * (1 - t ** 4);
+        const r = (21 + 12 * sin(3 * t)) * (1 - t ** 2.8);
         q.setXYZ(i, center.x + r * cos(a), center.y, center.z + r * sin(a));
       }
       lock.computeVertexNormals();
       locks.push(lock);
     }
     tail.add(new T.Mesh(mergeGeometries(locks), dark));
-    fibers(tail, 890, path, 0.62);
+    // Each lock guides a fan of finer hairs that separate at the ends.
+    fibers(
+      tail,
+      1120,
+      (j, t) => {
+        const guide = j % 20,
+          a = j * 2.39996;
+        const u = t * (0.93 + 0.07 * rand(j + 17));
+        const p = path(guide, u);
+        const spread =
+          (20 + 12 * sin(3 * u)) *
+          (1 - 0.56 * u ** 3) *
+          (0.65 + 0.55 * rand(j + 34));
+        p.x += spread * sin(a + 0.6 * t) + t * t * 12 * sin(j + 4 * t);
+        p.z += spread * cos(a + 0.6 * t);
+        p.y -= t * t * (8 + 60 * rand(j + 7));
+        return p;
+      },
+      0.53,
+      false,
+      true,
+    );
     // Bend the dense locks and the fine strands together. Store two
     // bending modes, with zero displacement at the hair tie. These also
     // drive the depth pass, keeping the shadows attached to the ends.
@@ -733,7 +868,9 @@ function costume(data) {
             joint.startsWith("Wrist") ||
             (joint === "Chest" && names[vertex[i + 7]] === "Head")
           ? 2
-          : joint === "Hips" || joint.startsWith("Leg")
+          : joint === "Hips" ||
+              joint.startsWith("Leg") ||
+              joint.startsWith("Knee")
             ? 1
             : 0,
     );
@@ -765,6 +902,7 @@ function costume(data) {
     new T.BufferAttribute(new Uint32Array(data, start + 40 * count), 1),
   );
   geo.computeVertexNormals();
+  tailorFolds(geo, names, points);
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.86,
@@ -793,7 +931,41 @@ function costume(data) {
  if(surface<1.5){
    diffuseColor.rgb*=1.+detail*(surface<.5?.063*knit:.077*twill)+(.035+.085*detail)*grain;
    if(surface>.5) diffuseColor.rgb*=1.+.028*sin(357.*clothUV.y+sin(clothUV.x*18.));
- }`,
+ }
+ // The patch is embroidered directly on the deformed chest, including
+ // its perimeter stitching and small relief along the edge.
+ if(surface<.5 && fabric.z>.105 && abs(fabric.x)<.11 && fabric.y>1.39 && fabric.y<1.61){
+    vec2 p=fabric.xy-vec2(0.,1.505);
+    float r=length(p);
+    float angle=atan(p.x,p.y);
+    float sector=mod(angle+.62831853,1.25663706)-.62831853;
+    vec2 v=r*vec2(sin(abs(sector)),cos(sector))-vec2(0.,.051);
+    vec2 edge=vec2(.0135,-.0324);
+    float star=v.x*edge.y-v.y*edge.x;
+    float aa=max(.00045,fwidth(r)*.6);
+    float thread=.93+.07*sin(angle*122.)*detail;
+    float outline=1.-smoothstep(.068-aa,.068+aa,r);
+    float crest=smoothstep(-aa*.036,aa*.036,star);
+    vec3 felt=vec3(.38,.034,.049)*(.94+.24*grain*detail);
+    vec3 yarn=vec3(.86,.74,.57)*thread;
+    float piping=1.-smoothstep(.002-aa,.002+aa,abs(r-.059));
+    float running=step(.0,sin(angle*45.))*(1.-smoothstep(0.,.0016+aa,abs(r-.074)));
+    vec3 badge=mix(felt,yarn,max(crest,piping));
+    diffuseColor.rgb*=1.-.24*exp(-abs(r-.068)*235.);
+    diffuseColor.rgb=mix(diffuseColor.rgb,badge,outline);
+    diffuseColor.rgb=mix(diffuseColor.rgb,felt,.74*running);
+ }
+ if(surface<.5 && abs(fabric.x)<.24 && fabric.y>1.53 && abs(fabric.z)>.096){
+   float seam=abs(fabric.x)+1.03*(fabric.y-1.605)-.212;
+   float stitch=1.-smoothstep(.0007,.0018+footprint,abs(seam+.009));
+   diffuseColor.rgb*=1.-.28*stitch*(.63+.37*sin(630.*fabric.y));
+ }
+ if(surface>.5 && surface<1.5){
+   float fade=1.-smoothstep(.84,.93,fabric.y);
+   float wear=detail*(.5+.5*sin(654.*clothUV.y+1.14*sin(95.*clothUV.x)));
+   diffuseColor.rgb*=1.+fade*.14*(wear-.25);
+ }
+`,
         )
         .replace(
           "#include <roughnessmap_fragment>",
@@ -810,7 +982,7 @@ function costume(data) {
 
 async function start() {
   const [rig, data, map] = await Promise.all([
-    fetch("rig.bin?hands=1").then((r) => r.arrayBuffer()),
+    fetch("rig.bin?cloth=2").then((r) => r.arrayBuffer()),
     fetch("face.bin?fit=3").then((r) => r.arrayBuffer()),
     new T.TextureLoader().loadAsync("summer.jpg"),
   ]);
@@ -1010,6 +1182,19 @@ async function start() {
         s * 0.18 * cos(2 * a - 0.46),
       );
       clearHands(s);
+      const k = s < 0 ? 0 : 1;
+      const fold = body.morphTargetInfluences;
+      fold[k] = T.MathUtils.smoothstep(
+        Math.abs(bones["Arm" + s].rotation.z),
+        0.37,
+        2.45,
+      );
+      fold[k + 2] = Math.min(1, Math.hypot(ex, ez) / 1.32);
+      fold[k + 4] = T.MathUtils.smoothstep(
+        bones["Knee" + s].rotation.x,
+        0.23,
+        1.52,
+      );
       const tail = tails[(s + 1) / 2];
       tail.rotation.z =
         s * (0.11 - 0.082 * cos(2 * a - 0.86)) +
@@ -1041,6 +1226,7 @@ async function start() {
       patch.position.y = 0;
       contact.position.y = 0;
     }
+    body.morphTargetInfluences[6] = 0.54 * sin(2 * a - 0.66) + hop * 4;
     pivot.worldToLocal(bones.Head.getWorldPosition(head.position));
     head.quaternion
       .copy(bones.Hips.quaternion)
@@ -1138,22 +1324,25 @@ async function start() {
     const y = close ? head.position.y + 0.14 : 1.218;
     document.body.style.backgroundPosition = close
       ? "center center"
-      : "center bottom";
+      : w / h < 1
+        ? "26% bottom"
+        : "center bottom";
     document.body.style.backgroundSize = close
       ? "max(100%, 310vh) auto"
       : "max(100%, " +
         (h * 0.5 - 1.218 * scale + Math.min(62, h * 0.077)) * 11 +
         "px) auto";
+    const distance = close ? 2.53 : 5.95;
     camera.position.set(
       close ? head.position.clone().applyQuaternion(pivot.quaternion).x : 0,
-      y + (close ? 0 : 0.85),
-      10,
+      y + (close ? 0.045 : 0.24),
+      distance,
     );
     camera.lookAt(camera.position.x, y, 0);
-    camera.right = w / (2 * scale);
-    camera.left = -camera.right;
-    camera.top = h / (2 * scale);
-    camera.bottom = -camera.top;
+    camera.aspect = w / h;
+    camera.fov = T.MathUtils.radToDeg(
+      2 * Math.atan(h / (2 * scale * distance)),
+    );
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }

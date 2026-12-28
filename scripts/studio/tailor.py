@@ -105,6 +105,10 @@ def cloth(rows, c, b, child=None, joint=0, fold=None, n=64, m=44, offset=0, side
     p = np.c_[x + offset, y, z]
     col = color(c) * shade[:, None]
     if b == "Chest" and c == ivory:
+        # Keep the raglan panel seam continuous even at large arm angles.
+        pull = np.clip((y - 1.54) / 0.14, 0, 1) * np.clip((1.73 - y) / 0.04, 0, 1)
+        p[:, 1] += 0.012 * pull * (x / 0.26) ** 2
+    if b == "Chest" and c == ivory:
         # Raglan panel continues from sleeve to neckline.
         panel = smooth(0.212 - abs(x), 1.03 * (y - 1.605), 0.012)
         stitch = np.exp(-(((0.212 - abs(x) - 1.03 * (y - 1.605) - 0.01) / 0.0038) ** 2))
@@ -150,7 +154,7 @@ def torso(a, y):
     t = np.exp(-(((y - 1.21) / 0.12) ** 2))
     g = np.sin(67 * y + 3 * np.sin(2 * a + y) + 1.5 * np.sin(3 * a))
     f = ripple(a, y)
-    return 0.004 * f + 0.008 * t * g, 0.94 + 0.031 * f + 0.06 * t * g - 0.17 * np.exp(
+    return 0.003 * f + 0.007 * t * g, 0.97 + 0.028 * f + 0.045 * t * g - 0.17 * np.exp(
         -(((y - 1.15) / 0.024) ** 2)
     )
 
@@ -196,8 +200,9 @@ cloth(
 cloth(
     [
         [1.688, 0.081, 0.068, -0.014],
-        [1.786, 0.078, 0.08, 0],
-        [1.837, 0.074, 0.075, 0],
+        [1.752, 0.089, 0.082, -0.009],
+        [1.793, 0.074, 0.072, -0.006],
+        [1.837, 0.077, 0.077, 0],
         [1.902, 0.049, 0.054, 0.012],
     ],
     "d6a080",
@@ -205,8 +210,19 @@ cloth(
     "Head",
     1.84,
     lambda a, y: (
-        0.002 * np.cos(4 * a),
-        0.91 - 0.23 * np.exp(-(((y - 1.839) / 0.042) ** 2)),
+        0.0025
+        * np.exp(
+            -(
+                (
+                    (np.abs(np.arctan2(np.sin(a), np.cos(a))) - 0.58 - 8 * (y - 1.76))
+                    / 0.22
+                )
+                ** 2
+            )
+        ),
+        0.94
+        - 0.31 * np.exp(-(((y - 1.839) / 0.039) ** 2))
+        - 0.2 * np.exp(-(((y - 1.762) / 0.017) ** 2)),
     ),
 )
 cloth(
@@ -222,20 +238,8 @@ cloth(
     n=160,
     m=12,
 )
-# A curved embroidered chest patch.
-for radius, c in [(0.076, red), (0.063, ivory), (0.058, red)]:
-    a = np.linspace(0, 2 * np.pi, 90)
-    x = radius * np.sin(a)
-    y = 1.507 + radius * np.cos(a)
-    seam(np.c_[x, y, 0.176 - 1.33 * x * x], 0.004, c, "Chest")
-a = np.arange(11) * np.pi / 5
-r = np.where(np.arange(11) % 2 == 0, 0.047, 0.021)
-seam(
-    np.c_[r * np.sin(a), 1.507 + r * np.cos(a), np.full(11, 0.181)],
-    0.0045,
-    red,
-    "Chest",
-)
+# Stitching, the chest patch and twill are evaluated on the moving
+# surface in the shader using bind-space garment coordinates.
 cloth(
     [
         [0.884, 0.035, 0.032, 0],
@@ -271,7 +275,7 @@ for s, side in [(-1, "right_"), (1, "left_")]:
             -(((y - 1.164) / 0.068) ** 2)
         )
         f = ripple(a, y)
-        return 0.002 * f + 0.006 * t * g, 0.9 + 0.046 * f + 0.082 * t * g
+        return 0.0022 * f + 0.0052 * t * g, 0.93 + 0.035 * f + 0.064 * t * g
 
     cloth(
         [
@@ -370,19 +374,19 @@ for s, side in [(-1, "right_"), (1, "left_")]:
             + 0.85 * np.sin(21 * y + a)
             + s
         )
-        f = ripple(a, y)
+        f = ripple(a + 0.047 * np.sin(14 * y + s + 2 * a), y)
         seamline = np.exp(-(((np.cos(a) - 0.035) / 0.058) ** 2))
         return (
-            0.0026 * f
-            + 0.009 * t * g
+            0.0016 * f
+            + 0.007 * t * g
             + 0.004
             * np.sin(52 * y + 3 * np.cos(a) + s)
             * np.exp(-(((y - 0.845) / 0.09) ** 2))
             + 0.002 * seamline,
             0.89
-            + 0.19 * np.exp(-(((y - 0.72) / 0.17) ** 2)) * np.cos(a) ** 4
+            + 0.27 * np.exp(-(((y - 0.72) / 0.17) ** 2)) * np.cos(a) ** 4
             + 0.12 * np.exp(-(((y - 0.54) / 0.06) ** 2)) * np.maximum(0, np.cos(a))
-            + 0.063 * f
+            + 0.029 * f
             + 0.105 * t * g
             + 0.16 * seamline
             - 0.28 * np.exp(-(((y - 1.04) / 0.081) ** 2)),
@@ -390,8 +394,8 @@ for s, side in [(-1, "right_"), (1, "left_")]:
 
     cloth(
         [
-            [0.116, 0.078, 0.086, -0.005],
-            [0.15, 0.097, 0.105, 0.007],
+            [0.14, 0.078, 0.082, -0.012],
+            [0.161, 0.095, 0.106, 0.001],
             [0.205, 0.111, 0.125, 0.007],
             [0.25, 0.093, 0.113, 0],
             [0.345, 0.097, 0.11, 0],
@@ -434,6 +438,21 @@ for s, side in [(-1, "right_"), (1, "left_")]:
             knee,
             ky,
         )
+    # Raised turned hem around the ankle.
+    cloth(
+        [
+            [0.139, 0.086, 0.096, 0],
+            [0.144, 0.093, 0.103, 0],
+            [0.176, 0.108, 0.119, 0],
+            [0.184, 0.106, 0.116, 0],
+        ],
+        "506481",
+        knee,
+        n=64,
+        m=9,
+        offset=s * 0.118,
+        fold=lambda a, y: (0.002 * ripple(a, y), 0.9 + 0.05 * ripple(a, y)),
+    )
     # Leather low tops with contrast outsole, toe box, lace rows and ankle opening.
     x = 0.118 * s
     for c, rows in [
@@ -483,17 +502,44 @@ for s, side in [(-1, "right_"), (1, "left_")]:
     ]:
         t = np.linspace(-1.9, 1.9, 56)
         seam(np.c_[x + ww * np.sin(t), yy + 0 * t, 0.066 + zz * np.cos(t)], rr, c, foot)
+    # Stitched leather overlays and visible lace eyelets.
+    for sign in (-1, 1):
+        seam(
+            [
+                [x + sign * dx, yy, zz]
+                for dx, yy, zz in [
+                    (0.064, 0.074, 0.172),
+                    (0.067, 0.092, 0.155),
+                    (0.067, 0.108, 0.105),
+                    (0.058, 0.142, 0.05),
+                ]
+            ],
+            0.004,
+            "bbaea1",
+            foot,
+        )
     for i in range(5):
-        z = 0.145 - i * 0.019
-        y = 0.111 + i * 0.009
+        z = 0.161 - i * 0.019
+        y = 0.114 + i * 0.009
         for sign in [-1, 1]:
+            a = np.linspace(0, 2 * np.pi, 17)
+            seam(
+                np.c_[
+                    x + sign * 0.044 + 0.007 * np.sin(a),
+                    y - 0.011 - 0.004 * np.cos(a),
+                    z + 0.006 * np.cos(a),
+                ],
+                0.0019,
+                "8e7767",
+                foot,
+            )
             seam(
                 [
                     [x - 0.043, y - 0.012, z],
                     [x, y + 0.004, z + 0.009 * sign],
                     [x + 0.043, y - 0.01, z + 0.017 * sign],
                 ],
-                0.0049,
+                0.0054,
                 "faf5ee",
                 foot,
             )
