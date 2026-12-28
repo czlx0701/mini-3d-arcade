@@ -22,3 +22,5 @@ The studio background and portrait are generated textures. Summer Pop is an
 original instrumental loop generated with Sound, 32 beats at 120 BPM.
 
 The bake uses Embree to estimate short-range ambient occlusion separately for each arm, leg, the torso and the face. The browser only reads the baked vertex colors. The two shoulder helper bones are created at runtime.
+
+The portrait bake samples the skin at 257 angles and 73 heights, excluding the ears. It stores a hairline and scalp radii after the triangle indices. The seven relative targets are smile, left and right eye closure, brow lift, asymmetric brow lift, jaw opening and lateral lip movement. The choreography combines them using beat position, wrist positions and jump height. Rebuild the portrait and update the matching reader in real.js together when changing this layout.

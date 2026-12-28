@@ -97,6 +97,13 @@ pos[:, 2] *= 1 - 0.3 * neck
 taper = np.clip((205 - y) / 27, 0, 1) * np.clip((99 - z) / 42, 0, 1)
 pos[:, 0] *= 1 - 0.43 * taper
 pos[:, 2] *= 1 - 0.44 * taper
+# Keep frontal landmarks intact while rounding the mandibular angle.
+profile = np.clip((350 - y) / 100, 0, 1)
+pos[:, 2] -= np.maximum(pos[:, 2] - 90, 0) * 0.079 * profile
+nape = np.clip((33 - z) / 40, 0, 1) * np.clip((214 - y) / 26, 0, 1)
+pos[:, 2] *= 1 - 0.18 * nape
+pos[:, 0] *= 1 - 0.12 * nape
+pos[:, 1] -= np.exp(-(((y - 196) / 13) ** 2)) * np.exp(-(((z - 43) / 35) ** 2)) * 17
 col = np.tile([0.69, 0.374, 0.247], (len(v), 1))
 inside = g["mouth_sock"] | g["tongue"] | g["gums"] | g["teeth"]
 mix[inside] = 0
@@ -108,7 +115,115 @@ from occlusion import visibility
 
 ao = visibility(pos, tri, 58)
 col *= ao[:, None] ** [0.65, 0.84, 0.9]
+col[g["teeth"]] *= [1.02, 1.06, 1.08]
 col[g["ears"]] *= [1.04, 0.9, 0.9]
+# Fit a hairline to the unposed skin. Angles start at the centre
+# of the forehead, sweeping past the ear to the nape.
+from scipy.interpolate import PchipInterpolator, LinearNDInterpolator
+
+angle = np.arctan2(pos[:, 0], pos[:, 2])
+height = pos[:, 1]
+radius = np.hypot(pos[:, 0], pos[:, 2])
+skin = g["skin_exterior"] & ~g["ears"] & (height > 45)
+samples = 256
+az = np.linspace(-np.pi, np.pi, samples + 1)
+boundary = PchipInterpolator(
+    [
+        0,
+        0.22,
+        0.48,
+        0.71,
+        0.89,
+        1.04,
+        1.14,
+        1.22,
+        1.30,
+        1.365,
+        1.44,
+        1.56,
+        1.69,
+        1.79,
+        1.89,
+        2.08,
+        2.36,
+        2.79,
+        np.pi,
+    ],
+    [
+        625,
+        620,
+        603,
+        562,
+        508,
+        475,
+        450,
+        399,
+        362,
+        381,
+        396,
+        404,
+        390,
+        342,
+        269,
+        185,
+        129,
+        89,
+        84,
+    ],
+)
+
+
+def hairline(a):
+    front = PchipInterpolator(
+        [
+            -0.99,
+            -0.85,
+            -0.73,
+            -0.58,
+            -0.4,
+            -0.13,
+            0.12,
+            0.29,
+            0.376,
+            0.47,
+            0.66,
+            0.82,
+            1.01,
+        ],
+        [485, 530, 574, 605, 620, 635, 651, 674, 669, 628, 578, 513, 476],
+    )
+    blend = np.clip((abs(a) - 0.8) / 0.18, 0, 1)
+    return (
+        boundary(abs(a)) * blend
+        + front(np.clip(a, -0.99, 1.01)) * (1 - blend)
+        + 3 * np.sin(14 * a)
+        + 1.7 * np.sin(25 * a)
+    )
+
+
+# Wrap the scan across the back seam.
+a = angle[skin]
+surface = LinearNDInterpolator(
+    np.c_[np.r_[a - 2 * np.pi, a, a + 2 * np.pi], np.tile(height[skin], 3)],
+    np.tile(radius[skin], 3),
+)
+h = hairline(az)
+grid_y = np.arange(60, 781, 10)
+radii = surface(az[:, None], grid_y[None, :])
+assert np.isfinite(radii).all()
+from scipy.ndimage import gaussian_filter
+
+radii = gaussian_filter(radii, (1.4, 1.85), mode=("wrap", "nearest"))
+# The fine, translucent growth beneath the thicker outer layers.
+fringe = height - hairline(angle)
+root = np.where(skin, np.clip((fringe + 28) / 75, 0, 1), 0)
+forehead = np.clip((height - 465) / 75, 0, 1) * np.clip(
+    (1.07 - abs(angle)) / 0.34, 0, 1
+)
+mix = np.maximum(mix, forehead * skin)
+root *= 1 - 0.78 * forehead
+col[g["ears"]] *= [0.92, 0.91, 0.9]
+eye = g["eyes"].astype(float)
 with open(sys.argv[2], "wb") as f:
     f.write(struct.pack("<II", len(v), tri.size))
 
@@ -119,16 +234,39 @@ with open(sys.argv[2], "wb") as f:
     save(uv / 1254)
     save(col)
     save(mix)
-    for mood in ["HAPPY", "WINK_LEFT"]:
-        coef = (
-            ss.ExpressionSampler()
-            .sample_expression(ss.Expression[mood], 64, rng=np.random.default_rng(42))
-            .mean(0)
-        )
-        delta = 1000 * np.einsum("i,ijk->jk", coef, d["expression_basis"])
-        if mood == "WINK_LEFT":
-            delta = (
-                delta + delta[d["mirror_indices"].flatten()] * [-1, 1, 1]
-            ) * np.clip((y[:, None] - 275) / 17, 0, 1)
-        save(delta * [3.6, 3.4, 3.18])
+    save(root)
+    save(eye)
+    basis = d["expression_basis"]
+    sampler = ss.ExpressionSampler()
+
+    def expression(name):
+        coef = sampler.sample_expression(
+            ss.Expression[name], 64, rng=np.random.default_rng(42)
+        ).mean(0)
+        return 1000 * np.einsum("i,ijk->jk", coef, basis) * [3.6, 3.4, 3.18]
+
+    def mirror(delta):
+        return delta[d["mirror_indices"].flatten()] * [-1, 1, 1]
+
+    wink = expression("WINK_LEFT")
+    upper = np.clip((y[:, None] - 275) / 17, 0, 1)
+    lower = np.clip((285 - y[:, None]) / 22, 0, 1)
+    brow = np.clip((y[:, None] - 306) / 10, 0, 1)
+    surprise = expression("SURPRISE")
+    # Keep each eyelid independent. Isolate the brow raise from the jaw.
+    closed = (wink + mirror(wink)) * upper
+    left = closed * np.clip((x[:, None] + 6) / 12, 0, 1)
+    save(expression("HAPPY"))
+    save(left)
+    save(closed - left)
+    save(surprise * brow)
+    # Lateral brow emphasis for a single-eye wink, fading into forehead.
+    arch = np.exp(-(((np.abs(x) - 34) / 22) ** 2) - ((y - 323) / 11) ** 2) * np.clip(
+        (z - 78) / 22, 0, 1
+    )
+    save(np.c_[np.zeros_like(x), arch * 15 * np.sign(x), np.zeros_like(x)])
+    save((0.65 * surprise + 0.35 * expression("PUCKER")) * lower)
+    save(expression("MOUTH_LEFT") * lower)
     f.write(tri.astype("<u2").tobytes())
+    save(h)
+    save(radii)
