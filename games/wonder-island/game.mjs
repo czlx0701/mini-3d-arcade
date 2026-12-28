@@ -1,3 +1,9 @@
+import { hands } from './hands.mjs';
+import { weather } from './weather.mjs';
+import { bonds } from './bonds.mjs';
+import { life } from './life.mjs';
+import { garden as createGarden, gardenPositions, buildGarden, gardenIcons } from './garden.mjs';
+import { patioPositions, patioIcons, buildPatio, seats, patioTick, swingOffset } from './patio.mjs';
 import { animalEyes } from './eyes.mjs';
 import { cottage } from './cottage.mjs';
 import { companions } from './companions.mjs';
@@ -54,6 +60,9 @@ let saved;
 try {
   saved = JSON.parse(localStorage.getItem(key));
 } catch {}
+const climates = ['clear', 'snow', 'rain'];
+let mode = climates.includes(saved?.mode) ? saved.mode : 'clear';
+const weatherButton = document.querySelector('#weather');
 let night = !!saved?.night,
   mute = !!saved?.mute,
   music = saved?.music ?? true;
@@ -153,6 +162,19 @@ for (const [kind, x, z] of positions.slice(0, 6)) positions.push([favorite(kind)
 // Save IDs of the picnic portions are already in use.
 const picnicEnd = positions.length;
 positions.push(['ball', -11.45, 4.02]);
+positions.push(...patioPositions, ...gardenPositions);
+const giftStart = positions.length;
+for (const [, x, z] of positions.slice(0, 6)) positions.push(['present', x, z]);
+function wrapGift(model, k) {
+  const color = [0xf5789d, 0xffaa2f, 0x62ccac, 0xb68eff, 0x54cfff, 0xff8062][k];
+  box(model, color, 0, 0.29, 0, 0.68, 0.56, 0.64, 0.08);
+  box(model, color, 0, 0.58, 0, 0.74, 0.15, 0.7, 0.04);
+  box(model, 0xfff4cc, 0, 0.34, 0, 0.125, 0.66, 0.715, 0.024);
+  box(model, 0xfff4cc, 0, 0.34, 0, 0.754, 0.66, 0.125, 0.024);
+  for (const side of [-1, 1]) ring(model, 0xfff4cc, side * 0.13, 0.755, 0, 0.118, 0.042).scale.y = 0.74;
+  ball(model, 0xffdd68, 0, 0.745, 0, 0.105);
+  bake(model);
+}
 const meadow = group(scene);
 const grove = [];
 for (const side of [-1, 1]) {
@@ -189,7 +211,9 @@ const items = positions.map(([kind, x, z], id) => {
   const animal = id < 6,
     g = group(scene),
     model = animal ? createAnimal(kind) : new T.Group();
-  if (!animal && !makeProp(model, kind)) toy(model, kind);
+  if (kind === 'present') wrapGift(model, id - giftStart);
+  else if (!animal && !buildPatio(model, kind) && !buildGarden(model, kind) && !makeProp(model, kind))
+    toy(model, kind);
   g.add(model);
   if (animal) {
     model.scale.setScalar(1.18);
@@ -215,11 +239,15 @@ const items = positions.map(([kind, x, z], id) => {
     model,
     id,
     animal,
-    unused: id >= picnicStart && id < picnicEnd ? !valid || !!a.unused : undefined,
+    memory: animal && valid ? a.memory : undefined,
+    unused:
+      kind === 'present' || (id >= picnicStart && id < picnicEnd) ? !valid || !!a.unused : undefined,
     band: animal ? floatie(g, id) : null,
     home: { x, z },
     x: valid ? a.x : x,
     z: valid ? a.z : z,
+    garden: valid ? a.garden : undefined,
+    turn: valid ? a.turn : undefined,
     grown: !!a?.grown,
     changed: !!a?.changed,
     owner: valid ? a.owner : null,
@@ -227,6 +255,11 @@ const items = positions.map(([kind, x, z], id) => {
     height: animal
       ? 0.96
       : ({
+          picnicTable: 0.74,
+          chair: 0.7,
+          mat: 0.09,
+          swing: 1,
+          parasol: 1.95,
           bridge: 0.16,
           snowman: 1,
           sand: 0.42,
@@ -255,8 +288,12 @@ function plugsIn(i, j) {
   return (i.kind === 'star' || i.kind === 'carrot') && pairs[i.kind] === j?.kind;
 }
 function fits(i, j) {
-  if (!j || i === j) return false;
+  if (!j || i === j || i.kind === 'present') return false;
   if (plugsIn(i, j)) return j.changed;
+  if (j.kind in seats) return i.animal;
+  if (j.kind === 'picnicTable')
+    return foods.includes(i.kind) || i.kind === 'basket' || i.kind === 'cup';
+  if (i.kind in patioIcons || i.kind in gardenIcons) return false;
   if (j.animal) return i.kind === 'hat';
   if (j === boat) return i.animal;
   if (j.kind === 'basket') return foods.includes(i.kind);
@@ -272,6 +309,8 @@ const clues = createClues(scene, get, animals);
 const trails = flowerTrails(scene, play);
 const bag = document.querySelector('#bag');
 const icons = {
+  ...patioIcons,
+  ...gardenIcons,
   ball: '⚽',
   apple: '🍎',
   pear: '🍐',
@@ -324,6 +363,7 @@ function pack(i) {
 }
 bag.onclick = () => {
   if (drag || pinch) return;
+  wildlife.interrupt(time);
   pairing.stop();
   unlock();
   if (packed) {
@@ -352,12 +392,15 @@ bag.onclick = () => {
   }
   save();
 };
+let resetting = false;
 function save() {
+  if (resetting) return;
   try {
     localStorage.setItem(
       key,
       JSON.stringify({
         wideIsland: true,
+        mode,
         packed: packed?.id,
         hero: hero.kind,
         night,
@@ -366,16 +409,21 @@ function save() {
         flowers,
         cooking,
         home,
-        items: items.map(({ kind, x, z, owner, sleep, grown, changed, unused }) => ({
-          unused,
-          kind,
-          x,
-          z,
-          owner,
-          sleep,
-          grown,
-          changed,
-        })),
+        items: items.map(
+          ({ kind, x, z, owner, sleep, grown, changed, unused, garden, turn, memory }) => ({
+            memory,
+            garden,
+            turn,
+            unused,
+            kind,
+            x,
+            z,
+            owner,
+            sleep,
+            grown,
+            changed,
+          }),
+        ),
       }),
     );
   } catch {}
@@ -401,6 +449,74 @@ let zoom = defaultZoom(),
   focusEnd = 0,
   flow = 0,
   turn = 0;
+const climate = weather(scene);
+const friendsBook = bonds({ animals, items, react, burst, play, save, water, advance, seat, separate });
+const pots = createGarden({ scene, items, animals, play, save, react, burst });
+function seat(a, i) {
+  if (!(i.kind in seats) || items.some((j) => j.owner === i.id) || i === packed) return false;
+  Object.assign(a, { owner: i.id, x: i.x, z: i.z, walk: null, fall: 0, bounce: 0 });
+  react(a);
+  play('pick');
+  return true;
+}
+const inviteButton = document.querySelector('#invitation');
+const activities = {
+  rally: ['⚽', '传球'],
+  brush: ['🪮', '梳毛'],
+  dance: ['🥁', '一起跳舞'],
+  tuck: ['🛏️', '盖毯子'],
+};
+let host = null;
+function showInvite(a, kind, replay) {
+  if (!a) {
+    host = null;
+    inviteButton.hidden = true;
+    return;
+  }
+  if (host === a && !inviteButton.hidden) return;
+  host = a;
+  const [icon, name] = activities[kind];
+  inviteButton.textContent = icon;
+  inviteButton.setAttribute('aria-label', (replay ? '再玩一次，' : '一起玩，') + name);
+  inviteButton.classList.toggle('replay', replay);
+  inviteButton.hidden = false;
+}
+function placeInvite() {
+  if (!host) return;
+  const p = center(host);
+  const side = p.x < innerWidth / 2 ? 1 : -1;
+  const x = clamp(p.x + side * 43, 30, innerWidth - 30),
+    y = clamp(p.y - 64, 94, innerHeight - 96);
+  inviteButton.style.transform = 'translate(' + (x - 25) + 'px,' + (y - 23) + 'px)';
+  inviteButton.classList.toggle('left', side < 0);
+}
+function inView(a) {
+  if (!a.g.visible) return false;
+  const p = center(a);
+  return p.x > 18 && p.x < innerWidth - 18 && p.y > 58 && p.y < innerHeight - 35;
+}
+const wildlife = life({
+  pairing,
+  meet: friendsBook.meet,
+  inView,
+  showInvite,
+  animals,
+  items,
+  react,
+  play,
+  advance,
+  water,
+  save,
+  seat,
+  burst,
+  obstacles,
+  limitX,
+  limitZ,
+});
+inviteButton.onclick = () => {
+  unlock();
+  wildlife.accept();
+};
 const defaultLabel = canvas.getAttribute('aria-label');
 let houseWalk = null,
   tourStarted = false,
@@ -411,13 +527,20 @@ const eyes = animalEyes(scene, canvas, {
   save,
   stop() {
     goal = null;
+    wildlife.interrupt(time);
     pairing.stop();
     menu(false);
     showTrips(false);
   },
 });
+const paws = hands(eyes.camera);
 const eyesButton = document.querySelector('#eyes');
 function faceIsland() {
+  if (items[hero.owner]?.kind in seats) {
+    const angle = items[hero.owner].model.rotation.y;
+    eyes.face(sin(angle), cos(angle), -0.2);
+    return;
+  }
   if (Math.hypot(hero.x - 3.59, hero.z + 1.92) < 6) eyes.face(3.59 - hero.x, -1.92 - hero.z, -0.045);
   else if (Math.abs(hero.x) > edgeX || Math.abs(hero.z) > edgeZ) {
     const island = islands.find(([, , x, z]) => distance({ x, z }, hero) < 7);
@@ -443,12 +566,14 @@ function toggleEyes(on, id) {
   cancel();
   pointers.clear();
   goal = null;
+  wildlife.interrupt(time);
   pairing.stop();
   menu(false);
   showTrips(false);
   walking = false;
   foot = 0;
   eyes.enable(on);
+  if (!on) paws.tick(null, time, 0);
   for (const a of animals) a.model.rotation.y = 0;
   canvas.setAttribute('aria-label', on ? '左下角摇杆走路，滑动画面转头，点地面走过去。' : defaultLabel);
   if (inside) {
@@ -495,9 +620,33 @@ function eyeTap(p) {
     if (item) break;
     node = node.parent;
   }
+  // A little finger can land in the gap between the seat and backrest.
+  // Only fill that gap when the ray continued beyond the furniture.
+  if (!item) {
+    item = items.find((i) => {
+      if (!(i.kind in seats) || !i.g.visible || distance(hero, i) >= hit.distance) return false;
+      const q = center(i);
+      return Math.hypot(p.x - q.x, p.y - q.y) < 24;
+    });
+  }
   if (item && distance(hero, item) < 5) {
     goal = null;
-    if (item.animal) {
+    if (item.kind === 'present') friendsBook.take(item);
+    else if (packed && pots.accepts(packed, item)) pots.combine(packed, item);
+    else if (item.kind in gardenIcons) pots.tap(item);
+    else if (item.kind in seats) {
+      if (seat(hero, item)) {
+        faceIsland();
+        walking = false;
+      } else bounce(item);
+    } else if (packed && fits(packed, item)) {
+      const held = packed;
+      packed = null;
+      held.g.visible = true;
+      showBag();
+      interact(held, item);
+      wildlife.invite(held, time);
+    } else if (item.animal) {
       if (packed) {
         const gift = packed;
         packed = null;
@@ -507,18 +656,44 @@ function eyeTap(p) {
         if (!interact(gift, item)) beside(gift, item);
         if (!gift.eaten && gift.owner == null) separate(gift);
       } else {
-        react(item);
+        paws.pet(time);
+        friendsBook.pet(item);
+        react(item, 'relax', 1);
         item.love = time + 1.3;
         play(['dog', 'cat', 'duck'].includes(item.kind) ? item.kind : 'pick');
       }
+    } else if (!packed && item.owner != null && item.kind in icons) {
+      item.owner = null;
+      pack(item);
     } else if (!packed && portable(item)) pack(item);
     else tap(item);
+    save();
+    return;
+  }
+  if (packed && !item && hit.point.y < 0.2 && distance(hero, { x, z }) < 4) {
+    const held = packed;
+    packed = null;
+    showBag();
+    held.g.visible = true;
+    Object.assign(held, { x: clamp(x, -limitX, limitX), z: clamp(z, -limitZ, limitZ) });
+    separate(held);
+    bounce(held);
+    play('drop');
+    wildlife.invite(held, time);
     save();
     return;
   }
   if (waters.touch((a, b, y, r) => Math.hypot(x - a, z - b) < r, time)) return;
   if (Math.abs(hit.point.y) < 0.2 || hit.point.y < 0 || item) {
     go(p, { x, z });
+  }
+}
+function stand() {
+  const chair = items[hero.owner];
+  hero.owner = null;
+  if (chair?.kind in seats) {
+    hero.model.rotation.y = 0;
+    separate(hero);
   }
 }
 function stepEyes(dt) {
@@ -536,7 +711,7 @@ function stepEyes(dt) {
     if (input) {
       goal = null;
       hero.walk = null;
-      hero.owner = null;
+      stand();
       hero.sleep = false;
       const speed = dt * (ocean(hero) ? 3.6 : 2.84);
       const dx = input.x * speed,
@@ -603,7 +778,7 @@ function resize() {
   world.flowers.forEach((f) => (f.rotation.y = facing));
   world.gear.position.set(portrait ? 0.74 : 1.48, 1.02, portrait ? -0.75 : -1.65);
   houseLight.position.set(portrait ? 2.57 : 3.7, 1.6, portrait ? -3.05 : -0.75);
-  for (const i of items) i.model.rotation.y = i === bridge ? 0 : facing;
+  for (const i of items) i.model.rotation.y = i.turn ? (i.turn * PI) / 2 : i === bridge ? 0 : facing;
   renderer.setPixelRatio(
     Math.min(
       devicePixelRatio,
@@ -646,6 +821,9 @@ export function screen(kind) {
     const [, , x, z] = island;
     return project(x - 2.32, 0.13, z - 1.39);
   }
+  if (kind === 'gardenCan') return center(items[giftStart - 1]);
+  if (kind === 'present')
+    return center(items.find((i) => i.kind === 'present' && !i.unused) ?? items[giftStart]);
   if (kind === 'picnicBall') return center(items[picnicEnd]);
   if (kind === 'door') return project(3.59, 1, -1.92);
   if (kind === 'leftEnd' || kind === 'rightEnd') {
@@ -674,9 +852,21 @@ function ui() {
   sky.color.set(night ? 0x849eff : 0xfff8f8);
   sky.groundColor.set(night ? 0x947eb7 : 0xffdfc6);
   sky.intensity = night ? 1.39 : 1.93;
-  sun.intensity = night ? 1.21 : 2.05;
+  sun.intensity = night ? 1.21 : mode === 'rain' ? 1.1 : 1.99;
+  if (!night && mode !== 'clear') sky.color.set(mode === 'rain' ? 0xb5cff6 : 0xdef8ff);
+  const idx = climates.indexOf(mode);
+  weatherButton.textContent = ['🌤️', '❄️', '🌧️'][idx];
+  weatherButton.setAttribute(
+    'aria-label',
+    ['晴天，切换到下雪', '下雪，切换到下雨', '下雨，切换到晴天'][idx],
+  );
   save();
 }
+weatherButton.onclick = () => {
+  mode = climates[(climates.indexOf(mode) + 1) % climates.length];
+  ui();
+  play(mode === 'rain' ? 'water' : mode === 'snow' ? 'chime' : 'bird');
+};
 document.querySelector('#night').onclick = () => {
   night = !night;
   animals.forEach((a) => (a.sleep = night));
@@ -709,6 +899,7 @@ const friend = document.querySelector('#friend'),
 const mapButton = document.querySelector('#map'),
   trips = document.querySelector('#trips');
 function showTrips(open) {
+  if (open) wildlife.interrupt(time);
   trips.hidden = !open;
   mapButton.setAttribute('aria-expanded', open);
 }
@@ -733,6 +924,8 @@ const stops = [
   outings[5],
   outings[3],
   islands[3],
+  ['🧺', '野餐草坪', -13.5, 10.6],
+  ['🌷', '蝴蝶花园', -5.5, 2.2],
 ];
 for (const [icon, title, x, z] of stops) {
   const b = document.createElement('button');
@@ -740,6 +933,7 @@ for (const [icon, title, x, z] of stops) {
   b.setAttribute('aria-label', title);
   b.onclick = () => {
     if (drag || pinch) return;
+    wildlife.interrupt(time);
     pairing.stop();
     showTrips(false);
     goal = null;
@@ -762,8 +956,31 @@ for (const [icon, title, x, z] of stops) {
   };
   trips.append(b);
 }
+const restore = document.querySelector('#restore');
+const resetButton = document.querySelector('#resetIsland');
+trips.append(resetButton);
+resetButton.onclick = () => {
+  showTrips(false);
+  eyes.cancel();
+  goal = null;
+  restore.showModal();
+};
+document.querySelector('#keepIsland').onclick = () => restore.close();
+document.querySelector('#confirmReset').onclick = () => {
+  if (!restore.open) return;
+  // The normal pagehide handler must not write the old world back on reload.
+  resetting = true;
+  try {
+    localStorage.removeItem(key);
+    location.reload();
+  } catch {
+    resetting = false;
+    restore.querySelector('p').textContent = '无法清除本机存档，请检查浏览器存储权限。';
+  }
+};
 const faces = ['🐰', '🐻', '🐿️', '🐱', '🦆', '🐶'];
 function menu(open) {
+  if (open) wildlife.interrupt(time);
   if (open) {
     showTrips(false);
     for (const a of animals)
@@ -776,6 +993,7 @@ function menu(open) {
   friend.setAttribute('aria-expanded', open);
 }
 function select(i) {
+  if (time > 0) wildlife.interrupt(time);
   pairing.stop();
   goal = null;
   hero.model.rotation.y = 0;
@@ -819,6 +1037,7 @@ canvas.addEventListener('pointerdown', () => {
 });
 function enterHouse() {
   if (inside || drag || pinch) return;
+  wildlife.interrupt(time);
   pairing.stop();
   goal = null;
   kitchen ??= createKitchen(play, cooking, (next) => {
@@ -1079,6 +1298,9 @@ for (const side of [-1, 1]) {
 solid(0.05, -2.15, 0.85);
 for (let x = 1.9; x < 5.6; x += 0.66) for (let z = -4.68; z < -2; z += 0.55) solid(x, z, 0.56);
 function radius(i) {
+  if (i.kind in patioIcons)
+    return { picnicTable: 1.14, chair: 0.62, mat: 0.86, swing: 1.2, parasol: 0.42 }[i.kind];
+  if (i.kind.endsWith('Planter')) return 0.49;
   if (i.animal) return 0.58;
   if (i === boat || i.kind === 'snowman') return 0.67;
   return ['drum', 'basket', 'ball', 'mushroom', 'block', 'sand', 'stone'].includes(i.kind)
@@ -1165,6 +1387,7 @@ function waterGarden(k, toggle = false) {
   }
 }
 function drum(i) {
+  wildlife.invite(i, time);
   play('drum');
   bounce(i);
   animals.forEach((a) => {
@@ -1181,6 +1404,20 @@ function transform(i) {
   for (const a of animals) if (!a.sleep && distance(a, i) < 3) react(a, 'happy', 0.57);
 }
 function tap(i) {
+  wildlife.pause(i, time);
+  if (i.kind === 'present') {
+    friendsBook.take(i);
+    return;
+  }
+  if (pots.tap(i)) return;
+  if (i.kind in patioIcons) {
+    i.turn = ((i.turn || 0) + 1) % 4;
+    i.model.rotation.y = (i.turn * PI) / 2;
+    play('pick');
+    bounce(i);
+    wildlife.invite(i, time);
+    return;
+  }
   if (i.model.userData.surprise && (i.changed || i.kind === 'shell')) {
     transform(i);
     return;
@@ -1192,6 +1429,7 @@ function tap(i) {
     const nap = hero === i && !i.sleep && time - i.lastTap < 0.75;
     i.lastTap = time;
     const waking = i.sleep;
+    if (!nap && !waking) friendsBook.pet(i);
     select(i);
     const buddy = landFriend(i);
     if (nap) {
@@ -1428,6 +1666,7 @@ function greet(a) {
     one.interest = other;
     one.interestEnd = time + 1.17;
   }
+  friendsBook.meet(a, b);
   a.love = time + 1.29;
   shareSnack(a, b);
   play('chime');
@@ -1450,6 +1689,7 @@ function offer(item, animal) {
     play('pushback');
     return;
   }
+  friendsBook.feed(animal, item.kind);
   const fetch = result === 'fetch';
   const loved = fetch || result === 'favorite';
   react(animal, fetch ? 'happy' : 'eat', fetch ? 0.95 : 1.38);
@@ -1475,6 +1715,11 @@ function offer(item, animal) {
   burst(animal, loved ? pink : gold, loved ? 7 : 4, 1.72);
 }
 function interact(i, j) {
+  if (pots.combine(i, j)) return true;
+  if (i.animal && j.kind in seats) {
+    unseat(j);
+    return seat(i, j);
+  }
   if (pairs[i.kind] === j.kind) {
     if (!j.changed) {
       transform(j);
@@ -1584,7 +1829,8 @@ function receiver(i, p) {
       j !== i &&
       j.owner !== i.id &&
       !j.eaten &&
-      (pairs[i.kind] === j.kind ||
+      (pots.accepts(i, j) ||
+        pairs[i.kind] === j.kind ||
         fits(i, j) ||
         j.animal ||
         j.kind === 'drum' ||
@@ -1619,7 +1865,12 @@ function drop(i, p, carried = false) {
   const gap = garden.map(([x, z]) => distance({ x, z }, i));
   const k = Math.min(...gap) < 1.32 ? gap.indexOf(Math.min(...gap)) : -1;
   const j = receiver(i, p);
-  if ((i.kind === 'can' || i.kind === 'seed') && k >= 0 && j?.kind !== 'seed') {
+  if (
+    (i.kind === 'can' || i.kind === 'seed') &&
+    k >= 0 &&
+    j?.kind !== 'seed' &&
+    !(j && pots.accepts(i, j))
+  ) {
     if (i.kind === 'seed') i.grown = true;
     waterGarden(k);
     i.z = 2.28;
@@ -1645,6 +1896,7 @@ function drop(i, p, carried = false) {
     bounce(i);
     if (i.animal) greet(i);
   }
+  if (!i.eaten && !i.animal) wildlife.invite(i, time);
 }
 const mark = ring(scene, 0xfff9ad, 0, 0, 0, 0.31, 0.046);
 mark.rotation.x = -PI / 2;
@@ -1652,7 +1904,7 @@ mark.visible = false;
 let path = [],
   replan = 0;
 function go(p, point) {
-  hero.owner = null;
+  stand();
   hero.walk = null;
   hero.sleep = false;
   const end = point ?? surface(p);
@@ -1758,10 +2010,12 @@ function cancel() {
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onpointerdown = (e) => {
   if (eyes.active) {
+    wildlife.interrupt(time);
     pairing.stop();
     return eyes.down(e);
   }
   if (inside) return activeRoom.down(e);
+  wildlife.interrupt(time);
   pairing.stop();
   goal = null;
   canvas.setPointerCapture(e.pointerId);
@@ -1769,7 +2023,13 @@ canvas.onpointerdown = (e) => {
   if (pointers.size >= 2) return;
   pointers.set(e.pointerId, p);
   if (pointers.size >= 2) {
-    if (drag?.item?.animal) {
+    if (
+      drag?.item &&
+      (drag.item.kind === 'can' ||
+        drag.item.animal ||
+        drag.item.kind in patioIcons ||
+        drag.item.kind in gardenIcons)
+    ) {
       // One hand holds the animal. Each new swipe pans from the current view.
       drag.pan = { id: e.pointerId, p };
       return;
@@ -1863,6 +2123,7 @@ canvas.onpointermove = (e) => {
 };
 function beginLift(i) {
   if (drag.moving) return;
+  wildlife.pause(i, time);
   i.owner = null;
   i.walk = null;
   i.roll = i.push = null;
@@ -1985,6 +2246,12 @@ function updateItem(i, dt) {
     i.z = base.z;
     return;
   }
+  if (i.kind in patioIcons)
+    patioTick(
+      i,
+      time,
+      items.some((j) => j.owner === i.id),
+    );
   if (i.walk) {
     const x = i.x + (i.walk.x - i.x) * dt * 4;
     if (Math.abs(x) > limitX || !advance(i, { x, z: i.z }) || distance(i, i.walk) < 0.055) {
@@ -2026,6 +2293,17 @@ function updateItem(i, dt) {
           : base.kind === 'basket'
             ? 0.48
             : 0.72);
+  }
+  if (base?.kind === 'picnicTable') y = base.g.position.y + 0.82;
+  if (base && base.kind in seats) {
+    y = base.g.position.y + seats[base.kind];
+    if (base.kind === 'swing') {
+      const off = swingOffset(time);
+      y += off.y;
+      i.x += sin(base.model.rotation.y) * off.z;
+      i.z += cos(base.model.rotation.y) * off.z;
+    }
+    i.model.rotation.y = base.model.rotation.y;
   }
   if (held) y = drag.carry?.height ?? 1.05 + Math.min(0.7, 18 / unit);
   if (i.fall > time) y += 2.04 * sin(PI * (i.fall - time));
@@ -2113,6 +2391,7 @@ function updateItem(i, dt) {
     const look = focus && focusEnd > time && !held;
     i.model.userData.animate(time, {
       action,
+      seated: !!base && base.kind in seats,
       ...i.pose,
       preview: preview ?? (curious ? 'favorite' : null),
       remaining: i.until - time,
@@ -2128,6 +2407,10 @@ function updateItem(i, dt) {
 let last = performance.now(),
   powered = false;
 function animate(now) {
+  if (restore.open || resetting) {
+    last = now;
+    return;
+  }
   // Reduce fill rate and shadow updates after sustained slow frames.
   // Keep touch projection in CSS pixels and avoid resizing during a grab.
   if (!lightMode && !document.hidden) {
@@ -2150,6 +2433,25 @@ function animate(now) {
   }
   time += dt;
   pairing.tick(time, dt);
+  pots.tick(time, dt, mode === 'rain');
+  if (!inside && !drag && !pinch) friendsBook.tick(time, dt, hero);
+  climate({
+    mode,
+    time,
+    dt,
+    x: px,
+    z: pz,
+    night,
+    eyes: eyes.active,
+    hero,
+    animals,
+    items,
+    play,
+    water,
+    drag,
+  });
+  if (!inside && !drag && !pinch && !goal && !walking && friends.hidden && trips.hidden)
+    wildlife.tick(time, dt, hero);
   if (eyes.active) stepEyes(dt);
   if (!inside) stroll(dt);
   trails(hero, time, portrait);
@@ -2245,13 +2547,24 @@ function animate(now) {
   halo.position.y += hero.band.visible ? 0.21 : 0.055;
   halo.visible = !eyes.active && hero.owner == null && drag?.item !== hero;
   if (eyes.active) {
-    eyes.frame(hero, time, dt, night, inside ? houseWalk.pos : null, walking);
+    eyes.frame(
+      hero,
+      time,
+      dt,
+      night,
+      inside ? houseWalk.pos : null,
+      walking,
+      mode,
+      items[hero.owner]?.kind in seats,
+    );
+    paws.tick(inside ? null : packed, time, dt);
     for (const a of animals) {
       if (a === hero) a.g.visible = false;
       else a.model.rotation.y = Math.atan2(hero.x - a.x, hero.z - a.z);
     }
     for (const i of items) if (i.owner === hero.id) i.g.visible = false;
   }
+  placeInvite();
   world.house.visible = !inside;
   hintPairs();
   clues(time, night, flowers, flow, portrait, center, unit);

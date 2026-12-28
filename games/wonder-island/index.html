@@ -148,6 +148,10 @@
       }
       #trips:not([hidden]) {
         grid-template-columns: repeat(5, 1fr);
+        max-height: calc(100dvh - 108px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
         gap: clamp(5px, 2vw, 10px);
       }
       #friends [aria-pressed='true'] {
@@ -160,6 +164,7 @@
         font-size: 26px;
         border-color: #ffc552;
       }
+      #invitation[hidden],
       #porch[hidden],
       #leave,
       #undo,
@@ -396,6 +401,113 @@
           padding: 8px;
         }
       }
+      #weather {
+        font-size: 23px;
+      }
+      .inside #weather {
+        display: none;
+      }
+      @media (max-width: 365px) {
+        header {
+          gap: 4px;
+        }
+        header :is(a, button) {
+          width: 42px;
+          height: 42px;
+        }
+      }
+      #invitation:not([hidden]) {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 50px;
+        height: 46px;
+        border-radius: 48%;
+        background: #fffef1;
+        border: 3px solid #ffc754;
+        font-size: 26px;
+        box-shadow: 0 4px 10px #38534244;
+        touch-action: manipulation;
+      }
+      #invitation::before {
+        content: '';
+        position: absolute;
+        bottom: -6px;
+        left: 4px;
+        width: 10px;
+        height: 10px;
+        background: #fffef1;
+        border-radius: 50%;
+        border: 2px solid #ffc754;
+      }
+      #invitation.left::before {
+        left: auto;
+        right: 4px;
+      }
+      #invitation::after {
+        content: '▶';
+        position: absolute;
+        right: -8px;
+        bottom: -3px;
+        font: bold 12px/20px sans-serif;
+        background: #168477;
+        border-radius: 50%;
+        width: 20px;
+        color: white;
+        border: 2px solid white;
+      }
+      #invitation.replay::after {
+        content: '↻';
+        font-size: 18px;
+      }
+      #resetIsland {
+        grid-column: span 3;
+        width: 100%;
+        font: bold 15px system-ui;
+        background: #e6f4ed;
+        color: #306962;
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        align-items: center;
+      }
+      #restore {
+        border: 0;
+        border-radius: 26px;
+        color: #20555b;
+        background: #fffdf2;
+        width: min(320px, 85vw);
+        padding: 22px;
+        box-sizing: border-box;
+        text-align: center;
+      }
+      #restore::backdrop {
+        background: #142e3d88;
+      }
+      #restore h2 {
+        font-size: 21px;
+        margin: 0;
+      }
+      #restore p {
+        font-size: 15px;
+        line-height: 1.6;
+      }
+      #restore div {
+        display: flex;
+        gap: 12px;
+      }
+      #restore button {
+        width: auto;
+        flex: 1;
+        border-radius: 22px;
+        background: #21776b;
+        color: white;
+        font: bold 16px system-ui;
+      }
+      #restore #confirmReset {
+        background: #ffe4d7;
+        color: #903b22;
+      }
     </style>
     <script type="module" src="game.mjs"></script>
   </head>
@@ -403,6 +515,16 @@
     <canvas aria-label="奇妙探索岛。拖动小动物和玩具，点击探索，双指缩放。"></canvas>
     <p id="fallback" hidden>请使用支持 WebGL 2 的浏览器打开游戏。</p>
     <button id="porch" aria-label="进入森林厨房" hidden>🥧</button>
+    <button id="invitation" hidden></button>
+    <dialog id="restore" aria-labelledby="resetTitle" aria-describedby="resetInfo">
+      <h2 id="resetTitle">恢复小岛初始状态？</h2>
+      <p id="resetInfo">
+        本机上的小岛布置、动物友谊、礼物、花园、房间和游戏设置都会重置。此操作无法撤销。
+      </p>
+      <div>
+        <button id="keepIsland" autofocus>取消</button><button id="confirmReset">确认重置</button>
+      </div>
+    </dialog>
     <header>
       <a href="../../" aria-label="返回游戏厅"
         ><svg viewBox="0 0 24 24"><path d="M11 5 4 12l7 7M4 12h16" /></svg
@@ -420,6 +542,7 @@
           </g>
         </svg>
       </button>
+      <button id="weather" aria-label="切换天气">🌤️</button>
       <button id="night" aria-pressed="false" aria-label="夜晚">
         <svg viewBox="0 0 24 24">
           <g class="off" stroke="#ee9426">
@@ -467,7 +590,11 @@
       <div id="friends" hidden></div>
       <button id="map" aria-label="去别处玩" aria-controls="trips" aria-expanded="false">🗺️</button>
       <button id="bag" aria-label="小背包">🎒</button>
-      <div id="trips" hidden></div>
+      <div id="trips" hidden>
+        <button id="resetIsland">
+          <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7" /></svg>重置小岛
+        </button>
+      </div>
     </aside>
     <div id="stick" aria-label="推动摇杆走动">
       <i
