@@ -3,6 +3,6 @@ https://github.com/google/GNM — see GNM-LICENSE.txt.
 
 face.bin — GNM Head v3, averaged identity, reshaped geometry, cropped
 neck, custom texture coordinates, seven facial offsets and a fitted scalp.
-rig.bin — GNM Body v4 preview, retargeted joint measurements and posed
+rig.bin — GNM Body v4 preview, retargeted joint measurements and articulated
 hand meshes, custom clothing geometry and reduced animation skeleton.
 Neither file is a standalone GNM model.

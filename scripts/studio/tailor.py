@@ -317,36 +317,45 @@ for s, side in [(-1, "right_"), (1, "left_")]:
             m=2,
             offset=x,
         )
-    # Preserve the hand topology, curl the fingers slightly in the relaxed pose.
-    v = d["template_vertex_positions"].copy()
+    # Retarget the GNM phalanges into the same vertical bind pose as the sleeve.
+    v = d["template_vertex_positions"]
     idx = d["joint_names"].tolist()
-    for finger in ["index", "middle", "ring", "pinky"]:
-        for j in [3, 2, 1]:
-            label = side + "hand_" + finger + "_"
-            w = d["skinning_weights"][
-                [idx.index(label + str(i)) for i in range(j, 5)]
-            ].sum(0)
-            center = J[label + str(j)]
-            v += w[:, None] * (
-                Rotation.from_rotvec([0, 0, -s * 0.19]).apply(v - center) - (v - center)
-            )
-    p = (
-        Rotation.from_euler("z", -s * 46, degrees=True).apply(v - J[side + "hand"])
-        * 1.14
-    )
+    align = Rotation.from_euler("z", -s * 46, degrees=True)
+    origin = J[side + "hand"]
+    p = align.apply(v - origin) * 1.14
     tri = d["triangles"]
     valid = (s * v[:, 0] > 0.47) & (p[:, 1] < 0.05)
     f = tri[valid[tri].all(1)]
     ids, inv = np.unique(f, return_inverse=True)
     p = p[ids]
+    weights = d["skinning_weights"][:, ids]
+    influence = {
+        hand: weights[idx.index(side + "hand")],
+        el: weights[idx.index(side + "elbow")],
+    }
+    for finger in ["thumb", "index", "middle", "ring", "pinky"]:
+        parent = hand
+        prefix = side + "hand_" + finger + "_"
+        for j in range(1, 4):
+            name = f"Digit_{finger}_{j}_{k}"
+            label = prefix + str(j)
+            bone(name, parent, align.apply(J[label] - origin) * 1.14 + [x, wrist, 0])
+            influence[name] = weights[idx.index(label)].copy()
+            if j == 3:
+                influence[name] += weights[idx.index(prefix + "4")]
+            parent = name
     mesh(
         p + [x, wrist, 0],
         inv.reshape(-1, 3),
-        color("d99e7d") * (0.93 + 0.06 * np.sin(p[:, 1:2] * 105)),
+        color("db9f80") * (0.94 + 0.034 * np.sin(p[:, 1:2] * 97)),
         hand,
-        el,
-        1 - smooth(p[:, 1], 0, 0.037),
     )
+    # Keep the most influential pair and normalize to the compact rig format.
+    values = np.stack(list(influence.values()), axis=1)
+    slots = np.argsort(values, axis=1)[:, -2:][:, ::-1]
+    best = np.take_along_axis(values, slots, axis=1)
+    chunks[-1][:, 6:8] = np.array([list(bones).index(key) for key in influence])[slots]
+    chunks[-1][:, 8] = best[:, 1] / np.maximum(best.sum(axis=1), 1e-8)
 
     def jeans(a, y):
         t = (
@@ -496,7 +505,8 @@ group = []
 for name in bones:
     suffix = name[-2:] if "-" in name else name[-1]
     group.append(
-        ("sleeve" if name.startswith(("Arm", "Elbow", "Wrist")) else "jeans") + suffix
+        ("sleeve" if name.startswith(("Arm", "Elbow", "Wrist", "Digit")) else "jeans")
+        + suffix
         if suffix[-1] == "1"
         else "chest"
     )

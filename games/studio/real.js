@@ -102,6 +102,22 @@ function portrait(data, map) {
   geo.morphTargetsRelative = true;
   geo.setIndex(new T.BufferAttribute(new Uint16Array(data, offset, count), 1));
   geo.computeVertexNormals();
+  // Match lighting to each expression, including the raised cheek
+  // beneath a closed eyelid. Compute deltas once, not on every frame.
+  const deformed = new T.BufferGeometry();
+  deformed.setIndex(geo.index);
+  const rest = geo.attributes.position;
+  const pose = rest.clone();
+  deformed.setAttribute("position", pose);
+  geo.morphAttributes.normal = geo.morphAttributes.position.map((delta) => {
+    for (let k = 0; k < pose.array.length; k++)
+      pose.array[k] = rest.array[k] + delta.array[k];
+    deformed.computeVertexNormals();
+    const normals = deformed.attributes.normal.clone();
+    for (let k = 0; k < normals.array.length; k++)
+      normals.array[k] -= geo.attributes.normal.array[k];
+    return normals;
+  });
   offset += count * 2;
   const fit = {
     edge: new Float32Array(data, offset, 257),
@@ -109,6 +125,7 @@ function portrait(data, map) {
   };
   const blink = { value: new T.Vector2() },
     look = { value: new T.Vector2() };
+  const warmth = { value: 0 };
   const material = new T.MeshStandardMaterial({
     roughness: 0.78,
     map,
@@ -117,6 +134,7 @@ function portrait(data, map) {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.blink = blink;
+    shader.uniforms.warmth = warmth;
     shader.uniforms.look = look;
     shader.vertexShader =
       "attribute float coverage,roots,eyeball; varying float weightUV,hairRoot,ocular;\n" +
@@ -125,13 +143,21 @@ function portrait(data, map) {
         "#include <begin_vertex>\nweightUV=coverage;hairRoot=roots;ocular=eyeball;",
       );
     shader.fragmentShader =
-      "uniform vec2 blink,look; varying float weightUV,hairRoot,ocular;\n" +
-      shader.fragmentShader
-        .replace("#include <map_fragment>", "")
-        .replace(
-          "#include <color_fragment>",
-          "#include <color_fragment>\nvec2 shifted=vMapUv-ocular*(look+vec2(sign(vMapUv.x-.5)*3.7,0.))/1254.; diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,shifted).rgb,weightUV); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.019,.009,.007),smoothstep(.02,1.,hairRoot));",
-        );
+      "uniform float warmth;uniform vec2 blink,look; varying float weightUV,hairRoot,ocular;\n" +
+      shader.fragmentShader.replace("#include <map_fragment>", "").replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+          vec2 shifted=vMapUv-ocular*(look+vec2(sign(vMapUv.x-.5)*3.7,0.))/1254.;
+          vec2 pixel=shifted*1254.-vec2(633.,531.);
+          vec2 cheek=(vec2(abs(pixel.x),pixel.y)-vec2(153.,96.))/vec2(87.,62.);
+          vec2 mouth=(pixel-vec2(0.,226.))/vec2(96.,32.);
+          float flush=exp(-dot(cheek,cheek))*weightUV;
+          float lip=exp(-dot(mouth,mouth))*weightUV;
+          vec3 portrait=texture2D(map,shifted).rgb;
+          diffuseColor.rgb=mix(diffuseColor.rgb,portrait,weightUV);
+          diffuseColor.rgb*=1.+vec3(.055,-.032,-.013)*flush*(.45+warmth);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.019,.009,.007),smoothstep(.02,1.,hairRoot));`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <roughnessmap_fragment>",
@@ -139,14 +165,18 @@ function portrait(data, map) {
     vec2 eye=(shifted*1254.-vec2(633.,531.));
     eye.x=abs(eye.x)-108.;
     float cornea=(1.-smoothstep(.63,1.,length(eye/vec2(29.,16.))))*weightUV;
-    roughnessFactor=mix(.8,.34,cornea);`,
+    roughnessFactor=mix(.79-.22*lip-.07*flush,.36,cornea);
+    float enamel=step(.82,diffuseColor.g/max(diffuseColor.r,.01))*(1.-weightUV)*step(.16,diffuseColor.r);
+    roughnessFactor=mix(roughnessFactor,.54,enamel);`,
       )
       .replace(
         "#include <opaque_fragment>",
         `
+    // Warm reflected light on enamel and a soft highlight from the window.
+    outgoingLight=mix(outgoingLight,diffuseColor.rgb*.66,.36*enamel);
     vec2 glint=shifted*1254.-vec2(vMapUv.x<.5?517.:733.,523.);
     float reflection=1.-smoothstep(.48,1.15,length(glint/vec2(4.,5.)));
-    outgoingLight+=vec3(.49,.45,.38)*cornea*reflection*ocular*(1.-(vMapUv.x>.5?blink.x:blink.y));
+    outgoingLight+=vec3(.27,.247,.21)*cornea*reflection*ocular*(1.-(vMapUv.x>.5?blink.x:blink.y));
     #include <opaque_fragment>`,
       );
   };
@@ -154,14 +184,104 @@ function portrait(data, map) {
   mesh.userData.look = look.value;
   mesh.userData.fit = fit;
   mesh.onBeforeRender = () => {
+    warmth.value = mesh.morphTargetInfluences[0];
     blink.value.set(
       mesh.morphTargetInfluences[1],
       mesh.morphTargetInfluences[2],
     );
   };
+  eyelashes(mesh);
   head.add(mesh);
   return mesh;
 }
+// Anchor each tapered lash to the upper lid rim in the GNM v3 topology.
+// Inherit all seven facial offsets and rotate the tips as the eyelid closes.
+function eyelashes(face) {
+  const { attributes, morphAttributes } = face.geometry;
+  const points = [],
+    rgba = [],
+    targets = morphAttributes.position.map(() => []);
+  const rim = [
+    6098, 6123, 6122, 6121, 6120, 6119, 6118, 6117, 6116, 6115, 6114, 6113,
+    6112, 6124,
+  ];
+  function interpolate(attribute, i, f) {
+    return new T.Vector3()
+      .fromBufferAttribute(attribute, i[0])
+      .lerp(new T.Vector3().fromBufferAttribute(attribute, i[1]), f);
+  }
+  for (const side of [-1, 1]) {
+    const indices = rim.map((i) => (side === 1 ? i : i + 6128));
+    for (let j = 0; j < 52; j++) {
+      const along = (j + 0.34 + 0.22 * sin(j * 18.1)) / 52;
+      const u = along * (indices.length - 1),
+        a = Math.floor(u),
+        pair = indices.slice(a, a + 2);
+      const base = interpolate(attributes.position, pair, u - a);
+      const deltas = morphAttributes.position.map((attr) =>
+        interpolate(attr, pair, u - a),
+      );
+      const length =
+        (7 + 11 * sin(along * 2.35)) * (0.86 + 0.15 * cos(j * 13.9));
+      for (let k = 0; k < 4; k++)
+        for (const t of [k / 4, (k + 1) / 4]) {
+          const outward = side * (along - 0.35 + 0.09 * sin(j * 3.76));
+          points.push(
+            base.x + length * t * outward,
+            base.y + length * t * (0.58 * t - 0.18),
+            base.z + 1.9 + length * t * 0.82,
+          );
+          rgba.push(0.026, 0.013, 0.01, 0.71 * (1 - t * t));
+          deltas.forEach((d, i) => {
+            const closing = i === (side === 1 ? 1 : 2);
+            targets[i].push(d.x, d.y - (closing ? length * t * 0.78 : 0), d.z);
+          });
+        }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  geo.setAttribute("color", new T.Float32BufferAttribute(rgba, 4));
+  geo.morphAttributes.position = targets.map(
+    (a) => new T.Float32BufferAttribute(a, 3),
+  );
+  geo.morphTargetsRelative = true;
+  const lashes = new T.LineSegments(
+    geo,
+    new T.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  lashes.morphTargetInfluences = face.morphTargetInfluences;
+  face.add(lashes);
+}
+// A soft window reflection perpendicular to each strand. Compute it in
+// view space so the sheen travels over the hair as the head turns.
+function strandMaterial(opacity) {
+  const material = new T.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "attribute vec3 tangentHair;\n" +
+      shader.vertexShader.replace(
+        "#include <color_vertex>",
+        `#include <color_vertex>
+    vec3 tangentV=normalize(mat3(modelViewMatrix)*tangentHair+vec3(0.,.00001,0.));
+    vec3 halfVector=normalize(vec3(-.44,.55,1.7));
+    float dotTH=dot(tangentV,halfVector);
+    float gloss=pow(max(0.,1.-dotTH*dotTH),18.);
+    vColor.rgb+=vec3(.033,.024,.018)*gloss;`,
+      );
+  };
+  return material;
+}
+
 function oval(parent, mat, x, y, z, w, h, d, tilt = 0) {
   const m = new T.Mesh(new T.SphereGeometry(1, 32, 24), mat);
   m.position.set(x, y, z);
@@ -261,33 +381,31 @@ function hair(map, fit) {
   function fibers(parent, count, path, opacity, taper = false) {
     const geo = new T.BufferGeometry(),
       pos = [],
+      tangents = [],
       rgb = [];
+    const segments = count > 1500 || count === 880 || count === 130 ? 9 : 19;
     for (let j = 0; j < count; j++) {
       const c = new T.Color(
         [0x251917, 0x140e10, 0x4a3831, 0x38201c, 0x100b0d, 0x201718][j % 6],
       );
       let prev = path(j, 0);
-      for (let k = 1; k <= 21; k++) {
-        const next = path(j, k / 21);
+      for (let k = 1; k <= segments; k++) {
+        const next = path(j, k / segments);
         pos.push(...prev.toArray(), ...next.toArray());
-        const alpha = (k) => (taper ? T.MathUtils.smoothstep(k, 0, 10) : 1);
+        const dx = next.x - prev.x,
+          dy = next.y - prev.y,
+          dz = next.z - prev.z;
+        tangents.push(dx, dy, dz, dx, dy, dz);
+        const alpha = (k) =>
+          taper ? T.MathUtils.smoothstep(k, 0, segments * 0.47) : 1;
         rgb.push(c.r, c.g, c.b, alpha(k - 1), c.r, c.g, c.b, alpha(k));
         prev = next;
       }
     }
     geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     geo.setAttribute("color", new T.Float32BufferAttribute(rgb, 4));
-    parent.add(
-      new T.LineSegments(
-        geo,
-        new T.LineBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          opacity,
-          depthWrite: false,
-        }),
-      ),
-    );
+    geo.setAttribute("tangentHair", new T.Float32BufferAttribute(tangents, 3));
+    parent.add(new T.LineSegments(geo, strandMaterial(opacity)));
   }
   const rand = (n) =>
     T.MathUtils.euclideanModulo(sin(n * 78.233 + 1.37) * 43758.5453, 1);
@@ -434,12 +552,12 @@ function hair(map, fit) {
     head.add(tail);
     tail.position.set(s * 257, 202, -155);
     const path = (j, t) => {
-      const a = j * 2.39996 + 0.33 * sin(t * 4 + j * 0.3);
-      const length = 313 + 52 * cos(j * 43) + 24 * sin(6 * j);
+      const a = j * 2.39996 + 0.25 * sin(t * 4 + j * 0.3) + 0.24 * t * t;
+      const length = 311 + 36 * cos(j * 43) + 28 * sin(6 * j);
       const radius =
-        (31 + 39 * sin(PI * t * 0.91)) * (0.78 + 0.21 * cos(j * 12));
+        (32 + 40 * sin(PI * t * 0.83)) * (0.78 + 0.21 * cos(j * 12));
       return new T.Vector3(
-        s * (85 * t + 18 * sin(4 * t) + 21 * t ** 3 * sin(j * 3 + 6 * t)) +
+        s * (88 * t + 21 * sin(4 * t) + 30 * t ** 3 * sin(j * 3 + 6 * t)) +
           radius * sin(a),
         -t * length,
         -44 * t + 17 * sin(t * 5 + j) * t + radius * cos(a),
@@ -460,7 +578,26 @@ function hair(map, fit) {
       locks.push(lock);
     }
     tail.add(new T.Mesh(mergeGeometries(locks), dark));
-    fibers(tail, 640, path, 0.64);
+    fibers(tail, 890, path, 0.62);
+    // Bend the dense locks and the fine strands together. Store two
+    // bending modes, with zero displacement at the hair tie. These also
+    // drive the depth pass, keeping the shadows attached to the ends.
+    tail.userData.bend = [0, 0];
+    for (const lock of tail.children) {
+      const geo = lock.geometry;
+      const p = geo.attributes.position;
+      const modes = [p.clone(), p.clone()];
+      for (let i = 0; i < p.count; i++) {
+        const along = T.MathUtils.clamp(-p.getY(i) / 358, 0, 1);
+        const gain = along * along;
+        modes[0].setXYZ(i, 47 * gain, 9 * gain * s, 0);
+        modes[1].setXYZ(i, 0, 4 * gain, -27 * gain);
+      }
+      geo.morphAttributes.position = modes;
+      geo.morphTargetsRelative = true;
+      lock.updateMorphTargets();
+      lock.morphTargetInfluences = tail.userData.bend;
+    }
     // A folded grosgrain ribbon catches the light on both sides of each tie.
     const ribbon = new T.MeshStandardMaterial({
       color: 0x9b2532,
@@ -592,7 +729,8 @@ function costume(data) {
     layers.push(
       joint.startsWith("Foot")
         ? 3
-        : joint.startsWith("Wrist") ||
+        : joint.startsWith("Digit") ||
+            joint.startsWith("Wrist") ||
             (joint === "Chest" && names[vertex[i + 7]] === "Head")
           ? 2
           : joint === "Hips" || joint.startsWith("Leg")
@@ -672,8 +810,8 @@ function costume(data) {
 
 async function start() {
   const [rig, data, map] = await Promise.all([
-    fetch("rig.bin").then((r) => r.arrayBuffer()),
-    fetch("face.bin?fit=2").then((r) => r.arrayBuffer()),
+    fetch("rig.bin?hands=1").then((r) => r.arrayBuffer()),
+    fetch("face.bin?fit=3").then((r) => r.arrayBuffer()),
     new T.TextureLoader().loadAsync("summer.jpg"),
   ]);
   const { body, bones, points } = costume(rig);
@@ -754,6 +892,56 @@ async function start() {
     arm.rotation.y = side * turn;
     bones["Roll" + side].quaternion.identity().slerp(arm.quaternion, 0.56);
   }
+  // Curves for the four phrases: point, frame the face, flick, open.
+  const fingers = ["thumb", "index", "middle", "ring", "pinky"];
+  function gesture(side, part, blend, a, sway, step) {
+    const active = T.MathUtils.smoothstep(side * sway, -0.32, 0.89);
+    const fan = Math.max(0, -cos(2 * a - 0.2));
+    function curl(phrase, index) {
+      switch (phrase) {
+        case 0:
+          return index === 1 ? 0.17 - 0.16 * active : 0.29 + 0.69 * active;
+        case 1:
+          return 0.17 + 0.09 * cos(2 * a - 0.21 * index);
+        case 2:
+          return 0.13 + 0.53 * (0.5 + 0.5 * sin(a - 0.14 * index) * side);
+        default:
+          return 0.21 - 0.17 * fan;
+      }
+    }
+    const spread = [0, -0.094, -0.022, 0.054, 0.14];
+    const previous = (part + 3) % 4;
+    const openness = T.MathUtils.lerp(
+      [0.12, 0.67, 0.36, 0.94][previous],
+      [0.12, 0.67, 0.36, 0.94][part],
+      blend,
+    );
+    for (let i = 0; i < 5; i++) {
+      const flex = T.MathUtils.lerp(curl(previous, i), curl(part, i), blend);
+      for (let j = 1; j <= 3; j++) {
+        const name = "Digit_" + fingers[i] + "_" + j + "_" + side;
+        if (i === 0)
+          rot(name, 0.078 * flex, side * 0.19 * flex, -side * 0.29 * flex);
+        else
+          rot(
+            name,
+            j === 1 ? spread[i] * openness : 0,
+            0,
+            -side * flex * [0, 0.85, 1.18, 0.7][j],
+          );
+      }
+    }
+    // The palm turns outwards as the wrist lifts.
+    return (
+      side *
+      T.MathUtils.lerp(
+        [0.53 * active, 0.01, 0.28 * step, 0.87][previous],
+        [0.53 * active, 0.01, 0.28 * step, 0.87][part],
+        blend,
+      )
+    );
+  }
+
   function dance(beat) {
     const a = beat * PI,
       sway = sin(a / 2),
@@ -817,7 +1005,8 @@ async function start() {
       rot(
         "Wrist" + s,
         0.16 * sin(a - 0.31),
-        0.18 * s * sin(a * 0.5 - 0.4),
+        0.13 * s * sin(a * 0.5 - 0.4) +
+          gesture(s, part, blend * blend * (3 - 2 * blend), a, sway, step),
         s * 0.18 * cos(2 * a - 0.46),
       );
       clearHands(s);
@@ -827,8 +1016,12 @@ async function start() {
         0.14 * sin(a - 0.67) +
         0.085 * sin(0.5 * a - 0.5);
       tail.rotation.x =
-        0.14 + 0.09 * sin(2 * a - 0.38) + s * 0.1 * sin(a * 0.5);
+        0.21 + 0.085 * sin(2 * a - 0.38) + s * 0.1 * sin(a * 0.5);
       tail.rotation.y = 0.18 * sin(a - 0.36);
+      tail.userData.bend[0] =
+        0.58 * sin(a - 1.36) - s * 0.33 * cos(2 * a - 1.8);
+      tail.userData.bend[1] =
+        s * 0.43 * sin(a * 0.5 - 1.6) + 0.44 * sin(2 * a - 1.3);
     }
     for (const s of [-1, 1]) {
       const contact = contacts[(s + 1) / 2];
@@ -895,19 +1088,30 @@ async function start() {
       Math.max(blink, wink),
       Math.max(blink, secondWink),
       0.16 + 0.53 * pointing + 0.56 * flick + 0.45 * jump + 0.31 * wink,
-      0.09 * pointing + 0.33 * flick + 0.26 * jump + 0.12 * beam,
+      0.09 * pointing + 0.33 * flick + 0.21 * jump + 0.12 * beam,
       0.086 * sin(a / 2) + 0.18 * (wink - secondWink),
     ];
     const controls = face.morphTargetInfluences;
-    controls[0] = smile;
+    // Ease back to a small smile during the intake before a new phrase.
+    const resetSmile = Math.max(
+      pulse(7.73, 0.55, 0.35),
+      pulse(15.67, 0.52, 0.43),
+      pulse(23.76, 0.55, 0.46),
+    );
+    controls[0] = smile * (1 - 0.93 * resetSmile);
     controls[1] = closeLeft;
     controls[2] = closeRight;
     controls[3] = brows;
     controls[4] = 0.21 * sin(a * 0.5) - 0.5 * wink + 0.5 * secondWink;
-    controls[5] = open;
+    controls[5] = open * (1 - resetSmile);
     controls[6] = tilt;
     face.userData.look.set(
       2.7 * (r.y - l.y) * pointing * (1 - 0.74 * sway ** 2) +
+        2.1 *
+          (pulse(0.37, 0.1, 0.36) -
+            pulse(2.38, 0.14, 0.38) +
+            pulse(4.36, 0.14, 0.35) -
+            pulse(6.38, 0.14, 0.32)) +
         0.75 * sin(a / 2 + 0.43),
       -1.65 * pointing - 0.7 * beam + 1.6 * flick,
     );

@@ -104,7 +104,21 @@ nape = np.clip((33 - z) / 40, 0, 1) * np.clip((214 - y) / 26, 0, 1)
 pos[:, 2] *= 1 - 0.18 * nape
 pos[:, 0] *= 1 - 0.12 * nape
 pos[:, 1] -= np.exp(-(((y - 196) / 13) ** 2)) * np.exp(-(((z - 43) / 35) ** 2)) * 17
-col = np.tile([0.69, 0.374, 0.247], (len(v), 1))
+# The frontal landmark fit is for soft tissue. Retain the original
+# dental arch behind it, reducing the depth of the incisal scallops.
+upper_teeth = g["teeth"] & g["upper_teeth_and_gums"]
+lower_teeth = g["teeth"] & g["lower_teeth_and_gums"]
+arch = np.clip((pos[:, 2] - 210) / 65, 0, 1)
+incisor = 139 + 0.0014 * pos[:, 0] ** 2
+pos[upper_teeth, 1] -= (arch * (pos[:, 1] - incisor) * 0.48)[upper_teeth]
+pos[lower_teeth, 1] -= (arch * (10 + 0.38 * (pos[:, 1] - 142)))[lower_teeth]
+pos[lower_teeth, 2] -= 5 * arch[lower_teeth]
+# Soft cheek volume and a rounder transition into the lower jaw.
+cheek = np.exp(-(((np.abs(x) - 45) / 23) ** 2) - ((y - 267) / 24) ** 2) * np.clip(
+    (z - 42) / 36, 0, 1
+)
+pos[:, 2] += cheek * 6
+col = np.tile([0.647, 0.343, 0.226], (len(v), 1))
 inside = g["mouth_sock"] | g["tongue"] | g["gums"] | g["teeth"]
 mix[inside] = 0
 col[inside] = [0.13, 0.015, 0.021]
@@ -115,7 +129,11 @@ from occlusion import visibility
 
 ao = visibility(pos, tri, 58)
 col *= ao[:, None] ** [0.65, 0.84, 0.9]
-col[g["teeth"]] *= [1.02, 1.06, 1.08]
+# Softer enamel bounce light, progressively occluded at the corners.
+shade = (0.24 + 0.76 * np.clip((pos[:, 2] - 255) / 52, 0, 1)) * (0.84 + 0.16 * ao)
+col[upper_teeth] = shade[upper_teeth, None] * [0.81, 0.737, 0.64]
+col[lower_teeth] = shade[lower_teeth, None] * [0.335, 0.246, 0.204]
+col[g["tongue"]] *= [1.41, 1.42, 1.52]
 col[g["ears"]] *= [1.04, 0.9, 0.9]
 # Fit a hairline to the unposed skin. Angles start at the centre
 # of the forehead, sweeping past the ear to the nape.
@@ -256,7 +274,10 @@ with open(sys.argv[2], "wb") as f:
     # Keep each eyelid independent. Isolate the brow raise from the jaw.
     closed = (wink + mirror(wink)) * upper
     left = closed * np.clip((x[:, None] + 6) / 12, 0, 1)
-    save(expression("HAPPY"))
+    smile = expression("HAPPY")
+    smile[:, 1] += cheek * 4.2
+    smile[:, 2] += cheek * 6.8
+    save(smile)
     save(left)
     save(closed - left)
     save(surprise * brow)
