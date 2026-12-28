@@ -148,6 +148,10 @@
       }
       #trips:not([hidden]) {
         grid-template-columns: repeat(5, 1fr);
+        max-height: calc(100dvh - 108px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
         gap: clamp(5px, 2vw, 10px);
       }
       #friends [aria-pressed='true'] {

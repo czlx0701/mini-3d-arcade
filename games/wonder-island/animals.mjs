@@ -264,7 +264,16 @@ export function createAnimal(kind) {
   const phase = Object.keys(coats).indexOf(kind) * 1.07;
   root.userData.animate = (
     time,
-    { lookX = 0, lookY = 0, action = 'idle', preview = null, remaining = 0, side = 0, stroke = 0 } = {},
+    {
+      seated = false,
+      lookX = 0,
+      lookY = 0,
+      action = 'idle',
+      preview = null,
+      remaining = 0,
+      side = 0,
+      stroke = 0,
+    } = {},
   ) => {
     const t = time + phase;
     const sleep = action === 'sleep',
@@ -360,6 +369,11 @@ export function createAnimal(kind) {
       feet[i].rotation.x = held || swim ? 0.49 * swing : walk ? 0.44 * swing : 0;
       feet[i].position.y = -0.294 + (walk ? 0.116 * Math.max(0, swing) : 0);
       feet[i].position.z = 0.092 + (walk ? 0.145 * swing : 0);
+      if (seated) {
+        feet[i].position.setZ(0.34);
+        feet[i].position.y = -0.21;
+        feet[i].rotation.x = -0.7 + 0.13 * swing;
+      }
     }
   };
   root.userData.animate(0);
