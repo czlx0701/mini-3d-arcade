@@ -278,6 +278,10 @@ function portrait(data, map) {
       .replace(
         "#include <opaque_fragment>",
         `
+    // Soft skin sheen falls away from the eyes, hairline and teeth.
+    float skinMask=(1.-ocular)*(1.-hairRoot)*(1.-enamel)*smoothstep(.13,.36,diffuseColor.r);
+    float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+    outgoingLight+=skinMask*rim*vec3(.041,.023,.016);
     // Warm reflected light on enamel and a soft highlight from the window.
     outgoingLight=mix(outgoingLight,diffuseColor.rgb*.66,.36*enamel);
     vec2 glint=shifted*1254.-vec2(vMapUv.x<.5?517.:733.,523.);
@@ -970,8 +974,21 @@ function costume(data) {
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
-      roughnessFactor=surface>2.5?.52:surface>1.5?.7:.91;`,
+      roughnessFactor=surface>2.5?.52:surface>1.5?.63:.91;
+      if(surface>1.5 && surface<2.5){
+        float nails=smoothstep(.31,.43,diffuseColor.b)*smoothstep(.62,.81,diffuseColor.r);
+        roughnessFactor-=.21*nails;
+      }`,
         );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `
+      if(surface>1.5 && surface<2.5){
+        float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        outgoingLight+=vec3(.051,.022,.014)*rim;
+      }
+      #include <opaque_fragment>`,
+    );
   };
   const body = new T.SkinnedMesh(geo, mat);
   body.add(bones.Hips);
@@ -982,8 +999,8 @@ function costume(data) {
 
 async function start() {
   const [rig, data, map] = await Promise.all([
-    fetch("rig.bin?cloth=2").then((r) => r.arrayBuffer()),
-    fetch("face.bin?fit=3").then((r) => r.arrayBuffer()),
+    fetch("rig.bin?cloth=3").then((r) => r.arrayBuffer()),
+    fetch("face.bin?fit=4").then((r) => r.arrayBuffer()),
     new T.TextureLoader().loadAsync("summer.jpg"),
   ]);
   const { body, bones, points } = costume(rig);

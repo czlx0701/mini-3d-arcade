@@ -101,7 +101,10 @@ def cloth(rows, c, b, child=None, joint=0, fold=None, n=64, m=44, offset=0, side
         x *= 1 + 0.009 * np.cos(6 * a)
     if b.startswith("Arm"):
         # A rounded cap and a soft gathered seam at the shoulder.
-        y += 0.017 * np.exp(-(((y - 1.693) / 0.055) ** 2))
+        cap = np.clip((y - 1.61) / 0.126, 0, 1)
+        # Slope the sleeve cap inward under the raglan panel.
+        x -= np.sign(offset) * 0.047 * cap**2
+        y += 0.008 * cap - 0.017 * cap * np.sin(a) * np.sign(offset)
     p = np.c_[x + offset, y, z]
     col = color(c) * shade[:, None]
     if b == "Chest" and c == ivory:
@@ -279,7 +282,8 @@ for s, side in [(-1, "right_"), (1, "left_")]:
 
     cloth(
         [
-            [wrist + 0.02, 0.051, 0.052, 0],
+            [wrist + 0.039, 0.046, 0.047, 0],
+            [wrist + 0.052, 0.056, 0.057, 0],
             [1.134, 0.089, 0.092, 0],
             [1.205, 0.092, 0.095, 0],
             [1.32, 0.083, 0.092, 0],
@@ -300,8 +304,8 @@ for s, side in [(-1, "right_"), (1, "left_")]:
     )
     cloth(
         [
-            [wrist - 0.018, 0.044, 0.046, 0],
-            [wrist - 0.01, 0.056, 0.059, 0],
+            [wrist - 0.015, 0.035, 0.037, 0],
+            [wrist - 0.008, 0.048, 0.05, 0],
             [wrist + 0.063, 0.067, 0.067, 0],
             [wrist + 0.07, 0.051, 0.05, 0],
         ],
@@ -309,18 +313,31 @@ for s, side in [(-1, "right_"), (1, "left_")]:
         el,
         fold=lambda a, y: (0.001 * np.sin(33 * a), 0.88 + 0.1 * np.cos(33 * a)),
         n=100,
-        m=10,
+        m=35,
         offset=x,
     )
-    for yy in [wrist + 0.022, wrist + 0.038]:
-        cloth(
-            [[yy, 0.069, 0.069, 0], [yy + 0.008, 0.069, 0.069, 0]],
-            ivory,
-            el,
-            n=52,
-            m=2,
-            offset=x,
-        )
+    # Dye the same ribbed surface so both stripes follow the cuff.
+    cuff = chunks[-1]
+    dy = cuff[:, 1] - wrist
+    stripe = np.minimum(abs(dy - 0.014), abs(dy - 0.031))
+    yarn = smooth(stripe, 0.0038, 0.0015)
+    cuff[:, 3:6] *= 1 + yarn[:, None] * (color(ivory) / color("852534") - 1)
+    # Fold the ribbing back into the sleeve. The lining shades the wrist
+    # and masks the reverse of the bright yarn when the hand is raised.
+    cloth(
+        [
+            [wrist - 0.015, 0.035, 0.037, 0],
+            [wrist - 0.010, 0.033, 0.035, 0],
+            [wrist + 0.035, 0.043, 0.045, 0],
+            [wrist + 0.055, 0.046, 0.047, 0],
+        ],
+        "601d29",
+        el,
+        n=100,
+        m=6,
+        offset=x,
+        fold=lambda a, y: (0.001 * np.sin(33 * a), 0.82 + 0.08 * np.cos(33 * a)),
+    )
     # Retarget the GNM phalanges into the same vertical bind pose as the sleeve.
     v = d["template_vertex_positions"]
     idx = d["joint_names"].tolist()
@@ -348,12 +365,44 @@ for s, side in [(-1, "right_"), (1, "left_")]:
             if j == 3:
                 influence[name] += weights[idx.index(prefix + "4")]
             parent = name
-    mesh(
-        p + [x, wrist, 0],
-        inv.reshape(-1, 3),
-        color("db9f80") * (0.94 + 0.034 * np.sin(p[:, 1:2] * 97)),
-        hand,
-    )
+    # Work in each finger's local frame so colour stays attached during flexion.
+    tint = np.tile(color("d9a085"), (len(p), 1))
+    palm = smooth(s * p[:, 0], -0.008, 0.017)
+    tint *= 1 + palm[:, None] * [0.08, -0.045, -0.03]
+    for finger in ["thumb", "index", "middle", "ring", "pinky"]:
+        prefix = side + "hand_" + finger + "_"
+        base, mid, end, tip = (
+            align.apply(np.array([J[prefix + str(i)] for i in range(1, 5)]) - origin)
+            * 1.14
+        )
+        for center, width in [(base, 0.013), (mid, 0.008), (end, 0.007)]:
+            joint = np.exp(-np.sum(((p - center) / width) ** 2, axis=1) * 0.62)
+            tint *= 1 + joint[:, None] * [0.025, -0.15, -0.115]
+        axis = tip - end
+        axis /= np.linalg.norm(axis)
+        back = (
+            np.array([s, 0, 0.1])
+            if finger != "thumb"
+            else np.array([0.45 * s, 1.0, 0.3])
+        )
+        cross = np.cross(axis, back)
+        cross /= np.linalg.norm(cross)
+        back = np.cross(cross, axis)
+        finger_mask = influence[f"Digit_{finger}_3_{k}"] > 0.35
+        q = p - end
+        length = (q[finger_mask] @ axis).max()
+        t = q @ axis / length
+        pad = np.clip(t, 0, 1) * finger_mask
+        tint *= 1 + pad[:, None] * [0.095, -0.104, -0.088]
+        radius = 0.005 if finger == "pinky" else 0.0064
+        shape = ((t - 0.64) / 0.306) ** 4 + ((q @ cross) / radius) ** 4
+        nail = (
+            smooth(shape, 1, 0.57)
+            * np.clip((q @ back - 0.002) / 0.003, 0, 1)
+            * finger_mask
+        )
+        tint += nail[:, None] * (color("f0b5a4") - tint)
+    mesh(p + [x, wrist, 0], inv.reshape(-1, 3), tint, hand)
     # Keep the most influential pair and normalize to the compact rig format.
     values = np.stack(list(influence.values()), axis=1)
     slots = np.argsort(values, axis=1)[:, -2:][:, ::-1]

@@ -240,7 +240,16 @@ forehead = np.clip((height - 465) / 75, 0, 1) * np.clip(
 )
 mix = np.maximum(mix, forehead * skin)
 root *= 1 - 0.78 * forehead
-col[g["ears"]] *= [0.92, 0.91, 0.9]
+# Local cartilage folds sit inside the much broader head shadow.
+ear = g["ears"]
+local = visibility(pos, tri, 25)
+cavity = np.clip((1 - local[ear]) * 1.7, 0, 1)
+col[ear] *= [1.0, 0.94, 0.92] * (1 - cavity[:, None] * [0.41, 0.62, 0.64])
+col[ear] += np.clip((abs(pos[ear, 0]) - 296) / 34, 0, 1)[:, None] * [
+    0.078,
+    0.021,
+    0.012,
+]
 eye = g["eyes"].astype(float)
 with open(sys.argv[2], "wb") as f:
     f.write(struct.pack("<II", len(v), tri.size))
