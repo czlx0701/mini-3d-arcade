@@ -9,7 +9,7 @@ body {
   --s: clamp(44px, 12vmin, 64px);
   margin: 0;
   height: 100vh;
-  height: 100dvh;
+  height: var(--play-height,100dvh);
   overflow: hidden;
   overscroll-behavior: none;
   background: #d9ebff url(sky.svg) center/100% 100%;

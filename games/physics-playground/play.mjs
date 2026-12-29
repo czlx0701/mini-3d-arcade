@@ -57,10 +57,18 @@ function layout(){
  draw()
 }
 function tip(w){
+ if(id===25)return ['wheel',155,388]
+ if(id===26)return ['wheel',264,385]
+ if(id===28)return ['spring',460,380]
+ if(id===29)return ['spring',545,365]
+ if(id===30)return ['fan',122,330]
+ if(id===36)return ['fan',365,166]
  if(w.pad&&parts.wheel.on!=='apple')return ['wheel',264,385]
  if(w.goal===2)return ['fan',704,height(terrain[w.scene],826)-hubHeight(w.scene)]
  if(w.lift&&parts.fan.on!=='land')return ['fan',365,w.mill[1]]
  if(([1,4,5,6].includes(w.scene)||id===16)&&parts.board.on!=='land')return ['board',boards[w.scene],379]
+ if([12,33,34,35].includes(id))return ['balloon',264,301]
+ if(id===31||id===32)return ['wheel',264,385]
  if(id>=10){
   const x=[635,532,635,550,356,380,600,320,320,330,340,355,370,280,532][id-10]
   if(id===22&&parts.fan.on!=='land')return ['fan',365,161]
@@ -97,7 +105,7 @@ function draw(){
   }).join('')
  }else if(hint||(!running&&time-idle>9&&!history.length)){
   const advice=tip(w)
-  const k=hint?advice[0]:'board', [x,y]=position(w,k,rack)
+  const k=advice[0], [x,y]=position(w,k,rack)
   const [,tx,ty]=advice
   const t=hint?Math.min(1,((time-hint)%2.5)/1.8):.1*Math.sin(time*4)
   fx=at(x+(tx-x)*t,y+(ty-y)*t, `<circle r="44" stroke="white" stroke-width="6" fill="#fff4"/><path d="M0 5V-19Q9 -30 16 -19V-1Q52 -3 49 22L41 48H6L-16 20Q-21 5 0 12Z" fill="#ffdcad"/>`,tall?1.4:1)
@@ -214,7 +222,8 @@ function menu(album=false,page=Math.max(0,chapter(id))){
   btn.ariaLabel=(num?'第'+num+'关 ':'')+['胡萝卜','苹果','风车','试验场'][mini.goal]+(active?' 当前关':'')
   btn.style.background=['#a2e7d5','#8cd5ff','#dfcaff','#ffdea2','#ffc59c','#cec1fd','#93dbe2','#f5bede','#87d6fc','#ffdb94'][s]
   const shape=terrain[s].map(([x,y])=>[x/5,92+(y-410)*.3].join(' ')).join(' L')
-  const items=[mini.pad&&plate,mini.mill&&tokens[2],mini.star&&star,mini.second&&star,mini.both&&tokens[3],tokens[mini.goal]].filter(Boolean)
+  const supplied=mini.setup?.balloon?at(0,0,toys.balloon,.74):mini.setup?.wheel?.on==='apple'?at(0,0,toys.wheel,1.4):null
+  const items=[supplied,mini.pad&&plate,mini.mill&&tokens[2],mini.star&&star,mini.second&&star,mini.both&&tokens[3],tokens[mini.goal]].filter(Boolean)
   const image=p?at(0,8,goalArt(mini,0)+mini.bodies.map(vehicle).join('')+Object.keys(p).filter(k=>p[k].on!=='rack').map(k=>part(mini,k,rack,0,false)).join(''),.2):
    items.map((item,i)=>at(106+(i-(items.length-1)/2)*Math.min(60,135/items.length),51,item,Math.min(.8,1.35/items.length))).join('')
   const badge=album?'':`<circle cx="26" cy="25" r="21" fill="${active?'#ff5074':'#fff6d6'}" stroke-width="3"/><text x="26" y="34" text-anchor="middle" stroke="none" fill="${active?'white':'#293956'}" font-family="system-ui" font-weight="900" font-size="25">${num}</text>`

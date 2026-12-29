@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
+  <link rel="stylesheet" href="../mobile.css">
+  <script defer src="../mobile.js"></script>
   <meta
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
@@ -25,7 +27,7 @@
     canvas {
       display: block;
       width: 100%;
-      height: 100dvh;
+      height: var(--play-height,100dvh);
       touch-action: none;
     }
     header,

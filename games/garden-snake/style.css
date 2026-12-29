@@ -208,9 +208,9 @@ legend, .speed label { padding: 0; font-size: .84rem; font-weight: 800; }
   .swipe-hint { grid-column: 1 / -1; }
 }
 
-@media (max-height: 540px) and (orientation: landscape) and (min-width: 630px) {
-  .game { width: min(930px, 100%); padding-block: 4px 9px; grid-template-areas: "stage title" "stage scores" "stage settings" "stage ."; gap: 5px 12px; }
-  .stage { aspect-ratio: auto; height: calc(100dvh - 16px); }
+@media (max-height: 540px) and (orientation: landscape) and (min-width: 500px) {
+  .game { width: min(930px, 100%); padding-block: 4px 9px; grid-template-columns:minmax(0,1fr) clamp(212px,32vw,270px); grid-template-rows:auto auto auto 1fr; grid-template-areas: "stage title" "stage scores" "stage settings" "stage ."; gap: 5px 12px; }
+  .stage { aspect-ratio: auto; height: calc(var(--play-height,100dvh) - 16px); }
   .title { align-items: end; margin: 0; }
   .title h1 { font-size: 1.35rem; }
   .back { min-height: 28px; }
@@ -225,3 +225,11 @@ legend, .speed label { padding: 0; font-size: .84rem; font-weight: 800; }
   .swipe-hint { font-size: .73rem; }
 }
 #sound { width: 44px; height: 44px; padding: 0; justify-content: center; }
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 500px) {
+  .game { padding-inline: max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right)); padding-bottom: max(6px,env(safe-area-inset-bottom)); }
+  .stage { height: calc(var(--play-height,100dvh) - 10px - max(6px,env(safe-area-inset-bottom))); }
+  .title { align-items: center; }
+  .title h1, .swipe-hint { display: none; }
+  .settings { gap: 3px; padding: 5px; }
+  .scores div { grid-template-columns: auto auto; gap: 4px; align-items: center; }
+}

@@ -10,7 +10,7 @@ body {
   margin: 0;
   min-width: 290px;
   min-height: 100vh;
-  min-height: 100svh;
+  min-height: var(--play-height,100svh);
   padding: max(12px, env(safe-area-inset-top)) max(7px, env(safe-area-inset-right)) max(13px, env(safe-area-inset-bottom)) max(7px, env(safe-area-inset-left));
   display: grid;
   place-items: center;
@@ -31,7 +31,7 @@ body::before {
   mask-image: radial-gradient(ellipse at center, transparent 20%, #000 95%);
 }
 .game {
-  --stage-width: min(100%, 740px, max(300px, (100svh - 177px) * 1.135));
+  --stage-width: min(100%, 740px, max(300px, (var(--play-height,100svh) - 177px) * 1.135));
   width: min(100%, 1060px);
   isolation: isolate;
   display: grid;
@@ -160,7 +160,7 @@ canvas:focus-visible { border-radius: 28px; }
 }
 @media (orientation: landscape) and (max-height: 510px) {
   .game { width: min(100%, 760px); grid-template-columns: minmax(0, 1fr) minmax(146px, 24%); grid-template-rows: 1fr 1fr; align-items: center; gap: 0 10px; }
-  .stage { grid-area: 1 / 1 / 3 / 2; width: min(100%, (100svh - 30px) * 1.135); margin: 0; }
+  .stage { grid-area: 1 / 1 / 3 / 2; width: min(100%, (var(--play-height,100svh) - 30px) * 1.135); margin: 0; }
   .top { grid-area: 1 / 2; flex-direction: column; align-self: end; margin-bottom: 10px; }
   .sizes { display: grid; height: auto; grid-template-columns: repeat(2, 1fr); }
   .size { height: 37px; min-width: 43px; }
@@ -191,3 +191,19 @@ canvas:focus-visible { border-radius: 28px; }
 .top { flex-wrap: wrap; justify-content: center; }
 .top .arcade-home { flex: none; }
 .utilities { display: flex; gap: 6px; }
+@media (orientation: landscape) and (max-height: 510px) {
+  body { padding-block: max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-bottom)); }
+  .game { grid-template-rows: auto auto; align-content: center; row-gap: 6px; }
+  .stage { width: min(100%, (var(--play-height,100dvh) - 10px - env(safe-area-inset-bottom)) * 1.135); }
+  .top { margin: 0; gap: 5px; }
+  .dock { margin: 0; gap: 3px; padding: 3px; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .game { grid-template-columns: minmax(0,1fr) 192px; }
+  .top { gap: 3px; }
+  .sizes { grid-template-columns: repeat(4,1fr); }
+  .size { height: 31px; }
+  .levels { height: 37px; }
+  .dock { width: 100%; }
+  .action { width: 38px; height: 38px; }
+}

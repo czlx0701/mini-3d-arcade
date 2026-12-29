@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
+  <link rel="stylesheet" href="../mobile.css">
+  <script defer src="../mobile.js"></script>
   <meta
     name="viewport"
     content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
@@ -15,7 +17,7 @@
     }
     body {
       margin: 0;
-      height: 100dvh;
+      height: var(--play-height,100dvh);
       overflow: hidden;
       background: linear-gradient(#40baff, #dbf9ff 24%);
     }

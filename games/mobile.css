@@ -1,0 +1,16 @@
+/* Keep browser double-tap zoom and text callouts off the play surface.
+   Lower specificity than per-game touch-action rules for dragging and scrolling. */
+:where(html, body, a, button, label, canvas, svg, [role="button"]) {
+  touch-action: manipulation;
+}
+:where(html, body) {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-anchor: none;
+}
+*:not(input, textarea, [contenteditable="true"]) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+img, a { -webkit-user-drag: none; }

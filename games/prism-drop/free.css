@@ -20,7 +20,7 @@ body {
     system-ui,
     sans-serif;
   height: 100vh;
-  height: 100dvh;
+  height: var(--play-height,100dvh);
   padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
 }

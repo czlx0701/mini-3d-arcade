@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {start,tick,step,initial} from '../games/physics-playground/world.mjs'
+import {start,tick,step,initial,stages} from '../games/physics-playground/world.mjs'
 
 function replay(id,build){
  const parts=initial(id)
@@ -58,4 +58,25 @@ for(const [i,variants] of advanced.entries()){
 assert.equal(replay(12,{...plank(485),...fan}),false)
 assert.equal(replay(13,{...plank(310),...powered,...jet}),false)
 assert.equal(replay(24,{...gust,...jump(350)}),false)
-console.log(tests.flat().length+advanced.flat().length,'winning builds across 24 challenges, defaults and workshop passed')
+const practice=[
+ [{wheel:'car'},fan],
+ [powered,jet,fan],
+ [{fan:[704,209]},jump(580)],
+ [jump(460),jump(540)],
+ [jump(540),jump(580)],
+ [fan,jump(610)],
+ [powered,{wheel:'rack',...jet}],
+ [{...powered,...bridge},{...powered,...spring}],
+ [float,jet],
+ [{...powered,...plank(485)},{...powered,...jet}],
+ [{...float,...plank(485)},{...jet,...plank(485)}],
+ [gust,jump(380)]
+]
+assert.equal(new Set(stages).size,36)
+assert.equal(stages[22],12)
+for(const [i,variants] of practice.entries()){
+ const id=25+i
+ assert.equal(replay(id,{}),false,'auto-win '+id)
+ for(const build of variants)assert.equal(replay(id,build),true,id+' '+JSON.stringify(build))
+}
+console.log([...tests,...advanced,...practice].flat().length,'winning builds across 36 challenges, defaults and workshop passed')

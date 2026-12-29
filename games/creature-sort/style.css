@@ -37,7 +37,7 @@ button[disabled] { cursor: default; }
 }
 .game {
   max-width: 900px;
-  min-height: 100svh;
+  min-height: var(--play-height,100svh);
   margin: 0 auto;
   padding: max(20px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right))
     max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
@@ -265,3 +265,18 @@ button[disabled] { cursor: default; }
   touch-action: manipulation;
 }
 .arcade-home:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .game {
+    height: var(--play-height,100dvh);
+    grid-template-columns: minmax(0,1fr) 138px;
+    grid-template-rows: auto minmax(0,1fr);
+    padding: max(5px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
+      max(5px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  }
+  .stage { grid-area: 1/1/3/2; min-height: 0; }
+  .masthead { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; gap: 5px; }
+  #themes { grid-area: 2/1/3/3; gap: 3px; }
+  #themes button { min-width: 0; padding-inline: 0; }
+  .tools { align-self: center; flex-wrap: wrap; gap: 6px; }
+  .tools button { width: 48px; }
+}

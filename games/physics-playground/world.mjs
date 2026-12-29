@@ -13,7 +13,15 @@ export const terrain=[
  [[0,410],[352,410],[421,340],[500,340],[594,410],[674,410],[756,325],[960,325]]
 ]
 // ID 9 remains the workshop so older saves retain their meaning.
-export const stages=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+// Display order only. Saves, stars and creations use the stable IDs.
+export const stages=[
+ 0,25,26,1,2,27,
+ 3,4,5,28,6,7,
+ 8,29,30,10,11,31,
+ 32,33,34,35,12,36,
+ 13,14,15,16,17,18,
+ 19,20,21,22,23,24
+]
 export const boards=[418,516,366,480,485,310,521,477,509,298]
 export const challenge=[
  {scene:4,goal:0},{scene:5,goal:0,star:[644,157]},
@@ -27,7 +35,19 @@ export const challenge=[
  {scene:8,goal:1,mill:[482,156],lift:true,both:true},
  {scene:9,goal:0,star:[405,181],second:[634,182]},
  {scene:9,goal:1,pad:true,star:[415,216],second:[624,190]},
- {scene:8,goal:1,mill:[434,166],lift:true,both:true,star:[657,196],relay:true}
+ {scene:8,goal:1,mill:[434,166],lift:true,both:true,star:[657,196],relay:true},
+ {scene:3,goal:0,setup:{wheel:{on:'rack'}}},
+ {scene:3,goal:1,setup:{wheel:{on:'rack'}}},
+ {scene:3,goal:2},
+ {scene:3,goal:0,star:[566,177]},
+ {scene:5,goal:1,star:[602,166],setup:{board:{on:'land',x:310,dir:0},wheel:{on:'apple'}}},
+ {scene:4,goal:0,setup:{board:{on:'land',x:485,dir:0}}},
+ {scene:3,goal:1,pad:true},
+ {scene:1,goal:1,pad:true},
+ {scene:0,goal:1,pad:true,setup:{wheel:{on:'apple'}}},
+ {scene:4,goal:1,pad:true,setup:{balloon:{on:'apple'}}},
+ {scene:4,goal:1,pad:true,setup:{wheel:{on:'apple'}}},
+ {scene:3,goal:0,mill:[460,166]}
 ]
 export function height(path,x){
  for(let i=1;i<path.length;i++){
@@ -43,7 +63,7 @@ export function initial(id=0){
   parts.balloon.on='apple'
   parts.fan.on='car'
  }
- return parts
+ return Object.assign(parts,structuredClone(challenge[id-10]?.setup||{}))
 }
 export function plank(scene,p){
  const x=p.x, floor=t=>height(terrain[scene],t)
@@ -152,4 +172,4 @@ export function tick(w){
   w.won=bodies.some(b=>Math.hypot(b.x-826,b.y-72-hub)<90)||wind(f,826,hub)
  }
 }
-export const hubHeight=scene=>[65,152,196][scene]
+export const hubHeight=scene=>[65,152,196,201][scene]
