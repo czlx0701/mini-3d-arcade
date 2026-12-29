@@ -14,6 +14,7 @@ const paths={
 }
 const icon=k=>`<svg viewBox="0 0 32 32"><path d="${paths[k]}" stroke="#293956" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" fill="${({save:'#ff7690',hint:'#ffcf48',run:'#fff',map:'#8edfd3',home:'#ffad58'})[k]||'none'}"/></svg>`
 for(const k of Object.keys(paths))if($('#'+k))$('#'+k).innerHTML=icon(k)
+$('#mapHome').innerHTML=icon('home')
 // Dispatch a single tap even when the browser suppresses clicks after a drag.
 for(const button of document.querySelectorAll('nav button')){
  button.addEventListener('touchend',event=>{
@@ -45,8 +46,8 @@ function buttons(){
  $('#hint').disabled=on
 }
 function layout(){
- tall=innerHeight>innerWidth*1.05
- svg.setAttribute('viewBox',tall?'0 -130 960 1080':'0 0 960 600')
+ tall=matchMedia("(orientation:portrait)").matches
+ svg.setAttribute('viewBox',tall?'0 -130 960 1080':'0 54 960 552')
  rack=tall?{board:[225,590],fan:[492,590],balloon:[753,598],spring:[342,816],wheel:[630,816]}:
  {board:[151,523],fan:[347,523],balloon:[515,528],spring:[686,523],wheel:[844,523]}
  $('#skyline').innerHTML=backdrop(w.scene)
@@ -202,5 +203,5 @@ function frame(ms){
  }
  requestAnimationFrame(frame)
 }
-addEventListener('resize',layout)
+addEventListener('resize',()=>{drag=null;layout()})
 running=demo;layout();buttons();requestAnimationFrame(frame)
