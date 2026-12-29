@@ -4,7 +4,30 @@ export const terrain=[
  [[0,410],[495,410],[620,298],[960,298]],
  [[0,410],[455,410],[455,720],[630,720],[630,410],[960,410]],
  [[0,410],[462,410],[568,315],[615,315],[768,410],[960,410]],
- [[0,410],[960,410]]
+ [[0,410],[960,410]],
+ [[0,410],[365,410],[365,720],[552,720],[552,410],[638,410],[738,296],[960,296]],
+ [[0,410],[390,410],[476,323],[568,323],[677,410],[960,410]],
+ [[0,410],[370,410],[452,318],[516,318],[516,720],[688,720],[688,318],[960,318]],
+ [[0,410],[355,410],[384,424],[384,720],[584,720],[584,424],[679,310],[960,310]],
+ [[0,410],[368,410],[368,720],[666,720],[666,410],[765,336],[960,336]],
+ [[0,410],[352,410],[421,340],[500,340],[594,410],[674,410],[756,325],[960,325]]
+]
+// ID 9 remains the workshop so older saves retain their meaning.
+export const stages=[0,1,2,3,4,5,6,7,8,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+export const boards=[418,516,366,480,485,310,521,477,509,298]
+export const challenge=[
+ {scene:4,goal:0},{scene:5,goal:0,star:[644,157]},
+ {scene:4,goal:1,pad:true},{scene:5,goal:1,pad:true,star:[602,166]},
+ {scene:6,goal:0,mill:[426,161]},{scene:6,goal:1,pad:true,mill:[426,161]},
+ {scene:7,goal:0,star:[658,150]},
+ {scene:7,goal:1,both:true,star:[585,184]},
+ {scene:9,goal:1,both:true,star:[556,171]},
+ {scene:8,goal:0,mill:[461,169],lift:true},
+ {scene:8,goal:1,mill:[450,220],lift:true,pad:true},
+ {scene:8,goal:1,mill:[482,156],lift:true,both:true},
+ {scene:9,goal:0,star:[405,181],second:[634,182]},
+ {scene:9,goal:1,pad:true,star:[415,216],second:[624,190]},
+ {scene:8,goal:1,mill:[434,166],lift:true,both:true,star:[657,196],relay:true}
 ]
 export function height(path,x){
  for(let i=1;i<path.length;i++){
@@ -38,10 +61,11 @@ export function road(scene,parts,x){
  return y
 }
 export function start(id,parts){
- const scene=Math.floor(id/3), goal=id===9?3:id%3
+ const spec=challenge[id-10]||{scene:Math.floor(id/3),goal:id===9?3:id%3}
+ const {scene,goal,mill}=spec
  const body=(key,x,r)=>({key,x,r,y:road(scene,parts,x),vx:0,vy:0,angle:0,rolling:0})
  const car=body('car',122,53)
- return {scene,goal,parts,car,bodies:goal===1||goal===3?[car,body('apple',264,33)]:[car],time:0,won:false}
+ return {...spec,open:!mill,crossed:false,spun:false,lit:false,lit2:false,parked:false,delivered:false,parts,car,bodies:goal===1||goal===3?[car,body('apple',264,33)]:[car],time:0,won:false}
 }
 export function wind(fan,x,y){
  if(fan.on!=='land')return false
@@ -51,7 +75,7 @@ export function wind(fan,x,y){
 }
 export function tick(w){
  if(w.won)return
- const {parts:p,scene,goal,bodies}=w, floor=x=>road(scene,p,x)
+ const {parts:p,scene,goal,bodies}=w, floor=x=>w.lift&&w.spun&&x>=368&&x<=666?Math.min(410,road(scene,p,x)):road(scene,p,x)
  const f=p.fan, a=f.dir*Math.PI/2
  w.time+=step
  for(const b of bodies){
@@ -98,8 +122,31 @@ export function tick(w){
  }
  const ty=height(terrain[scene],826)
  const near=b=>Math.abs(b.x-826)<48&&Math.abs(b.y-ty)<66
- if(goal===0)w.won=near(car)
- if(goal===1)w.won=near(apple)
+ if(goal<2){
+  const cargo=goal===0?car:apple
+  if(w.star){
+   const [x,y]=w.star
+   if(Math.hypot(cargo.x-x,cargo.y-(goal===0?72:34)-y)<64)w.lit=true
+  }
+  if(w.second&&w.lit){
+   const [x,y]=w.second
+   if(Math.hypot(cargo.x-x,cargo.y-(goal===0?72:34)-y)<64)w.lit2=true
+  }
+  if(w.mill){
+   const [x,y]=w.mill
+   if(wind(f,x,y)||bodies.some(b=>Math.hypot(b.x-x,b.y-65-y)<78))w.spun=true
+  }
+  // The starting plate must stay pressed. The rotor latches once spun.
+  w.open=(!w.pad||(Math.abs(car.x-122)<65&&car.y>375))&&(!w.mill||w.spun)
+  if(!w.open&&cargo.x>710){
+   cargo.x=710
+   cargo.vx=0
+  }
+  if(near(cargo)&&w.open)w.delivered=true
+  if(w.relay&&car.x>481&&car.x<585&&Math.abs(car.y-410)<16)w.crossed=true
+  if(w.both&&car.x>717&&Math.abs(car.y-ty)<72)w.parked=true
+  w.won=w.delivered&&(!w.star||w.lit)&&(!w.second||w.lit2)&&(!w.both||w.parked)&&(!w.relay||w.crossed)
+ }
  if(goal===2){
   const hub=ty-hubHeight(scene)
   w.won=bodies.some(b=>Math.hypot(b.x-826,b.y-72-hub)<90)||wind(f,826,hub)

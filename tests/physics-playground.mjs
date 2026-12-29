@@ -28,4 +28,34 @@ for(const [id,variants] of tests.entries()){
  for(const build of variants)assert.equal(replay(id,build),true,id+' '+JSON.stringify(build))
 }
 assert.equal(replay(9,fan),false)
-console.log(tests.flat().length,'winning builds, 9 unsolved defaults and sandbox passed')
+
+const powered={wheel:'apple'},gust={fan:[365,161]},jet={fan:'apple'},float={balloon:'apple'}
+const plank=x=>({board:[x]}),jump=x=>({spring:[x]})
+const advanced=[
+ [{...plank(485),...jump(635)},{...fan,...light},{...plank(485),...fan}],
+ [{...plank(310),...jump(532)},{...gust,...jump(328)},{...plank(310),...gust,...jump(356)}],
+ [{...powered,...plank(485),...jump(635)},{...powered,...jet,...jump(300)},{...powered,...float,...plank(485)}],
+ [{...powered,...plank(310),...jump(550)},{...powered,...gust,...jump(380)},{...powered,...plank(310),...gust,...jump(356)}],
+ [{...plank(521),...jump(356)},{...gust,...jump(380)},{...plank(521),...gust,...light}],
+ [{...powered,...plank(521),...jump(380)},{...powered,...jet,...jump(300)},{...powered,...gust,...jump(356)}],
+ [{...plank(477),...gust,...jump(440)},{...plank(477),...jump(600)},{...gust,...jump(356)}],
+ [{...fan,...jump(320)},{...gust,...jump(380)},{...plank(477),...jet,...jump(300)}],
+ [{...fan,...jump(320)},{...jet,...jump(300)},{...gust,...jump(380)}],
+ [{...gust,...jump(330)},{...gust,...light},{...plank(509),...gust,...jump(300)}],
+ [{...powered,...gust,...jump(340)},{...powered,...jet,...jump(300)},{...powered,...gust,...float}],
+ [{...gust,...jump(355)},{...plank(509),...gust},{...fan,...jump(300)}],
+ [{...gust,...jump(370)},{...plank(298),...gust,...jump(356)}],
+ [{...powered,...jet,...jump(280)},{...powered,...gust,...jump(390)},{...powered,...plank(298),...jet,...jump(290)}],
+ [{...gust,...jump(532)},{...plank(509),...jet,...jump(255)}]
+]
+for(const [i,variants] of advanced.entries()){
+ const id=i+10
+ assert.equal(replay(id,{}),false,'auto-win '+id)
+ for(const build of variants)assert.equal(replay(id,build),true,id+' '+JSON.stringify(build))
+}
+
+// A delivery on its own does not satisfy a switch, star or relay.
+assert.equal(replay(12,{...plank(485),...fan}),false)
+assert.equal(replay(13,{...plank(310),...powered,...jet}),false)
+assert.equal(replay(24,{...gust,...jump(350)}),false)
+console.log(tests.flat().length+advanced.flat().length,'winning builds across 24 challenges, defaults and workshop passed')

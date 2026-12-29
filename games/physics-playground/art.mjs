@@ -32,7 +32,7 @@ export function backdrop(scene){
  const pts=terrain[scene], line='M'+pts.map(p=>p.join(' ')).join(' L')
  const land=line+' V1800 H0Z'
  return defs+`<g stroke="none">`+box(-40,-500,1040,1070,'url(#sky)',0)+circle(778,116,62,'#fff2ac')+at(95,164,cloud,.76)+at(689,140,cloud,.57)+at(940,189,cloud,.81)+
- path('M0 296Q115 174 268 305Q451 119 622 273Q789 156 960 254V700H0Z',['#a0ddd1','#92c7e1','#c0c2e3','#97d7bd'][scene])+
+ path('M0 296Q115 174 268 305Q451 119 622 273Q789 156 960 254V700H0Z',['#a0ddd1','#92c7e1','#c0c2e3','#97d7bd','#efbc8c','#b7a3d9','#6dbbc6','#c99ade','#73bee7','#f0ba8a'][scene])+
  path('M0 352Q153 214 418 371Q577 248 726 341Q874 210 960 297V630H0Z','#85cdb4')+
  at(20,410,tree,.83)+at(929,height(pts,929),tree,.96)+at(876,height(pts,876),tree,.56)+
  box(0,465,960,335,'#5ccddd')+path('M420 491h54m34 -9h42m-76 37h50m26 -12h35','none','#c5faff',7)+
@@ -40,13 +40,37 @@ export function backdrop(scene){
  at(0,20,path(line,'none','#ad694c',32))+at(0,12,path(line,'none','#59ad67',29))+at(0,5,path(line,'none','#abe86b',16))+
  repeat(23,i=>{let x=(i*137+31)%955;return at(x,height(pts,x)+12,path('M-3 0l4 4 5 -6','none','#6dc15d',4))})+'</g>'
 }
+export const star=path('M0 -35L11 -13L36 -10L18 7L23 33L0 21L-23 33L-18 7L-36 -10L-11 -13Z',yellow)
+const done=circle(0,0,22,'#71e477')+path('M-11 0l8 9 14 -18','none',ink,6)
+export const plate=box(-65,-8,130,16,yellow,6)+path('M-34 -6l-9 12M0 -6l-9 12M34 -6l-9 12','none',ink,6)
 export function goalArt(w,t){
  const x=826,y=height(terrain[w.scene],x)
- if(w.goal===3)return ''
+ if(w.goal===3)return at(480,166,path('M0 0C-72 -98 -96 99 0 0S84 99 0 0','none','#ffffff',15))
+ let extra=''
+ if(w.pad){
+  extra+=at(122,410,plate)+at(122,218,w.open||Math.abs(w.car.x-122)<65&&w.car.y>375?done:at(0,0,plate,.8))
+ }
+ if(w.lift){
+  extra+=at(368,w.spun?410:443,box(0,0,298,16,w.spun?mint:'#8995b0',5)+repeat(8,i=>at(18+i*37,8,bolt,.8)))
+ }
+ if(w.relay)extra+=at(493,328,w.crossed?done:circle(0,0,35,'#fff9')+at(0,0,tokens[3],.74)+path('M-9 44H9L0 54Z',yellow))
+ if(w.both)extra+=at(734,y-10,box(-48,-8,96,15,mint)+at(0,-64,w.parked?done:at(0,0,tokens[3],1,0,'opacity=".56"')))
+ for(const [point,lit,rotor] of [[w.mill,w.spun,true],[w.star,w.lit],[w.second,w.lit2]]){
+  if(!point)continue
+  const [u,v]=point
+  const badge=rotor?at(0,0,blades,1,lit?t*240:0)+bolt:star
+  const owner=!rotor&&w.goal===1?at(36,40,apple,.55):''
+  extra+=at(u,v,circle(0,0,51,'#ffffff99')+badge+owner+at(0,-66,lit?done:path('M-17 -8H17L0 8Z',yellow)))
+ }
+ if(w.pad||w.mill&&!w.lift){
+  const floor=height(terrain[w.scene],732)
+  extra+=at(732,floor,box(-12,-20,24,26,ink)+at(0,-14,box(-10,-135,20,135,'#ff7059',5)+repeat(4,i=>path('M-7 '+(-117+i*29)+'l14 8','none',cream,7)),1,w.open?-90:0)+circle(0,-14,12,w.open?'#83ed80':pink))
+ }
+
  const h=w.goal===2?hubHeight(w.scene):65
  const glow=circle(0,-h,64,'#fff9')
  const target=[at(0,-69,carrot,1.1,24)+at(0,-7,box(-35,-5,70,10,'#ffb72d')),basket,box(-9,-h,18,h,cream)+at(0,-h,blades,1.16,w.won?t*260:0)+at(0,-h,bolt)][w.goal]
- return at(x,y,`<g stroke="none">${glow}</g>`+target+at(0,-h-84+6*Math.sin(t*4),path('M-17 -8H17L0 8Z',yellow)))
+ return extra+at(x,y,`<g stroke="none">${glow}</g>`+target+at(0,-h-84+6*Math.sin(t*4),w.delivered||w.won?done:path('M-17 -8H17L0 8Z',yellow)))
 }
 export function vehicle(b){
  return at(b.x,b.y,b.key==='car'?car:at(0,-33,at(0,33,apple),1,b.rolling*57),1,b.angle*57)
@@ -58,7 +82,7 @@ export function position(w,key,rack){
   if(b.key==='apple'){x=key==='fan'?-31:0;y=key==='balloon'?-144:key==='fan'?-64:-18}
   return [b.x+x*Math.cos(b.angle)-y*Math.sin(b.angle),b.y+x*Math.sin(b.angle)+y*Math.cos(b.angle)]
  }
- if(p.on==='land')return [p.x,key==='fan'?p.y:road(w.scene,w.parts,p.x)-29]
+ if(p.on==='land')return [p.x,key==='fan'?p.y:w.lift&&p.x>=368&&p.x<=666?381:road(w.scene,w.parts,p.x)-29]
  return rack[key]
 }
 export function part(w,key,rack,t,editing){
