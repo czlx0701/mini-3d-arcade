@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#97dff2"><link rel="icon" href="cover.svg"><title>小小发明场</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#97dff2;touch-action:none;font-family:system-ui}
+main{height:100dvh;display:grid;place-items:center;background:linear-gradient(#87dbf4,#d9f3e0 65%,#cf8052 66%)}
+#world{width:100%;height:100%;position:absolute;max-width:160dvh;overflow:hidden}
+nav{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;gap:9px;pointer-events:none}
+button,a{display:grid;place-items:center;width:clamp(46px,7vw,70px);aspect-ratio:1;border:3px solid #293956;border-radius:38%;color:#293956;background:#fff9df;box-shadow:0 4px #293956;cursor:pointer;padding:6px;pointer-events:auto}
+button:active,a:active{transform:translateY(3px);box-shadow:0 1px #293956}
+button:disabled{opacity:.4;cursor:auto}
+button svg,a svg{width:100%;height:100%;min-height:0;min-width:0;overflow:visible}
+#run{background:#8ce875;margin-left:auto;border-radius:50%;width:clamp(57px,8vw,82px)}
+#run.back{background:#ffd160}
+#more{background:#ffbd55}
+[hidden]{display:none!important}
+[data-part]{cursor:grab}
+dialog{background:#fff5d9;border:4px solid #293956;border-radius:26px;box-shadow:0 7px #293956;padding:15px;width:min(92vw,540px,125dvh);max-height:95dvh;touch-action:pan-y}
+dialog::backdrop{background:#1c394b80}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+#grid button{width:100%;aspect-ratio:1.65;padding:0;background:#9be1f9;border-radius:17px;overflow:hidden;position:relative}
+#grid button.active{outline:4px solid #ffad25}
+footer{display:flex;justify-content:space-between;gap:8px}
+footer button,footer a{width:clamp(42px,7vw,58px)}
+@media(orientation:portrait){#world{max-width:none}main{background:linear-gradient(#87dbf4 45%,#d78c56 46%)}nav{top:max(4vh,env(safe-area-inset-top))}}
+@media(max-height:460px){nav{top:6px}dialog{width:min(90vw,93dvh);padding:9px}#grid{gap:7px}#grid button{height:15dvh;aspect-ratio:auto}footer button,footer a{width:11dvh}}
+</style></head>
+<body><main>
+<svg id="world" viewBox="0 0 960 600" stroke="#293956" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<g id="skyline"></g><g id="shelf"></g><g id="scene"></g><g id="effects" pointer-events="none"></g></svg>
+<nav><button id="map" aria-label="地图"></button><button id="undo" aria-label="撤销"></button><button id="save" aria-label="收藏作品"></button><button id="hint" aria-label="提示"></button><button id="run" aria-label="播放"></button><button id="more" aria-label="下一题" hidden></button></nav>
+</main><dialog><section id="grid"></section><footer><a id="home" aria-label="游戏厅" href="../../"></a><button id="reset" aria-label="恢复材料"></button><button id="album" aria-label="收藏册"></button><button id="close" aria-label="关闭"></button></footer></dialog>
+<script type="module" src="./play.mjs"></script></body></html>

@@ -176,3 +176,7 @@ h1 {
 
 .studio-links { display: flex; justify-content: center; gap: 1rem; margin-top: 2rem; color: #536e60; font-size: .9rem; }
 .studio-links a { color: inherit; text-underline-offset: .25em; }
+
+.playground {
+  background: #a0ddd1 url("./games/physics-playground/cover.svg") center / cover no-repeat;
+}
