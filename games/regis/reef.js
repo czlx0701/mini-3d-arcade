@@ -1,8 +1,9 @@
+import { reefPatch, biome, cell } from "./ocean.mjs";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // The reef has its own camera space. Surface navigation stays parked at
 // the entry point so leaving the reef cannot strand a swimmer behind props.
-export function createReef(sea, tiles, sunlight) {
+export function createReef(sea, tiles, sunlight, journey) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x148ea5);
   scene.fog = new T.FogExp2(0x108ca6, 0.092);
@@ -42,10 +43,18 @@ export function createReef(sea, tiles, sunlight) {
     ctx.fillStyle = shade;
     ctx.fillRect(u - r * 12, v - r * 12, r * 24, r * 24);
   }
+  const shift = new T.Vector2();
+  const shadowMap = new T.CanvasTexture(occlusion),
+    tide = { value: new T.Vector2() };
+  const seafloor = [0x377994, 0x85c6ba, 0xffdfaa, 0xffecbc].map(
+    (c) => new T.Color(c),
+  );
   const bottom = new T.MeshStandardMaterial({ color: 0xffdfaa, roughness: 1 });
   bottom.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, {
-      coralShade: { value: new T.CanvasTexture(occlusion) },
+      coralShade: { value: shadowMap },
+      tide,
+      shift: { value: shift },
     });
     shader.vertexShader =
       "varying vec2 sandPos;\n" +
@@ -54,17 +63,17 @@ export function createReef(sea, tiles, sunlight) {
         "#include <begin_vertex>\nsandPos=position.xz;",
       );
     shader.fragmentShader =
-      "varying vec2 sandPos; uniform sampler2D tiles,coralShade; uniform float clock;\n" +
+      "varying vec2 sandPos; uniform vec2 tide; uniform vec2 shift; uniform sampler2D tiles,coralShade; uniform float clock;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
    #include <color_fragment>
-   vec2 p=sandPos*.084;
+   vec2 p=(sandPos+tide)*.084;
    vec2 warp=.016*vec2(sin(21.*p.y+clock),cos(17.*p.x-.85*clock));
    float sun=texture2D(tiles,p+warp+clock*.011).r+texture2D(tiles,p.yx-warp-clock*.014).r;
    float ridge=sin(sandPos.y*16.+2.*sin(sandPos.x*1.7)+2.*sin(sandPos.y*2.));
    diffuseColor.rgb*=vec3(.52,.81,.88)*(.72+.05*ridge+.43*sun*sun);
-   diffuseColor.rgb*=texture2D(coralShade,vec2(.5)+sandPos*vec2(12.,-12.)/512.).rgb;`,
+   diffuseColor.rgb*=texture2D(coralShade,vec2(.5)+(sandPos-shift)*vec2(12.,-12.)/512.).rgb;`,
       );
   };
   scene.add(new T.Mesh(bed, bottom));
@@ -91,22 +100,10 @@ export function createReef(sea, tiles, sunlight) {
   ceiling.rotation.x = PI / 2;
   ceiling.position.y = 3.45;
   scene.add(ceiling);
-  const clusters = [
-    [-2.5, -2.6, 1.05],
-    [2.4, -3.5, 1.1],
-    [0.4, -7.3, 0.95],
-    [-4.3, -6, 0.65],
-    [4.9, -7.3, 0.8],
-  ];
-  for (let i = 0; i < 64; i++) {
-    const x = rand() * 36 - 18,
-      z = rand() * 34 - 17;
-    if (
-      clusters.every(([a, b]) => Math.hypot(x - a, z - b) > 2.8) &&
-      Math.hypot(x, z) > 5
-    )
-      clusters.push([x, z, 0.52 + rand() * 0.65]);
-  }
+  // Eight-by-eight rolling window. A patch keeps its template while
+  // onscreen; its slot is recycled only after it has passed into the fog.
+  const clusters = Array.from({ length: 64 }, () => [0, 0, 1]);
+  let slot = 0;
   const stone = new T.DodecahedronGeometry(1, 0),
     round = new T.SphereGeometry(1, 9, 6),
     stalk = new T.CylinderGeometry(0.63, 1, 1, 7),
@@ -119,10 +116,9 @@ export function createReef(sea, tiles, sunlight) {
     dummy.rotation.set(rx, ry, rz, "YZX");
     dummy.updateMatrix();
     if (!batches.has(geo)) batches.set(geo, []);
-    batches.get(geo).push([dummy.matrix.clone(), new T.Color(color)]);
+    batches.get(geo).push([dummy.matrix.clone(), new T.Color(color), slot]);
   }
   for (const [x, z, k] of clusters) {
-    shadow(x, z, k * 2.1);
     for (let j = 0; j < 7; j++) {
       const a = j * 2.4,
         r = k * Math.sqrt(j / 7);
@@ -239,7 +235,11 @@ export function createReef(sea, tiles, sunlight) {
         -a,
       );
     }
+    slot++;
   }
+  const patchGroup = new T.Group(),
+    layers = [];
+  scene.add(patchGroup);
   for (const [geo, list] of batches) {
     const m = new T.InstancedMesh(
       geo,
@@ -250,7 +250,46 @@ export function createReef(sea, tiles, sunlight) {
       m.setMatrixAt(i, matrix);
       m.setColorAt(i, color);
     });
-    scene.add(m);
+    m.frustumCulled = false;
+    layers.push([m, list]);
+    patchGroup.add(m);
+  }
+  let cx = Infinity,
+    cz = Infinity;
+  const transforms = clusters.map(() => new T.Matrix4());
+  const result = new T.Matrix4();
+  function refresh(x, z) {
+    const a = Math.round(x / 5),
+      b = Math.round(z / 5);
+    patchGroup.position.set(a * 5 - x, 0, b * 5 - z);
+    shift.set(patchGroup.position.x, patchGroup.position.z);
+    tide.value.set(x % (1 / 0.084), z % (1 / 0.084));
+    if (cx === a && cz === b) return;
+    cx = a;
+    cz = b;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = a - 4; i < a + 4; i++)
+      for (let j = b - 4; j < b + 4; j++) {
+        const index = (i & 7) + 8 * (j & 7);
+        const [u, v, k, rot] = reefPatch(i, j);
+        const px = u + 2.5 - a * 5,
+          pz = v + 2.5 - b * 5;
+        clusters[index] = [px, pz, k];
+        dummy.position.set(px, 0, pz);
+        dummy.scale.setScalar(k);
+        dummy.rotation.set(0, rot, 0);
+        dummy.updateMatrix();
+        transforms[index].copy(dummy.matrix);
+        shadow(px, pz, 2.1 * k);
+      }
+    for (const [m, list] of layers) {
+      list.forEach(([matrix, , id], i) =>
+        m.setMatrixAt(i, result.multiplyMatrices(transforms[id], matrix)),
+      );
+      m.instanceMatrix.needsUpdate = true;
+    }
+    shadowMap.needsUpdate = true;
   }
   // Thin, overlapping shafts fan out along the same refracted sun direction.
   const shafts = new T.InstancedMesh(
@@ -340,9 +379,29 @@ export function createReef(sea, tiles, sunlight) {
   function swim(cam, dt, input, yaw, pitch) {
     clock.value += dt;
     const t = clock.value;
-    if (input) {
-      eye.x = T.MathUtils.clamp(eye.x + input.x * dt * 3, -11, 11);
-      eye.z = T.MathUtils.clamp(eye.z + input.z * dt * 3, -10, 10);
+    const { x, z } = journey.p;
+    if (input) journey.move(input.x * dt * 3.65, input.z * dt * 3.65);
+    refresh(journey.p.x, journey.p.z);
+    const type = biome(Math.round(x / cell), Math.round(z / cell));
+    const depth = [0.72, 0.28, 0, 0.05][type];
+    bottom.color.lerp(seafloor[type], 1 - Math.exp(-dt * 1.4));
+    light.intensity = T.MathUtils.damp(
+      light.intensity,
+      2.25 - depth * 1.6,
+      1.7,
+      dt,
+    );
+    scene.fog.density = T.MathUtils.damp(
+      scene.fog.density,
+      [0.12, 0.096, 0.082, 0.075][type],
+      2,
+      dt,
+    );
+    const dx = journey.p.x - x,
+      dz = journey.p.z - z;
+    for (const { mesh } of animals) {
+      mesh.position.x -= dx;
+      mesh.position.z -= dz;
     }
     eye.y = 2.68 + 0.045 * sin(t * 1.9);
     cam.position.copy(eye);
@@ -368,6 +427,15 @@ export function createReef(sea, tiles, sunlight) {
         goal.y = T.MathUtils.clamp(goal.y, 1.5, 2.38);
       }
       if (t <= dt) mesh.position.copy(goal);
+      // Replenish the school ahead, out of sight in the fog.
+      else if (mesh.position.lengthSq() > 20 * 20) {
+        mesh.position.set(16 * sin(a), goal.y, 16 * cos(a));
+        if (dx || dz) {
+          const r = 16 / Math.hypot(dx, dz);
+          mesh.position.x = dx * r + 3 * sin(a);
+          mesh.position.z = dz * r + 3 * cos(a);
+        }
+      }
       delta.subVectors(goal, mesh.position);
       const face =
         visitor === mesh && t - visitTime < 4 && delta.length() < 0.3
@@ -394,11 +462,11 @@ export function createReef(sea, tiles, sunlight) {
       const p = (t * 0.24 + i * 0.618) % 1;
       const origin =
         i < 16 && visitor && t - visitTime < 4 ? visitor.position : null;
-      const [x, z] = clusters[Math.floor(i / 8)];
+      const [x, z] = clusters[Math.floor(i / 8) * 7];
       dummy.position.set(
-        (origin?.x ?? x) + 0.28 * sin(t + i * 5),
+        (origin?.x ?? x + patchGroup.position.x) + 0.28 * sin(t + i * 5),
         origin ? origin.y + p * 1.6 : 0.36 + p * 3.1,
-        (origin?.z ?? z) + 0.2 * cos(t * 0.8 + i),
+        (origin?.z ?? z + patchGroup.position.z) + 0.2 * cos(t * 0.8 + i),
       );
       dummy.scale.setScalar(0.02 + (0.046 * (i % 5)) / 5);
       dummy.rotation.set(0, 0, 0);

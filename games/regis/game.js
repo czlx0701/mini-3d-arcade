@@ -1414,7 +1414,7 @@ function place(o, dest) {
   o.rotation.y = 0;
 }
 function go(id, dest) {
-  if (diving) endDive();
+  if (diving || boating) leaveOcean();
   setCabin(false);
   stop();
   girl.rotation.x = 0;
@@ -1796,6 +1796,11 @@ function board(mode) {
   });
 }
 function use(i) {
+  if (boating && !diving) {
+    go(2);
+    beep();
+    return;
+  }
   if (diving) {
     endDive();
     return;
@@ -1855,13 +1860,75 @@ cam.position.set(0, 4.55, 7.54);
 const orbit = new CameraControls(cam);
 orbit.smoothTime = 0.16;
 import { createReef } from "./reef.js";
-const diveButton = $("#dive");
+import { createBoat } from "./voyage.js";
+import { createVoyage } from "./ocean.mjs";
+const journey = createVoyage(),
+  rowButton = $("#row"),
+  bearing = $("#bearing"),
+  distanceLabel = $("#range"),
+  diveButton = $("#dive");
+let boat,
+  boating = false,
+  firstBoat = false;
+function setBoatView() {
+  cabinButton.hidden = false;
+  cabinButton.textContent = firstBoat ? "船外视角" : "第一视角";
+}
+function boardBoat() {
+  stop();
+  stick.reset();
+  boat ??= createBoat({
+    journey,
+    girl,
+    feet,
+    structures,
+    palms,
+    sunlight,
+    tiles: refracted,
+    box,
+    ball,
+    cyl,
+    tube,
+    group,
+    pack,
+  });
+  boat.stop(!boating);
+  boating = true;
+  diving = false;
+  setCabin(true);
+  lookPitch = desiredPitch = 0;
+  setBoatView();
+  rowButton.hidden = true;
+  diveButton.hidden = false;
+  $("#distance").hidden = false;
+  act.hidden = false;
+  act.textContent = "🏖️ 返岸";
+  act.setAttribute("aria-label", "返回沙滩");
+  document.body.classList.add("boating");
+  composer?.setMainScene(boat.scene);
+  beep(465);
+}
+function leaveOcean() {
+  diving = boating = firstBoat = false;
+  $("#distance").hidden = true;
+  stick.reset();
+  setCabin(false);
+  composer?.setMainScene(scene);
+  document.body.classList.remove("diving", "boating");
+}
+rowButton.onclick = () => {
+  journey.reset();
+  boardBoat();
+};
 let reef,
   diving = false;
 function startDive() {
   stop();
   stick.reset();
-  reef ??= createReef(sea, refracted, sunlight);
+  if (!boating) journey.reset();
+  $("#distance").hidden = false;
+  rowButton.hidden = true;
+  reef ??= createReef(sea, refracted, sunlight, journey);
   reef.reset();
   diving = true;
   setCabin(true);
@@ -1875,15 +1942,13 @@ function startDive() {
   beep(385);
 }
 function endDive() {
-  diving = false;
-  stick.reset();
-  setCabin(false);
-  composer?.setMainScene(scene);
   document.body.classList.remove("diving");
+  if (boating || Math.hypot(journey.p.x, journey.p.z) > 9) boardBoat();
+  else leaveOcean();
   beep(680);
 }
 diveButton.onclick = () => {
-  if (pos.z < -24.4) startDive();
+  if (boating || pos.z < -24.4) startDive();
   else
     walk({ x: pos.x, z: -26.5 }, () => {
       if (pos.z < -24.4) startDive();
@@ -1897,7 +1962,13 @@ let cabin = false,
   desiredPitch = 0;
 function centreLook() {
   desiredYaw = ride === "train" ? pi / 2 : 0;
-  desiredPitch = diving ? -0.34 : ride === "train" ? -0.12 : -0.24;
+  desiredPitch = diving
+    ? -0.34
+    : boating
+      ? 0
+      : ride === "train"
+        ? -0.12
+        : -0.24;
 }
 function setCabin(value) {
   cabin = value;
@@ -1910,6 +1981,15 @@ function setCabin(value) {
   cabinButton.hidden = ride !== "train" && ride !== "kart";
 }
 cabinButton.onclick = () => {
+  if (boating) {
+    firstBoat = !firstBoat;
+    centreLook();
+    lookYaw = desiredYaw;
+    lookPitch = desiredPitch;
+    setBoatView();
+    beep();
+    return;
+  }
   setCabin(!cabin);
   beep(660);
 };
@@ -1920,7 +2000,7 @@ let drag = null,
   lastLength,
   lastYaw;
 $("#view").onclick = () => {
-  if (diving) {
+  if (diving || boating) {
     centreLook();
     return;
   }
@@ -2322,6 +2402,7 @@ function controls() {
   act.hidden =
     !!service || ride === "slide" || (!ride && (id < 0 || !!arrival));
   diveButton.hidden = !!ride || !!service || !!arrival || pos.z >= -16;
+  rowButton.hidden = diveButton.hidden;
   boost.hidden = ride !== "kart";
   auto.hidden = ride !== "kart" || !physics;
   zone.hidden = !!service || (!!ride && (ride !== "kart" || !physics));
@@ -2355,16 +2436,29 @@ const sight = new T.Ray(),
   crossing = new T.Vector3();
 function update(dt) {
   // Finishing the beach walk can switch scenes in this very frame.
-  if (!diving) move(dt);
-  if (diving) {
-    const fov = cam.aspect < 1 ? 91 : 68;
+  if (!diving && !boating) move(dt);
+  if (diving || boating) {
+    const fov = diving ? (cam.aspect < 1 ? 91 : 68) : firstBoat ? 74 : 55;
     if (cam.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
     }
     lookYaw = T.MathUtils.damp(lookYaw, desiredYaw, 17, dt);
     lookPitch = T.MathUtils.damp(lookPitch, desiredPitch, 17, dt);
-    reef.swim(cam, dt, stick.direction(lookYaw), lookYaw, lookPitch);
+    const input = stick.direction(!diving && firstBoat ? 0 : lookYaw);
+    if (diving) reef.swim(cam, dt, input, lookYaw, lookPitch);
+    else boat.update(cam, dt, input, lookYaw, lookPitch, firstBoat);
+    const range = Math.round(Math.hypot(journey.p.x, journey.p.z));
+    const label = "距起点 " + range + " m";
+    if (distanceLabel.textContent !== label) distanceLabel.textContent = label;
+    bearing.hidden = range < 4;
+    if (range >= 4) {
+      const angle =
+        Math.atan2(-journey.p.x, journey.p.z) +
+        lookYaw +
+        (!diving && firstBoat ? boat.heading : 0);
+      bearing.style.transform = "rotate(" + angle + "rad)";
+    }
     return;
   }
   animatePeople(time, walking, ride, elapsed, float.visible);
@@ -2487,8 +2581,9 @@ renderer.setAnimationLoop((ms) => {
   if (!dialog.open) {
     time += dt;
     update(dt);
-    if (!diving) projectShadows(pos, enhanced);
+    if (!diving && !boating) projectShadows(pos, enhanced);
     if (enhanced) composer.render(dt);
-    else renderer.render(diving ? reef.scene : scene, cam);
+    else
+      renderer.render(diving ? reef.scene : boating ? boat.scene : scene, cam);
   }
 });

@@ -83,6 +83,7 @@
         0 5px #db872f,
         0 7px 12px #26384c50;
     }
+    #row,
     #dive {
       position: fixed;
       right: 6%;
@@ -95,6 +96,31 @@
       border-radius: 23px;
       font: bold 15px system-ui;
     }
+    #row {
+      right: calc(6% + 84px);
+      background: linear-gradient(#ffa340, #ca531e);
+    }
+    #bearing:not([hidden]) {
+      display: inline-block;
+      font-size: 17px;
+      color: #fff390;
+      margin-right: 6px;
+    }
+    #distance {
+      position: fixed;
+      top: 75px;
+      right: max(14px, env(safe-area-inset-right));
+      border-radius: 20px;
+      background: #063f5ebd;
+      color: white;
+      font: 600 13px system-ui;
+      padding: 6px 12px;
+      pointer-events: none;
+    }
+    body.boating #act {
+      font: bold 16px system-ui;
+    }
+    #row span,
     #dive span {
       font-size: 26px;
       line-height: 1.12;
@@ -220,6 +246,10 @@
   <a id="home" aria-label="回游戏厅" href="../../"
     ><svg viewBox="0 0 24 24"><path d="M3 11L12 3l9 8v10h-6v-7H9v7H3z" /></svg
   ></a>
+  <div id="distance" hidden>
+    <span id="bearing" hidden>↑</span><output id="range"></output>
+  </div>
+  <button id="row" aria-label="划船" hidden><span>🚣</span>划船</button>
   <button id="dive" aria-label="浮潜" hidden><span>🤿</span>浮潜</button>
   <button id="cabin" hidden>第一视角</button>
   <nav>
