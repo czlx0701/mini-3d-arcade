@@ -60,9 +60,10 @@ export function section(i) {
   return (offset, y) => [x - Math.sin(a) * offset, y, z - Math.cos(a) * offset];
 }
 
-export function buildTrack(T, parent, white, red) {
+export function buildTrack(T, parent, white, red, material) {
   const vertices = [],
     colors = [],
+    uvs = [],
     indices = [];
   for (let i = 0; i < count; i++) {
     const a = section(i),
@@ -70,11 +71,16 @@ export function buildTrack(T, parent, white, red) {
     function band(color, u, y, v, h) {
       const k = vertices.length / 3;
       vertices.push(...a(u, y), ...b(u, y), ...b(v, h), ...a(v, h));
+      const s = (i * 32) / count,
+        t = ((i + 1) * 32) / count;
+      const r = 0.5 + u / 3.12,
+        q = 0.5 + v / 3.12;
+      uvs.push(s, r, t, r, t, q, s, q);
       const rgb = new T.Color(color).toArray();
       colors.push(...rgb, ...rgb, ...rgb, ...rgb);
       indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
-    band(0x566276, -1.56, 0.025, 1.56, 0.025);
+    band(0x657084, -1.56, 0.025, 1.56, 0.025);
     if (i % 8 < 4) band(white, -0.05, 0.04, 0.05, 0.04);
     for (const start of [-1.84, 1.56]) {
       const c = i % 4 < 2 ? red : white;
@@ -86,12 +92,10 @@ export function buildTrack(T, parent, white, red) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const track = new T.Mesh(
-    geometry,
-    new T.MeshStandardMaterial({ vertexColors: true }),
-  );
+  const track = new T.Mesh(geometry, material);
   track.receiveShadow = true;
   parent.add(track);
 }

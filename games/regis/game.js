@@ -1,3 +1,11 @@
+import {
+  sky,
+  reflections,
+  asphalt,
+  sand,
+  timber,
+  movingShadows,
+} from "./daylight.js";
 import { createTurtle } from "./turtle.mjs";
 import { world, distance } from "./walk.mjs";
 const nav = world();
@@ -11,22 +19,27 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
-scene.fog = new T.FogExp2(0xc3f5ff, 0.018);
-const sun = new T.DirectionalLight(0xffefd4, 2.65);
-sun.position.set(-22, 39, 17);
+scene.fog = new T.FogExp2(0xc1e7f6, 0.014);
+const sun = new T.DirectionalLight(0xffebcc, 2.98);
+const sunlight = new T.Vector3(-19, 34, -25).normalize();
+sun.target.position.set(-11, 0, 4);
+sun.position.copy(sun.target.position).addScaledVector(sunlight, 94);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
-  left: -70,
-  right: 44,
-  top: 43,
-  bottom: -65,
-  far: 110,
+  left: -68,
+  right: 68,
+  top: 59,
+  bottom: -59,
+  near: 8,
+  far: 185,
 });
+sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.normalBias = 0.036;
-sun.shadow.intensity = 0.8;
-const sunlight = sun.position.clone().normalize();
-scene.add(sun, new T.HemisphereLight(0xe3f5ff, 0xffdfbf, 1.93));
+sun.shadow.normalBias = 0.029;
+sun.shadow.bias = -0.00009;
+sun.shadow.intensity = 0.86;
+scene.add(sun, sun.target, new T.HemisphereLight(0xe1f2ff, 0xffe2c9, 1.94));
+sky(scene, sunlight);
 const pi = Math.PI,
   { sin, cos } = Math,
   white = 0xfff9ea,
@@ -132,17 +145,26 @@ const travertine = tileTexture((ctx, n) => {
   }
 });
 const lawn = tileTexture((ctx, n) => {
-  ctx.fillStyle = "#85c856";
+  ctx.fillStyle = "#78b652";
   ctx.fillRect(0, 0, n, n);
   for (let i = 0; i < 2000; i++) {
     let x = rand() * n,
       y = rand() * n;
-    ctx.fillStyle = ["#d8fa6650", "#38944244", "#b3de4b55"][i % 3];
+    ctx.fillStyle = ["#d8fa6630", "#28824240", "#b3de4b38"][i % 3];
     ctx.beginPath();
     ctx.ellipse(x, y, rand() * 13 + 1, rand() * 4 + 2, rand(), 0, pi * 2);
     ctx.fill();
   }
+  const grassSeed = seed;
+  const blades = ctx.getImageData(0, 0, n, n);
+  for (let i = 0; i < blades.data.length; i += 4) {
+    const f = 1 + 0.28 * (rand() - 0.5);
+    for (let j = 0; j < 3; j++) blades.data[i + j] *= f;
+  }
+  ctx.putImageData(blades, 0, 0);
+  seed = grassSeed;
 });
+const receivers = [];
 function surface(x, z, w, d, map, h, repeat) {
   const tex = map.clone();
   tex.repeat.set(w / repeat, d / repeat);
@@ -152,18 +174,35 @@ function surface(x, z, w, d, map, h, repeat) {
       new T.PlaneGeometry(w, d),
       new T.MeshStandardMaterial({
         map: tex,
-        roughness: map === lawn ? 1 : 0.68,
+        roughness: map === lawn ? 1 : 0.63,
+        bumpMap: tex,
+        bumpScale: map === lawn ? 0.44 : 0.24,
       }),
     ),
     x,
     h,
     z,
   );
+  receivers.push(m.material);
   m.rotation.x = -pi / 2;
   m.receiveShadow = true;
 }
 surface(-12, 16, 116, 70, lawn, -0.06, 8);
-road(0, -20, 88, 9, 0xffe19d, -0.04);
+const beach = sand();
+const strand = put(
+  land,
+  new T.Mesh(new T.PlaneGeometry(88, 9), beach),
+  0,
+  -0.04,
+  -20,
+);
+strand.rotation.x = -pi / 2;
+strand.receiveShadow = true;
+// Plane UVs run towards the sea. Put the dark, reflective strip there.
+for (const map of [beach.map, beach.roughnessMap]) {
+  map.repeat.y = -1;
+  map.offset.y = 1;
+}
 surface(0, 8, 6, 51, travertine, 0, 6);
 surface(0, 1, 88, 5, travertine, 0.002, 6);
 surface(0, 30, 88, 6, travertine, 0.002, 6);
@@ -197,22 +236,6 @@ function shade(p, x, y, z, w, d) {
   m.rotation.x = -pi / 2;
   m.scale.set(w, d, 1);
   return m;
-}
-
-for (let i = 0; i < 17; i++) {
-  let x = rand() * 150 - 75,
-    z = -55 - rand() * 30;
-  for (let j = 0; j < 5; j++)
-    ball(
-      land,
-      white,
-      x + j * 2,
-      7 + (12 * (i % 4)) / 4 + rand(),
-      z,
-      3,
-      1 + rand(),
-      2,
-    );
 }
 
 // Distant headlands descend to a narrow belt of pale sand.
@@ -566,7 +589,8 @@ for (const [x, z, color, turn] of [
       );
 }
 import { buildTrack, point, heading, lapLength } from "./track.js";
-buildTrack(T, scene, white, red);
+const paving = asphalt();
+buildTrack(T, scene, white, red, paving);
 for (let i = 0; i < 10; i++)
   for (let j = 0; j < 2; j++)
     box(
@@ -874,34 +898,42 @@ const shadows = [girl, ...pets].map(() =>
   shade(scene, 0, 0.014, 0, 1.87, 1.26),
 );
 import { buildCoast } from "./water.js";
-const { loungers, parasols, float, sea, lifeBelt, slide, animateWater } =
-  buildCoast({
-    sunlight,
-    T,
-    scene,
-    group,
-    put,
-    nav,
-    box,
-    mesh,
-    ball,
-    cyl,
-    ring,
-    tube,
-    land,
-    pi,
-    cos,
-    sin,
-    white,
-    red,
-    gold,
-    teal,
-    ink,
-    wood,
-    pink,
-    road,
-    steam,
-  });
+const {
+  refracted,
+  loungers,
+  parasols,
+  float,
+  sea,
+  lifeBelt,
+  slide,
+  animateWater,
+} = buildCoast({
+  sunlight,
+  T,
+  scene,
+  group,
+  put,
+  nav,
+  box,
+  mesh,
+  ball,
+  cyl,
+  ring,
+  tube,
+  land,
+  pi,
+  cos,
+  sin,
+  white,
+  red,
+  gold,
+  teal,
+  ink,
+  wood,
+  pink,
+  road,
+  steam,
+});
 // The attendants carry a serving tray or a stack of folded towels.
 const staff = [];
 function towel(p, c, x, y, z) {
@@ -1042,7 +1074,8 @@ batches.clear();
 
 // Combine opaque parts in the local coordinates of each rigid joint.
 // Keep animated children independent so picking, culling and posing still work.
-const finishes = new Map();
+const finishes = new Map(),
+  grain = timber();
 function pack(root) {
   const parts = [];
   function collect(node) {
@@ -1068,20 +1101,22 @@ function pack(root) {
   const vehicle = root === kart || cars.includes(root);
   function finish(m) {
     const c = m.material.color.getHex();
-    if (c === brass || c === 0xd49240 || c === 0xc6873c) return "brass";
+    if (c === brass || c === gold || c === 0xd49240 || c === 0xc6873c)
+      return "brass";
     if (c === rubber) return "tyre";
+    if (c === 0xbb6333 || c === 0x703925 || c === wood) return "wood";
     if (vehicle) return "paint";
     if (c === 0x356476 || c === 0x7cadac) return "glass";
-    if (c === 0x703925 || c === wood) return "wood";
+
     if (root === slide || root === float) return "plastic";
     if (parasols.includes(root)) return "canvas";
     return "matte";
   }
   const properties = {
-    brass: [0.29, 0.56],
+    brass: [0.26, 0.78],
     tyre: [0.96, 0],
-    paint: [0.28, 0.12],
-    glass: [0.19, 0.2],
+    paint: [0.29, 0.18],
+    glass: [0.12, 0.42],
     wood: [0.54, 0],
     plastic: [0.34, 0],
     canvas: [0.94, 0],
@@ -1101,6 +1136,9 @@ function pack(root) {
   );
   const indices = [],
     xyz = new T.BufferAttribute(new Float32Array(3 * count), 3),
+    uv = groups.has("wood")
+      ? new T.BufferAttribute(new Float32Array(2 * count), 2)
+      : null,
     normals = new T.BufferAttribute(new Float32Array(3 * count), 3),
     palette = new T.BufferAttribute(new Float32Array(3 * count), 3);
   let offset = 0;
@@ -1117,6 +1155,8 @@ function pack(root) {
       for (let i = 0; i < position.count; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(matrix);
         xyz.setXYZ(offset + i, v.x, v.y, v.z);
+        if (key === "wood")
+          uv.setXY(offset + i, (v.x + v.z) * 0.46, v.y * 0.22 + v.z * 0.16);
         v.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
         normals.setXYZ(offset + i, v.x, v.y, v.z);
         if (color) v.fromBufferAttribute(color, i);
@@ -1133,16 +1173,29 @@ function pack(root) {
     if (!finishes.has(key))
       finishes.set(
         key,
-        new T.MeshStandardMaterial({
-          vertexColors: true,
-          roughness,
-          metalness,
-          side: T.DoubleSide,
-        }),
+        key === "paint"
+          ? new T.MeshPhysicalMaterial({
+              vertexColors: true,
+              roughness,
+              metalness,
+              side: T.DoubleSide,
+              clearcoat: 0.58,
+              clearcoatRoughness: 0.21,
+            })
+          : new T.MeshStandardMaterial({
+              ...(key === "wood"
+                ? { map: grain, bumpMap: grain, bumpScale: 0.14 }
+                : {}),
+              vertexColors: true,
+              roughness,
+              metalness,
+              side: T.DoubleSide,
+            }),
       );
     g.addGroup(start, indices.length - start, materials.length);
     materials.push(finishes.get(key));
   }
+  if (uv) g.setAttribute("uv", uv);
   g.setAttribute("position", xyz);
   g.setAttribute("normal", normals);
   g.setAttribute("color", palette);
@@ -1177,6 +1230,23 @@ for (const root of [
 ])
   pack(root);
 
+// Capture the unobstructed resort before camera cutaways start hiding props.
+reflections(renderer, scene, finishes, beach, [
+  girl,
+  ...pets,
+  ...cars,
+  kart,
+  ...steam,
+  float,
+  ...shadows,
+]);
+const projectShadows = movingShadows(
+  renderer,
+  scene,
+  sunlight,
+  [girl, ...pets, kart, ...cars, ...staff.map((h) => h.p)],
+  [paving, beach, ...receivers],
+);
 const places = [
   ["🚂", "椰林车站", 0, 6, "坐小火车"],
   ["🏊", "儿童泳池", 9.7, -1.1, "玩滑梯"],
@@ -1344,6 +1414,7 @@ function place(o, dest) {
   o.rotation.y = 0;
 }
 function go(id, dest) {
+  if (diving) endDive();
   setCabin(false);
   stop();
   girl.rotation.x = 0;
@@ -1725,6 +1796,10 @@ function board(mode) {
   });
 }
 function use(i) {
+  if (diving) {
+    endDive();
+    return;
+  }
   if (service) return;
   beep();
   if (ride === "rest") return standUp();
@@ -1779,6 +1854,41 @@ cam.position.set(0, 4.55, 7.54);
 // Keep tap detection on the canvas. Controls handles damping and orbit math.
 const orbit = new CameraControls(cam);
 orbit.smoothTime = 0.16;
+import { createReef } from "./reef.js";
+const diveButton = $("#dive");
+let reef,
+  diving = false;
+function startDive() {
+  stop();
+  stick.reset();
+  reef ??= createReef(sea, refracted, sunlight);
+  reef.reset();
+  diving = true;
+  setCabin(true);
+  lookPitch = desiredPitch = -0.34;
+  diveButton.hidden = true;
+  act.hidden = false;
+  act.textContent = "↑ 上浮";
+  act.setAttribute("aria-label", "浮出水面");
+  composer?.setMainScene(reef.scene);
+  document.body.classList.add("diving");
+  beep(385);
+}
+function endDive() {
+  diving = false;
+  stick.reset();
+  setCabin(false);
+  composer?.setMainScene(scene);
+  document.body.classList.remove("diving");
+  beep(680);
+}
+diveButton.onclick = () => {
+  if (pos.z < -24.4) startDive();
+  else
+    walk({ x: pos.x, z: -26.5 }, () => {
+      if (pos.z < -24.4) startDive();
+    });
+};
 const cabinButton = $("#cabin");
 let cabin = false,
   lookYaw = 0,
@@ -1787,7 +1897,7 @@ let cabin = false,
   desiredPitch = 0;
 function centreLook() {
   desiredYaw = ride === "train" ? pi / 2 : 0;
-  desiredPitch = ride === "train" ? -0.12 : -0.24;
+  desiredPitch = diving ? -0.34 : ride === "train" ? -0.12 : -0.24;
 }
 function setCabin(value) {
   cabin = value;
@@ -1810,6 +1920,10 @@ let drag = null,
   lastLength,
   lastYaw;
 $("#view").onclick = () => {
+  if (diving) {
+    centreLook();
+    return;
+  }
   if (cabin) {
     setCabin(false);
     beep(660);
@@ -1854,7 +1968,17 @@ canvas.onpointerup = (e) => {
   const tap =
     !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 9;
   drag = null;
-  if (tap && cabin) centreLook();
+  if (tap && diving) {
+    ray.setFromCamera(
+      {
+        x: (2 * e.clientX) / innerWidth - 1,
+        y: 1 - (2 * e.clientY) / innerHeight,
+      },
+      cam,
+    );
+    if (reef.tap(ray)) beep(825);
+    else centreLook();
+  } else if (tap && cabin) centreLook();
   else if (tap && e.isPrimary) pick(e);
 };
 function pick(e) {
@@ -2104,11 +2228,13 @@ function updatePets(dt) {
   shadows.forEach((m, i) => {
     let o = actors[i];
     m.position.copy(o.position);
-    const offset = i ? 0.46 : 0.73;
+    const offset = enhanced ? 0.04 : i ? 0.36 : 0.52;
     m.position.addScaledVector(sunlight, -offset / sunlight.y);
     m.rotation.z = Math.atan2(sunlight.z, -sunlight.x);
-    m.scale.x = i ? 2.2 : 2.65;
+    m.scale.x = enhanced ? 1.32 : i ? 2.2 : 2.65;
+    m.scale.y = enhanced ? 0.92 : 1.26;
     m.position.y = o.position.z < -15.5 ? -0.032 : 0.014;
+    if (o.position.x < -4 && o.position.z > 3) m.position.y = 0.053;
     m.visible = o.visible && !ride && !wet(o.position);
   });
 }
@@ -2195,6 +2321,7 @@ function controls() {
   active = id;
   act.hidden =
     !!service || ride === "slide" || (!ride && (id < 0 || !!arrival));
+  diveButton.hidden = !!ride || !!service || !!arrival || pos.z >= -16;
   boost.hidden = ride !== "kart";
   auto.hidden = ride !== "kart" || !physics;
   zone.hidden = !!service || (!!ride && (ride !== "kart" || !physics));
@@ -2227,7 +2354,19 @@ const sight = new T.Ray(),
   bounds = new T.Box3(),
   crossing = new T.Vector3();
 function update(dt) {
-  move(dt);
+  // Finishing the beach walk can switch scenes in this very frame.
+  if (!diving) move(dt);
+  if (diving) {
+    const fov = cam.aspect < 1 ? 91 : 68;
+    if (cam.fov !== fov) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    lookYaw = T.MathUtils.damp(lookYaw, desiredYaw, 17, dt);
+    lookPitch = T.MathUtils.damp(lookPitch, desiredPitch, 17, dt);
+    reef.swim(cam, dt, stick.direction(lookYaw), lookYaw, lookPitch);
+    return;
+  }
   animatePeople(time, walking, ride, elapsed, float.visible);
   jets.scale.y =
     1 +
@@ -2348,7 +2487,8 @@ renderer.setAnimationLoop((ms) => {
   if (!dialog.open) {
     time += dt;
     update(dt);
+    if (!diving) projectShadows(pos, enhanced);
     if (enhanced) composer.render(dt);
-    else renderer.render(scene, cam);
+    else renderer.render(diving ? reef.scene : scene, cam);
   }
 });

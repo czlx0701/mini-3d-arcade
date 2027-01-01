@@ -101,7 +101,8 @@ export function buildCoast({
    float t=clock;
    vec2 p=world.xz;
    float d=length(world-cameraPosition);
-   vec2 uv=p*vec2(.077,.105);
+   vec2 drift=vec2(sin(.65*p.y+.47*t)+cos(.41*p.x+.23*t),sin(.49*p.x+.41*t)+cos(.72*p.y-.18*t));
+   vec2 uv=p*vec2(.077,.105)+drift*.024;
    vec2 wobble=.012*vec2(sin(p.y*2.7+t)+cos(p.x*1.6-t*.6),sin(p.x*2.3+t*.65)+sin(p.y*3.2-t));
    vec3 a=texture2D(tiles,uv+wobble+vec2(.012,-.006)*t).rgb;
    vec3 b=texture2D(tiles,uv.yx-wobble+vec2(.01,.003)*t).rgb;
@@ -119,8 +120,8 @@ export function buildCoast({
    #else
    float coast=-p.y-24.09+.23*sin(p.x*1.3)+.19*sin(.63*p.x+1.4*t)+.138*cos(2.7*p.x-.7*t)+.22*sin(t);
    if(coast<0.)discard;
-   col=mix(vec3(.055,.90,.76),vec3(.005,.52,.79),smoothstep(.15,9.,coast));
-   col=mix(col,vec3(.014,.31,.70),smoothstep(8.,28.,coast));
+   col=mix(vec3(.046,.79,.69),vec3(.004,.39,.6),smoothstep(.15,9.,coast));
+   col=mix(col,vec3(.009,.16,.39),smoothstep(8.,28.,coast));
    col=mix(col,vec3(.59,.98,.88),1.-smoothstep(.1,1.68,coast));
    float foam=1.-smoothstep(.05,.23,coast-.21*b.g);
    float breaker=abs(coast-1.83-.4*sin(t+p.x*.5)-.54*a.g);
@@ -128,13 +129,19 @@ export function buildCoast({
    col=mix(col,vec3(.95,1.,1.),clamp(foam,0.,1.));
    light*=1.-smoothstep(3.,11.,coast);
    #endif
-   float sparkle=texture2D(tiles,p*vec2(.049,.51)+wobble+vec2(.029,.043)*t).g;
+   float sparkle=texture2D(tiles,p*vec2(.049,.51)+wobble+drift*.067+vec2(.029,.043)*t).g;
    col+=light*vec3(.26,.31,.32)+.018*(a.g+b.g);
-   vec3 normal=normalize(vec3(wobble.x*8.,1.,wobble.y*8.));
+   vec2 slope=drift*.035+(a.gb-b.bg)*.19+wobble*4.;
+   slope*=1.-.83*smoothstep(9.,52.,d);
+   vec3 normal=normalize(vec3(slope.x,1.,slope.y));
    vec3 eye=normalize(cameraPosition-world);
-   float glint=pow(max(dot(reflect(-sunlight,normal),eye),0.),24.);
-   col+=vec3(1.,.94,.81)*(.12+glint)*smoothstep(.53,.84,sparkle+.11*a.b);
-   col=mix(col,vec3(.65,.89,1.),.28*pow(1.-clamp(dot(eye,normal),0.,1.),4.));
+   float alignment=max(dot(reflect(-sunlight,normal),eye),0.);
+   float glint=pow(alignment,18.);
+   col+=vec3(1.,.87,.59)*(.16*glint+1.4*pow(alignment,150.));
+   col+=vec3(1.,.94,.81)*(.075+glint)*smoothstep(.53,.84,sparkle+.11*a.b);
+   float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),4.);
+   vec3 sky=mix(vec3(.68,.885,.96),vec3(.055,.39,.83),1.-exp(-max(0.,reflect(-eye,normal).y)*4.5));
+   col=mix(col,sky,.41*fresnel);
    col=mix(col,vec3(.545,.91,1.),1.-exp(-.00027*d*d));
    gl_FragColor=vec4(col,1.);
    #include <colorspace_fragment>
@@ -536,5 +543,14 @@ export function buildCoast({
     }
   }
 
-  return { loungers, parasols, float, sea, lifeBelt, slide, animateWater };
+  return {
+    refracted,
+    loungers,
+    parasols,
+    float,
+    sea,
+    lifeBelt,
+    slide,
+    animateWater,
+  };
 }
