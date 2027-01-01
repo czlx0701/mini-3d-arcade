@@ -1,17 +1,63 @@
-// Use the same cross-section on both sides of every colour seam.
-// Adjacent coplanar boxes used to fight for depth, especially in tight turns.
-export function oval(t) {
-  return [-16 + 10 * Math.cos(t), 11 + 4.8 * Math.sin(t)];
+// Metres from the start stripe. Sample once at equal distances so vehicle
+// speed, painted markings and Rapier barriers all follow the same line.
+const samples = [{ x: -16, z: 6, d: 0 }];
+function segment(distance, fn) {
+  const n = Math.ceil(distance * 32);
+  for (let i = 1; i <= n; i++) {
+    const [x, z] = fn(i / n);
+    const prev = samples.at(-1);
+    samples.push({ x, z, d: prev.d + Math.hypot(x - prev.x, z - prev.z) });
+  }
 }
-
-export const count = 200;
+const wave = (t) => 3.35 * Math.sin(Math.PI * t) ** 2;
+const pi = Math.PI;
+// Start straight, east hairpin and the first half of the chicane.
+segment(5, (t) => [-16 + 5 * t, 6]);
+segment(5 * pi, (t) => [-11 + 5 * Math.sin(pi * t), 11 - 5 * Math.cos(pi * t)]);
+segment(16, (t) => [-11 - 15.5 * t, 16 - wave(t)]);
+segment(5, (t) => [-26.5 - 5 * t, 16]);
+// Turn south around the restaurants and loop through the palm garden.
+segment(5 * pi, (t) => [
+  -31.5 - 10 * Math.sin((pi * t) / 2),
+  26 - 10 * Math.cos((pi * t) / 2),
+]);
+segment(9 * pi, (t) => [
+  -50.5 + 9 * Math.cos(pi * t),
+  26 + 9 * Math.sin(pi * t),
+]);
+segment(10, (t) => [-59.5, 26 - 10 * t]);
+segment(5 * pi, (t) => [
+  -49.5 - 10 * Math.cos((pi * t) / 2),
+  16 - 10 * Math.sin((pi * t) / 2),
+]);
+segment(18, (t) => [-49.5 + 18 * t, 6]);
+segment(16, (t) => [-31.5 + 15.5 * t, 6 + wave(t)]);
+export const lapLength = samples.at(-1).d;
+export const count = 800;
+export function point(distance) {
+  const d = ((distance % lapLength) + lapLength) % lapLength;
+  let lo = 0,
+    hi = samples.length - 1;
+  while (hi - lo > 1) {
+    const i = (lo + hi) >> 1;
+    if (samples[i].d <= d) lo = i;
+    else hi = i;
+  }
+  const a = samples[lo],
+    b = samples[hi],
+    f = (d - a.d) / (b.d - a.d);
+  return [a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f];
+}
+export function heading(distance, span = 0.12) {
+  const [x, z] = point(distance - span),
+    [u, v] = point(distance + span);
+  return -Math.atan2(v - z, u - x);
+}
 export function section(i) {
-  const t = ((i % count) * Math.PI * 2) / count;
-  const [x, z] = oval(t);
-  const nx = 4.8 * Math.cos(t),
-    nz = 10 * Math.sin(t);
-  const length = Math.hypot(nx, nz);
-  return (d, y) => [x + (nx / length) * d, y, z + (nz / length) * d];
+  const d = ((i % count) * lapLength) / count,
+    [x, z] = point(d),
+    a = heading(d);
+  return (offset, y) => [x - Math.sin(a) * offset, y, z - Math.cos(a) * offset];
 }
 
 export function buildTrack(T, parent, white, red) {

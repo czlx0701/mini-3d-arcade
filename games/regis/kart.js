@@ -1,5 +1,5 @@
 import R from "./vendor/rapier.mjs";
-import { section, count, oval } from "./track.js";
+import { section, count, point, lapLength } from "./track.js";
 
 // The circuit is flat. Rapier Y corresponds to the resort's Z axis.
 export async function createKart() {
@@ -33,7 +33,7 @@ export async function createKart() {
     car.setTranslation({ x, y: z }, true);
     car.setLinvel({ x: 0, y: 0 }, true);
   }
-  function advance(dt, input, fast) {
+  function advance(dt, input, fast, cabin = false) {
     carry += Math.min(dt, 0.08);
     let impact = 0;
     while (carry >= step) {
@@ -41,13 +41,22 @@ export async function createKart() {
       const velocity = car.linvel();
       const speed = fast ? 14 : 8;
       const blend = 1 - Math.exp(-step * (input ? 10 : 19));
-      const x = velocity.x + ((input?.x || 0) * speed - velocity.x) * blend;
-      const y = velocity.y + ((input?.z || 0) * speed - velocity.y) * blend;
+      // Steering is relative to the chassis, independent of the passenger's gaze.
+      let dx = input?.x || 0,
+        dz = input?.z || 0;
+      if (cabin) {
+        angle -= dx * step * (fast ? 3.25 : 2.35);
+        const throttle = -dz;
+        dx = throttle * Math.cos(angle);
+        dz = -throttle * Math.sin(angle);
+      }
+      const x = velocity.x + (dx * speed - velocity.x) * blend;
+      const y = velocity.y + (dz * speed - velocity.y) * blend;
       car.setLinvel({ x, y }, true);
       world.step();
       const v = car.linvel();
       impact = Math.max(impact, Math.hypot(v.x - x, v.y - y));
-      if (Math.hypot(v.x, v.y) > 0.3) {
+      if (!cabin && Math.hypot(v.x, v.y) > 0.3) {
         const delta = -Math.atan2(v.y, v.x) - angle;
         angle +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) *
@@ -65,8 +74,8 @@ export function nearestPhase(x, z) {
   let best = Infinity,
     phase = 0;
   for (let i = 0; i < count; i++) {
-    const t = (i * 2 * Math.PI) / count;
-    const [u, v] = oval(t);
+    const t = (i * lapLength) / count;
+    const [u, v] = point(t);
     const d = (u - x) ** 2 + (v - z) ** 2;
     if (d < best) {
       best = d;

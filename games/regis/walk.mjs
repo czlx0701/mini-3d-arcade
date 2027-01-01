@@ -3,15 +3,27 @@ export const gap = 1.58;
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export function world() {
   const walls = [],
-    W = 157,
-    H = 135,
+    W = 207,
+    H = 145,
     grid = new Uint8Array(W * H);
-  const point = (i) => ({ x: (i % W) / 2 - 39, z: Math.floor(i / W) / 2 - 34 });
+  const point = (i) => ({ x: (i % W) / 2 - 64, z: Math.floor(i / W) / 2 - 34 });
+  block(-53, -17, 26.58, 36.58);
+  block(0, 36.5, 76.58, 5.58);
   function block(x, z, width, depth) {
     walls.push({ x, z, w: width / 2 + 0.71, d: depth / 2 + 0.71 });
   }
+  function outside(p) {
+    return (
+      p.x < -64 ||
+      p.x > 39 ||
+      p.z < -34 ||
+      p.z > 38 ||
+      (p.x < -39 && p.z < 2) ||
+      (p.z > 33 && p.x > -39)
+    );
+  }
   function open(p, others = []) {
-    if (Math.abs(p.x) > 39 || p.z < -34 || p.z > 33) return false;
+    if (outside(p)) return false;
     for (const b of walls)
       if (Math.abs(p.x - b.x) < b.w && Math.abs(p.z - b.z) < b.d) return false;
     return others.every((o) => distance(o, p) >= gap);
@@ -23,7 +35,7 @@ export function world() {
     // Slab intersection on the whole segment prevents tunnelling on slow frames.
     const dx = b.x - a.x,
       dz = b.z - a.z;
-    if (Math.abs(b.x) > 39 || b.z < -34 || b.z > 33) return false;
+    if (outside(b)) return false;
     for (const r of walls) {
       if (
         Math.max(a.x, b.x) <= r.x - r.w ||

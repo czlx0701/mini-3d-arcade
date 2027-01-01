@@ -16,10 +16,10 @@ const sun = new T.DirectionalLight(0xffefd4, 2.65);
 sun.position.set(-22, 39, 17);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
-  left: -44,
+  left: -70,
   right: 44,
   top: 43,
-  bottom: -43,
+  bottom: -65,
   far: 110,
 });
 sun.shadow.mapSize.set(2048, 2048);
@@ -162,7 +162,7 @@ function surface(x, z, w, d, map, h, repeat) {
   m.rotation.x = -pi / 2;
   m.receiveShadow = true;
 }
-surface(0, 10, 88, 58, lawn, -0.06, 8);
+surface(-12, 16, 116, 70, lawn, -0.06, 8);
 road(0, -20, 88, 9, 0xffe19d, -0.04);
 surface(0, 8, 6, 51, travertine, 0, 6);
 surface(0, 1, 88, 5, travertine, 0.002, 6);
@@ -237,7 +237,7 @@ for (let side of [-1, 1]) {
   }
   for (let i = 0; i < 18; i++) {
     let z = 34 - i * 3.25,
-      x = side * (44 + rand() * 2);
+      x = side * ((side < 0 && z >= -1 ? 68 : 44) + rand() * 2);
     ball(
       land,
       i % 2 ? 0x2f9855 : 0x40b253,
@@ -249,7 +249,8 @@ for (let side of [-1, 1]) {
       4,
     );
   }
-  for (let z of [-9, 3, 15, 28]) palmBorder(side * 42, z);
+  for (let z of [-9, 3, 15, 28])
+    palmBorder(side * (side < 0 && z > 0 ? 66 : 42), z);
 }
 function palmBorder(x, z) {
   cyl(land, wood, x, 2.71, z, 0.331, 6, 0.239);
@@ -465,7 +466,7 @@ for (let s of [-1, 1]) {
     [8, -13.4, 0.89],
     [20, -13.5, 1],
     [32, -12.6, 1.2],
-    [36, 7, 1],
+    [36, s < 0 ? 11 : 7, 1],
     [s < 0 ? 6 : 6.5, s < 0 ? 19.7 : 20.6, 1],
     [16, 23, 1.3],
   ])
@@ -508,7 +509,63 @@ const { structures, jets } = buildResort({
   wood,
   pink,
 });
-import { buildTrack, oval } from "./track.js";
+// The west loop frames a palm garden. Leave the full kerb width clear.
+for (const [x, z, k] of [
+  [-51, 24, 1.3],
+  [-48, 27, 0.86],
+  [-54, 21, 1],
+  [-45, 15, 1.1],
+  [-53, 12, 0.84],
+  [-46, 1, 1.14],
+  [-56, 2, 1.32],
+  [-63, 21, 1],
+])
+  palm(x, z, k);
+for (let i = 0; i < 36; i++) {
+  const a = (i * pi) / 18;
+  bush(-50.5 + 5.1 * cos(a), 23 + 7.1 * sin(a));
+}
+for (let i = 0; i < 16; i++) {
+  const x = -66 + 1.75 * i;
+  bush(x, 39.6);
+  ball(land, i % 2 ? 0x309764 : 0x56b35c, x, -0.3, 43, 3, 2 + sin(i), 3);
+}
+for (const [x, z, color, turn] of [
+  [-13.5, 6, teal, 0],
+  [-59.5, 20, 0xf46552, pi / 2],
+  [-40, 6, 0x198fbd, 0],
+]) {
+  const gate = group(land, x, 0, z);
+  gate.rotation.y = turn;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++)
+      cyl(
+        gate,
+        i % 2 ? white : color,
+        0,
+        0.32 + 0.62 * i,
+        s * 2.23,
+        0.118,
+        0.62,
+      );
+    ball(gate, gold, 0, 3.98, s * 2.23, 0.19);
+    nav.block(x + s * 2.23 * sin(turn), z + s * 2.23 * cos(turn), 0.22, 0.22);
+  }
+  box(gate, color, 0, 3.61, 0, 0.33, 0.58, 4.73);
+  for (let i = 0; i < 14; i++)
+    for (let j = 0; j < 2; j++)
+      box(
+        gate,
+        (i + j) % 2 ? white : ink,
+        0,
+        3.5 + 0.22 * j,
+        (i - 6.5) * 0.28,
+        0.35,
+        0.22,
+        0.28,
+      );
+}
+import { buildTrack, point, heading, lapLength } from "./track.js";
 buildTrack(T, scene, white, red);
 for (let i = 0; i < 10; i++)
   for (let j = 0; j < 2; j++)
@@ -517,7 +574,7 @@ for (let i = 0; i < 10; i++)
       (i + j) % 2 ? white : ink,
       -16 + j * 0.36,
       0.05,
-      4.65 + i * 0.36,
+      4.47 + i * 0.36,
       0.36,
       0.02,
       0.36,
@@ -579,7 +636,7 @@ tube(
   0.063,
 );
 for (let s of [-1, 1]) {
-  let x = -16 + s * 6,
+  let x = s < 0 ? -30 : -10,
     z = 11;
   cyl(land, white, x, 1.57, z, 0.051, 3.31);
   ball(land, brass, x, 3.29, z, 0.12);
@@ -599,11 +656,11 @@ for (let s of [-1, 1]) {
 }
 
 function drive(t) {
-  let [x, z] = oval(t);
+  let [x, z] = point(t);
   kart.position.set(x, 0, z);
-  kart.rotation.y = -Math.atan2(4.8 * cos(t), -10 * sin(t));
+  kart.rotation.y = heading(t, 0.8);
 }
-drive(-pi / 2);
+drive(0);
 // Toy railway follows a rounded rectangle
 const path = new T.CurvePath();
 let points = [
@@ -784,7 +841,6 @@ function train(d) {
 }
 train(0);
 for (const p of cars) nav.block(p.position.x, 1, 3.81, 2.21);
-nav.block(kart.position.x, kart.position.z, 2.1, 1.62);
 
 const steam = Array.from({ length: 4 }, () => ball(scene, white, 0, 0, 0, 0.2));
 import { buildGuests } from "./people.js";
@@ -1168,7 +1224,7 @@ let physics,
   composer,
   enhanced = false,
   manual = false,
-  phase = -pi / 2,
+  phase = 0,
   returning = null,
   impactAt = -1;
 import("./kart.js")
@@ -1230,7 +1286,8 @@ let ride = "",
   fast = false,
   active = -1;
 const actors = [girl, ...pets];
-const others = (o) => actors.filter((m) => m !== o).map((m) => m.position);
+const others = (o) =>
+  [...actors, kart].filter((m) => m !== o).map((m) => m.position);
 const wet = (p) =>
   p.z < -24.4 || (p.x > 6.5 && p.x < 19.5 && p.z < -1 && p.z > -9);
 const marker = ring(scene, white, 0, 0, 0, 0.39, 0.055);
@@ -1287,13 +1344,17 @@ function place(o, dest) {
   o.rotation.y = 0;
 }
 function go(id, dest) {
+  setCabin(false);
   stop();
   girl.rotation.x = 0;
   resting = null;
   ride = "";
   fast = false;
   train(0);
-  drive(-pi / 2);
+  if (id !== 4 || !dest) {
+    phase = 0;
+    drive(0);
+  }
   cancelService();
   let [, , x, z] = places[id];
   splash = -10;
@@ -1640,19 +1701,27 @@ function begin(mode) {
   stick.reset();
   manual = false;
   returning = null;
-  phase = -pi / 2;
+  if (mode === "kart" && physics) {
+    phase = physics.nearestPhase(kart.position.x, kart.position.z);
+    returning = { at: time, pos: kart.position.clone(), yaw: kart.rotation.y };
+  }
   ride = mode;
+  setCabin(mode === "train");
   elapsed = 0;
   fast = false;
   coat.visible = false;
 }
 function board(mode) {
   if (mode === "train" && distance(pos, { x: 0, z: 6 }) < 5) return begin(mode);
+  if (mode === "kart" && distance(pos, kart.position) < 3.5) return begin(mode);
   const goal =
-    mode === "train" ? { x: cars[1].position.x, z: 3.2 } : { x: -16, z: 8.4 };
-  if (distance(pos, goal) < 3.3) return begin(mode);
+    mode === "train"
+      ? { x: cars[1].position.x, z: 3.2 }
+      : nav.nearest(kart.position, others(girl));
+  if (mode === "train" && distance(pos, goal) < 3.3) return begin(mode);
   walk(goal, () => {
-    if (distance(pos, goal) < 3.3) begin(mode);
+    if (distance(pos, mode === "kart" ? kart.position : goal) < 3.5)
+      begin(mode);
   });
 }
 function use(i) {
@@ -1664,7 +1733,10 @@ function use(i) {
     return;
   }
   if (ride === "kart") {
-    go(4);
+    go(4, {
+      x: pos.x + 2.5 * sin(kart.rotation.y),
+      z: pos.z + 2.5 * cos(kart.rotation.y),
+    });
     return;
   }
   if (ride) return;
@@ -1707,6 +1779,30 @@ cam.position.set(0, 4.55, 7.54);
 // Keep tap detection on the canvas. Controls handles damping and orbit math.
 const orbit = new CameraControls(cam);
 orbit.smoothTime = 0.16;
+const cabinButton = $("#cabin");
+let cabin = false,
+  lookYaw = 0,
+  lookPitch = 0,
+  desiredYaw = 0,
+  desiredPitch = 0;
+function centreLook() {
+  desiredYaw = ride === "train" ? pi / 2 : 0;
+  desiredPitch = ride === "train" ? -0.12 : -0.24;
+}
+function setCabin(value) {
+  cabin = value;
+  drag = null;
+  centreLook();
+  lookYaw = desiredYaw;
+  lookPitch = desiredPitch;
+  girl.visible = !cabin;
+  cabinButton.textContent = cabin ? "车外视角" : "第一视角";
+  cabinButton.hidden = ride !== "train" && ride !== "kart";
+}
+cabinButton.onclick = () => {
+  setCabin(!cabin);
+  beep(660);
+};
 let drag = null,
   targetYaw = 0,
   view = 0,
@@ -1714,6 +1810,11 @@ let drag = null,
   lastLength,
   lastYaw;
 $("#view").onclick = () => {
+  if (cabin) {
+    setCabin(false);
+    beep(660);
+    return;
+  }
   view = targetYaw ? 0 : (view + 1) % 3;
   targetYaw = 0;
   orbit.normalizeRotations();
@@ -1726,7 +1827,8 @@ canvas.onpointerdown = (e) => {
     id: e.pointerId,
     x: e.clientX,
     y: e.clientY,
-    angle: targetYaw,
+    angle: cabin ? desiredYaw : targetYaw,
+    pitch: desiredPitch,
     moved: false,
   };
 };
@@ -1734,7 +1836,14 @@ canvas.onpointermove = (e) => {
   if (drag?.id !== e.pointerId) return;
   const dx = e.clientX - drag.x;
   if (Math.hypot(dx, e.clientY - drag.y) > 9) drag.moved = true;
-  if (drag.moved)
+  if (drag.moved && cabin) {
+    desiredYaw = drag.angle + (dx * pi) / Math.min(innerWidth, 560);
+    desiredPitch = T.MathUtils.clamp(
+      drag.pitch + ((e.clientY - drag.y) * 2.2) / innerHeight,
+      -1.1,
+      1.1,
+    );
+  } else if (drag.moved)
     targetYaw = drag.angle - (dx * pi) / Math.min(innerWidth, 550);
 };
 canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
@@ -1745,7 +1854,8 @@ canvas.onpointerup = (e) => {
   const tap =
     !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 9;
   drag = null;
-  if (tap && e.isPrimary) pick(e);
+  if (tap && cabin) centreLook();
+  else if (tap && e.isPrimary) pick(e);
 };
 function pick(e) {
   if (ride === "rest") return standUp();
@@ -1823,7 +1933,7 @@ auto.onclick = () => {
 function driveKart(dt, input) {
   if (input && !manual) takeWheel();
   if (manual) {
-    const state = physics.advance(dt, input, fast);
+    const state = physics.advance(dt, input, fast, cabin);
     kart.position.set(state.x, 0, state.z);
     kart.rotation.y = state.angle;
     if (state.impact > 2.4 && time - impactAt > 0.45) {
@@ -1834,7 +1944,7 @@ function driveKart(dt, input) {
     const f = returning
       ? T.MathUtils.smoothstep(time - returning.at, 0, 0.34)
       : 1;
-    phase += dt * 1.13 * (fast ? 1.65 : 1) * f;
+    phase = (phase + dt * (fast ? 13 : 8) * f) % lapLength;
     drive(phase);
     if (returning) {
       kart.position.lerp(returning.pos, 1 - f);
@@ -1872,7 +1982,9 @@ function walkWithStick(input, dt) {
 }
 let walking = false;
 function move(dt) {
-  const input = service ? null : stick.direction(orbit.azimuthAngle);
+  const input = service
+    ? null
+    : stick.direction(cabin ? 0 : orbit.azimuthAngle);
   walking = false;
   if (!ride) {
     const moving = input
@@ -2061,7 +2173,12 @@ function controls() {
   if (pos.z < -16) id = 2;
   if (pos.z < -24.4) id = 3;
   if (pos.x > 5 && pos.x < 20 && pos.z < 0.3 && pos.z > -12) id = 1;
-  if (pos.x < -5 && pos.x > -27 && pos.z > 4 && pos.z < 17) id = 4;
+  if (
+    (pos.x < -5 && pos.x > -37 && pos.z > 4 && pos.z < 17) ||
+    (pos.x <= -37 && pos.z > 3) ||
+    distance(pos, kart.position) < 4
+  )
+    id = 4;
   if (distance(pos, { x: 19, z: 16 }) < 5) id = 6;
   for (let h of staff)
     if (h.id !== 1 && distance(pos, h.p.position) < 4.6) id = h.id;
@@ -2141,6 +2258,12 @@ function update(dt) {
   });
   const { x, z } = pos;
   const portrait = cam.aspect < 1;
+  cabinButton.hidden = ride !== "train" && ride !== "kart";
+  const fov = cabin ? (portrait ? 92 : 72) : 52;
+  if (cam.fov !== fov) {
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+  }
   const elevation = [0, 0.72, -0.18][view];
   const riding = ride && !resting;
   const radius = resting ? (portrait ? 5.2 : 4.1) : portrait ? 11.3 : 7.54;
@@ -2168,6 +2291,20 @@ function update(dt) {
     cam.position.lerp(new T.Vector3(x + 6.4, 6, z + 5.1), a);
     cam.lookAt(x, T.MathUtils.lerp(focusY, pos.y + 0.84, a), z);
   }
+  if (cabin) {
+    const trainSeat = ride === "train";
+    const vehicle = trainSeat ? cars[1] : kart;
+    lookYaw = T.MathUtils.damp(lookYaw, desiredYaw, 19, dt);
+    lookPitch = T.MathUtils.damp(lookPitch, desiredPitch, 19, dt);
+    cam.position.copy(vehicle.position);
+    cam.position.y = trainSeat ? 2.66 : portrait ? 2.06 : 1.79;
+    cam.rotation.set(
+      lookPitch,
+      vehicle.rotation.y - pi / 2 + lookYaw,
+      0,
+      "YXZ",
+    );
+  }
   // Test the actual sight line, including side and reverse views.
   sight.origin.set(x, pos.y + (resting ? 0.68 : 1.25), centerZ);
   sight.direction.subVectors(cam.position, sight.origin);
@@ -2177,6 +2314,7 @@ function update(dt) {
     bounds.min.set(u - w, low, v - d);
     bounds.max.set(u + w, high, v + d);
     return (
+      !cabin &&
       sight.intersectBox(bounds, crossing) &&
       crossing.distanceTo(sight.origin) < limit
     );
