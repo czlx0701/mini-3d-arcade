@@ -1,0 +1,24 @@
+Coral scans via Objaverse. Modified for this game: mesh simplification, texture resizing, scaling, material and lighting changes.
+
+leaf.glb
+Patric Lengacher (https://sketchfab.com/patric_ocean)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/thin-leaf-lettuce-coral-agaricia-tenufolia-bb8f65f9b13d4070b173f813b7dbe6bc
+Thin Leaf Lettuce Coral / Agaricia tenufolia
+
+star.glb
+Patric Lengacher (https://sketchfab.com/patric_ocean)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/lobed-star-coral-orbicella-annularis-c0cd7232d2d94ffe994fdc2850625fc2
+Lobed Star Coral / Orbicella annularis
+
+lettuce.glb
+Patric Lengacher (https://sketchfab.com/patric_ocean)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/lettuce-coral-agaricia-agaricites-52202eac97e341b68ce3bb0933bc59fd
+Lettuce coral / Agaricia agaricites
+
+Coral Gravel (diffuse, OpenGL normal, AO/roughness/metallic maps) from Poly Haven, converted to WebP. CC0
+https://polyhaven.com/a/coral_gravel
+Coast Sand 02 (diffuse) from Poly Haven, converted to WebP. CC0
+https://polyhaven.com/a/coast_sand_02

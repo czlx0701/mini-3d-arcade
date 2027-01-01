@@ -3,7 +3,7 @@ import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // The reef has its own camera space. Surface navigation stays parked at
 // the entry point so leaving the reef cannot strand a swimmer behind props.
-export function createReef(sea, tiles, sunlight, journey) {
+export function createReef(sea, tiles, sunlight, journey, renderer) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x148ea5);
   scene.fog = new T.FogExp2(0x108ca6, 0.092);
@@ -19,13 +19,17 @@ export function createReef(sea, tiles, sunlight, journey) {
   const { sin, cos, PI } = Math;
   let seed = 182;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const bed = new T.PlaneGeometry(88, 88, 140, 140);
+  const bed = new T.PlaneGeometry(88, 88, 176, 176);
   bed.rotateX(-PI / 2);
   const attr = bed.attributes.position;
   for (let i = 0; i < attr.count; i++) {
     const x = attr.getX(i),
       z = attr.getZ(i);
-    attr.setY(i, 0.07 * sin(x * 1.4 + z) + 0.05 * cos(z * 2.1 - 0.6 * x));
+    attr.setY(
+      i,
+      0.04 * sin((x * PI) / 2 + (z * PI) / 4) +
+        0.035 * cos((z * PI) / 2 - (PI / 4) * x),
+    );
   }
   bed.computeVertexNormals();
   // Project moving sunlight and soft shadows from the coral clusters.
@@ -44,7 +48,8 @@ export function createReef(sea, tiles, sunlight, journey) {
     ctx.fillRect(u - r * 12, v - r * 12, r * 24, r * 24);
   }
   const shift = new T.Vector2();
-  const shadowMap = new T.CanvasTexture(occlusion),
+  const sand = { value: null },
+    shadowMap = new T.CanvasTexture(occlusion),
     tide = { value: new T.Vector2() };
   const seafloor = [0x377994, 0x85c6ba, 0xffdfaa, 0xffecbc].map(
     (c) => new T.Color(c),
@@ -53,6 +58,7 @@ export function createReef(sea, tiles, sunlight, journey) {
   bottom.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, {
       coralShade: { value: shadowMap },
+      sand,
       tide,
       shift: { value: shift },
     });
@@ -60,23 +66,85 @@ export function createReef(sea, tiles, sunlight, journey) {
       "varying vec2 sandPos;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nsandPos=position.xz;",
+        "#include <begin_vertex>\nsandPos=(modelMatrix*vec4(position,1.)).xz;",
       );
     shader.fragmentShader =
-      "varying vec2 sandPos; uniform vec2 tide; uniform vec2 shift; uniform sampler2D tiles,coralShade; uniform float clock;\n" +
+      "varying vec2 sandPos; uniform vec2 tide; uniform vec2 shift; uniform sampler2D tiles,coralShade,sand; uniform float clock;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
    #include <color_fragment>
+   vec3 shadowTint=texture2D(coralShade,vec2(.5)+(sandPos-shift)*vec2(12.,-12.)/512.).rgb;
+   #ifdef USE_MAP
+     vec3 shore=texture2D(sand,vMapUv).rgb*diffuse;
+     diffuseColor.rgb=mix(diffuseColor.rgb*1.38,shore*1.55,smoothstep(.28,1.,shadowTint.r)*.9);
+   #endif
    vec2 p=(sandPos+tide)*.084;
    vec2 warp=.016*vec2(sin(21.*p.y+clock),cos(17.*p.x-.85*clock));
    float sun=texture2D(tiles,p+warp+clock*.011).r+texture2D(tiles,p.yx-warp-clock*.014).r;
-   float ridge=sin(sandPos.y*16.+2.*sin(sandPos.x*1.7)+2.*sin(sandPos.y*2.));
-   diffuseColor.rgb*=vec3(.52,.81,.88)*(.72+.05*ridge+.43*sun*sun);
-   diffuseColor.rgb*=texture2D(coralShade,vec2(.5)+(sandPos-shift)*vec2(12.,-12.)/512.).rgb;`,
+
+   diffuseColor.rgb*=vec3(.89,1.27,1.34)*(.82+.53*sun*sun);
+   diffuseColor.rgb*=shadowTint;`,
       );
   };
-  scene.add(new T.Mesh(bed, bottom));
+  const floor = new T.Mesh(bed, bottom);
+  floor.receiveShadow = true;
+  scene.add(floor);
+  uniforms.tide = tide;
+  // Open-bottom photogrammetry needs a continuous substrate under each colony.
+  const base = new T.SphereGeometry(1, 24, 16);
+  const verts = base.attributes.position;
+  for (let i = 0; i < verts.count; i++) {
+    const x = verts.getX(i),
+      y = verts.getY(i),
+      z = verts.getZ(i);
+    const f =
+      1 + 0.12 * sin(x * 9 + y * 3) * cos(z * 6) + 0.07 * cos(z * 15 + x * 4);
+    verts.setXYZ(i, x * f, y * f, z * f);
+  }
+  base.computeVertexNormals();
+  const rock = new T.MeshStandardMaterial({ color: 0x90aba0, roughness: 0.98 });
+  const foundations = new T.InstancedMesh(base, rock, 64 * 3);
+  foundations.frustumCulled = false;
+  foundations.receiveShadow = true;
+  let scans;
+  import("./scans.js")
+    .then(({ loadCorals, loadGravel }) => {
+      loadGravel(bottom)
+        .then((maps) => {
+          sand.value = maps[3];
+          rock.map = maps[0].clone();
+          rock.normalMap = maps[1].clone();
+          for (const map of [rock.map, rock.normalMap]) {
+            map.repeat.set(2, 1);
+            map.needsUpdate = true;
+          }
+          rock.needsUpdate = true;
+        })
+        .catch(console.warn);
+      return loadCorals(uniforms);
+    })
+    .then((models) => {
+      scans = models;
+      for (const [m] of layers) m.visible = false;
+      patchGroup.add(...models, foundations);
+      light.castShadow = true;
+      light.shadow.mapSize.set(1024, 1024);
+      Object.assign(light.shadow.camera, {
+        left: -13,
+        right: 13,
+        top: 13,
+        bottom: -13,
+        near: 0.1,
+        far: 65,
+      });
+      light.shadow.camera.updateProjectionMatrix();
+      light.shadow.normalBias = 0.028;
+      light.shadow.bias = -0.00024;
+      scene.add(light.target);
+      cx = Infinity;
+    })
+    .catch(console.warn);
   const ceiling = new T.Mesh(
     new T.PlaneGeometry(100, 100),
     new T.ShaderMaterial({
@@ -264,7 +332,18 @@ export function createReef(sea, tiles, sunlight, journey) {
     patchGroup.position.set(a * 5 - x, 0, b * 5 - z);
     shift.set(patchGroup.position.x, patchGroup.position.z);
     tide.value.set(x % (1 / 0.084), z % (1 / 0.084));
+    // Whole periods keep the local seabed anchored through origin shifts.
+    floor.position.set(-(x % 8), 0, -(z % 8));
+    if (scans) {
+      light.target.position.copy(patchGroup.position);
+      light.position.copy(light.target.position).addScaledVector(sunlight, 30);
+    }
     if (cx === a && cz === b) return;
+    if (scans) {
+      renderer.shadowMap.needsUpdate = true;
+      foundations.count = 0;
+      for (const m of scans) m.count = 0;
+    }
     cx = a;
     cz = b;
     ctx.fillStyle = "white";
@@ -281,14 +360,52 @@ export function createReef(sea, tiles, sunlight, journey) {
         dummy.rotation.set(0, rot, 0);
         dummy.updateMatrix();
         transforms[index].copy(dummy.matrix);
-        shadow(px, pz, 2.1 * k);
+        shadow(px, pz, 2.7 * k);
+        if (scans && px * px + pz * pz < 18 * 18) {
+          const species = (index + Math.floor(12 + rot * 3)) % 3;
+          for (let n = 0; n < 3; n++) {
+            const model = scans[(species + n) % 3];
+            const angle = rot + n * 2.4;
+            const radius = n === 0 ? 0 : 1.47 * k;
+            const width = k * (n === 0 ? 3.43 : 2.37);
+            dummy.position.set(
+              px + radius * cos(angle),
+              -0.04 - width * (model === scans[1] ? 0.16 : 0.19),
+              pz + radius * sin(angle),
+            );
+            dummy.scale.set(width, Math.min(width, 3.4), width);
+            dummy.rotation.set(0, angle, 0);
+            dummy.updateMatrix();
+            model.setMatrixAt(model.count, dummy.matrix);
+            model.setColorAt(
+              model.count++,
+              new T.Color(
+                [0xffebcb, 0xcbffff, 0xff9887, 0xffe896][(index + n) % 4],
+              ),
+            );
+            dummy.position.y = -0.09;
+            dummy.scale.set(
+              width * 0.52,
+              width * (model === scans[0] ? 0.17 : 0.25),
+              width * 0.47,
+            );
+            dummy.updateMatrix();
+            foundations.setMatrixAt(foundations.count++, dummy.matrix);
+          }
+        }
       }
-    for (const [m, list] of layers) {
-      list.forEach(([matrix, , id], i) =>
-        m.setMatrixAt(i, result.multiplyMatrices(transforms[id], matrix)),
-      );
-      m.instanceMatrix.needsUpdate = true;
-    }
+    if (scans)
+      for (const m of [...scans, foundations]) {
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    else
+      for (const [m, list] of layers) {
+        list.forEach(([matrix, , id], i) =>
+          m.setMatrixAt(i, result.multiplyMatrices(transforms[id], matrix)),
+        );
+        m.instanceMatrix.needsUpdate = true;
+      }
     shadowMap.needsUpdate = true;
   }
   // Thin, overlapping shafts fan out along the same refracted sun direction.

@@ -1928,11 +1928,11 @@ function startDive() {
   if (!boating) journey.reset();
   $("#distance").hidden = false;
   rowButton.hidden = true;
-  reef ??= createReef(sea, refracted, sunlight, journey);
+  reef ??= createReef(sea, refracted, sunlight, journey, renderer);
   reef.reset();
   diving = true;
   setCabin(true);
-  lookPitch = desiredPitch = -0.34;
+  lookPitch = desiredPitch = -0.48;
   diveButton.hidden = true;
   act.hidden = false;
   act.textContent = "↑ 上浮";
