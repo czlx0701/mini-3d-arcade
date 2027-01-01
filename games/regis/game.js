@@ -12,7 +12,7 @@ renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 scene.fog = new T.FogExp2(0xc3f5ff, 0.018);
-const sun = new T.DirectionalLight(0xfff1d8, 2.14);
+const sun = new T.DirectionalLight(0xffefd4, 2.65);
 sun.position.set(-22, 39, 17);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
@@ -25,10 +25,8 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.normalBias = 0.036;
 sun.shadow.intensity = 0.8;
-const rimLight = new T.DirectionalLight(0xffefd2, 0.92);
-rimLight.position.set(4, 6, -8);
-scene.add(rimLight);
-scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffdfcc, 1.68));
+const sunlight = sun.position.clone().normalize();
+scene.add(sun, new T.HemisphereLight(0xe3f5ff, 0xffdfbf, 1.93));
 const pi = Math.PI,
   { sin, cos } = Math,
   white = 0xfff9ea,
@@ -55,8 +53,11 @@ const cube = new T.BoxGeometry(),
   sphere = new T.SphereGeometry(1, 12, 9),
   mats = new Map();
 function mesh(p, g, c, x, y, z, a = 1, b = 1, d = 1) {
-  if (!mats.has(c))
-    mats.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.74 }));
+  if (!mats.has(c)) {
+    const woodGrain = [wood, 0xa16038, 0x834a29, 0x703925].includes(c);
+    const roughness = c === 0xffe19d ? 1 : woodGrain ? 0.58 : 0.8;
+    mats.set(c, new T.MeshStandardMaterial({ color: c, roughness }));
+  }
   let m = put(p, new T.Mesh(g, mats.get(c)), x, y, z);
   m.scale.set(a, b, d);
   m.castShadow = m.receiveShadow = true;
@@ -149,7 +150,10 @@ function surface(x, z, w, d, map, h, repeat) {
     land,
     new T.Mesh(
       new T.PlaneGeometry(w, d),
-      new T.MeshStandardMaterial({ map: tex }),
+      new T.MeshStandardMaterial({
+        map: tex,
+        roughness: map === lawn ? 1 : 0.68,
+      }),
     ),
     x,
     h,
@@ -164,8 +168,10 @@ surface(0, 8, 6, 51, travertine, 0, 6);
 surface(0, 1, 88, 5, travertine, 0.002, 6);
 surface(0, 30, 88, 6, travertine, 0.002, 6);
 surface(0, -12, 80, 4, travertine, 0.002, 6);
-surface(19, 15.9, 6.25, 5.95, travertine, 0.003, 6);
-surface(-9.7, -1.74, 6.45, 2.52, travertine, 0.004, 6);
+surface(22, 16.65, 32, 7.2, travertine, 0.008, 6);
+surface(31.5, 9, 12.9, 14, travertine, 0.006, 6);
+surface(5, 16, 5, 4, travertine, 0.007, 6);
+surface(-18, -1.74, 26, 2.52, travertine, 0.004, 6);
 const shadeMap = tileTexture((ctx, n) => {
   let g = ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
   for (let [t, a] of [
@@ -459,14 +465,15 @@ for (let s of [-1, 1]) {
     [8, -13.4, 0.89],
     [20, -13.5, 1],
     [32, -12.6, 1.2],
-    [21, 10, 1],
-    [4, 16, 1],
+    [36, 7, 1],
+    [s < 0 ? 6 : 6.5, s < 0 ? 19.7 : 20.6, 1],
     [16, 23, 1.3],
   ])
     palm(x * s, z, k);
-  for (let i = 0; i < 16; i++) bush(s * (3.77 + rand() * 0.97), 4 + i * 0.61);
+  for (let i = 0; i < 16; i++)
+    bush(s * (3.5 + rand() * (s < 0 ? 0.12 : 0.97)), 4 + i * 0.61);
   for (let i = 0; i < 9; i++) bush(s * (4 + i * 0.74), -9.95);
-  for (let i = 0; i < 11; i++) bush(s * (9 + i * 1.3), 18.9);
+  for (let i = 0; i < 11; i++) bush(s * (9 + i * 1.3), s > 0 ? 20.45 : 18.9);
   for (let z = 4; z < 14; z += 0.48)
     box(land, 0xce9460, s * 3.08, 0.023, z, 0.172, 0.18, 0.459);
 }
@@ -477,7 +484,7 @@ for (let x of [-32, -18, 13, 21, 36]) {
 for (let x = -37; x <= 37; x += 2.4) bush(x, 36);
 
 import { buildResort } from "./hotel.js";
-const { structures } = buildResort({
+const { structures, jets } = buildResort({
   T,
   scene,
   group,
@@ -501,28 +508,8 @@ const { structures } = buildResort({
   wood,
   pink,
 });
-function oval(t) {
-  return [-16 + 10 * cos(t), 11 + 4.8 * sin(t)];
-}
-for (let i = 0; i < 100; i++) {
-  let t = (i * pi) / 50,
-    [x, z] = oval(t),
-    a = -Math.atan2(4.8 * cos(t), -10 * sin(t));
-  box(land, 0x566276, x, 0.005, z, 0.77, 0.04, 3.5).rotation.y = a;
-  for (let s of [-1, 1])
-    box(
-      land,
-      i % 2 ? white : red,
-      x + sin(a) * s * 1.7,
-      0.07,
-      z + cos(a) * s * 1.7,
-      0.8,
-      0.18,
-      0.28,
-    ).rotation.y = a;
-  if (i % 3 === 0)
-    box(land, white, x, 0.036, z, 0.56, 0.02, 0.1).rotation.y = a;
-}
+import { buildTrack, oval } from "./track.js";
+buildTrack(T, scene, white, red);
 for (let i = 0; i < 10; i++)
   for (let j = 0; j < 2; j++)
     box(
@@ -831,32 +818,34 @@ const shadows = [girl, ...pets].map(() =>
   shade(scene, 0, 0.014, 0, 1.87, 1.26),
 );
 import { buildCoast } from "./water.js";
-const { float, sea, lifeBelt, slide, animateWater } = buildCoast({
-  T,
-  scene,
-  group,
-  put,
-  nav,
-  box,
-  mesh,
-  ball,
-  cyl,
-  ring,
-  tube,
-  land,
-  pi,
-  cos,
-  sin,
-  white,
-  red,
-  gold,
-  teal,
-  ink,
-  wood,
-  pink,
-  road,
-  steam,
-});
+const { loungers, parasols, float, sea, lifeBelt, slide, animateWater } =
+  buildCoast({
+    sunlight,
+    T,
+    scene,
+    group,
+    put,
+    nav,
+    box,
+    mesh,
+    ball,
+    cyl,
+    ring,
+    tube,
+    land,
+    pi,
+    cos,
+    sin,
+    white,
+    red,
+    gold,
+    teal,
+    ink,
+    wood,
+    pink,
+    road,
+    steam,
+  });
 // The attendants carry a serving tray or a stack of folded towels.
 const staff = [];
 function towel(p, c, x, y, z) {
@@ -970,6 +959,7 @@ land.traverse((m) => {
     m.geometry === frond;
   const key = [
     m.geometry.id,
+    m.material.roughness,
     m.material.side,
     m.castShadow,
     local ? Math.floor((e[12] + 7) / 14) : 0,
@@ -1018,6 +1008,35 @@ function pack(root) {
   }
   collect(root);
   if (parts.length < 2) return;
+  // Preserve distinct finishes when merging geometry. One draw per finish.
+  const vehicle = root === kart || cars.includes(root);
+  function finish(m) {
+    const c = m.material.color.getHex();
+    if (c === brass || c === 0xd49240 || c === 0xc6873c) return "brass";
+    if (c === rubber) return "tyre";
+    if (vehicle) return "paint";
+    if (c === 0x356476 || c === 0x7cadac) return "glass";
+    if (c === 0x703925 || c === wood) return "wood";
+    if (root === slide || root === float) return "plastic";
+    if (parasols.includes(root)) return "canvas";
+    return "matte";
+  }
+  const properties = {
+    brass: [0.29, 0.56],
+    tyre: [0.96, 0],
+    paint: [0.28, 0.12],
+    glass: [0.19, 0.2],
+    wood: [0.54, 0],
+    plastic: [0.34, 0],
+    canvas: [0.94, 0],
+    matte: [0.76, 0],
+  };
+  const groups = new Map();
+  for (const part of parts) {
+    const key = finish(part);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(part);
+  }
   root.updateWorldMatrix(true, true);
   const inv = root.matrixWorld.clone().invert();
   const count = parts.reduce(
@@ -1030,42 +1049,52 @@ function pack(root) {
     palette = new T.BufferAttribute(new Float32Array(3 * count), 3);
   let offset = 0;
   const v = new T.Vector3();
-  for (const part of parts) {
-    const matrix = new T.Matrix4().multiplyMatrices(inv, part.matrixWorld);
-    const normalMatrix = new T.Matrix3().getNormalMatrix(matrix);
-    const { position, normal, color } = part.geometry.attributes,
-      tint = part.material.color;
-    for (let i = 0; i < position.count; i++) {
-      v.fromBufferAttribute(position, i).applyMatrix4(matrix);
-      xyz.setXYZ(offset + i, v.x, v.y, v.z);
-      v.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
-      normals.setXYZ(offset + i, v.x, v.y, v.z);
-      if (color) v.fromBufferAttribute(color, i);
-      else v.setScalar(1);
-      palette.setXYZ(offset + i, tint.r * v.x, tint.g * v.y, tint.b * v.z);
+  const g = new T.BufferGeometry(),
+    materials = [];
+  for (const [key, pieces] of groups) {
+    const start = indices.length;
+    for (const part of pieces) {
+      const matrix = new T.Matrix4().multiplyMatrices(inv, part.matrixWorld);
+      const normalMatrix = new T.Matrix3().getNormalMatrix(matrix);
+      const { position, normal, color } = part.geometry.attributes,
+        tint = part.material.color;
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(matrix);
+        xyz.setXYZ(offset + i, v.x, v.y, v.z);
+        v.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix);
+        normals.setXYZ(offset + i, v.x, v.y, v.z);
+        if (color) v.fromBufferAttribute(color, i);
+        else v.setScalar(1);
+        palette.setXYZ(offset + i, tint.r * v.x, tint.g * v.y, tint.b * v.z);
+      }
+      let index = part.geometry.index;
+      for (let i = 0; i < (index ? index.count : position.count); i++)
+        indices.push(offset + (index ? index.getX(i) : i));
+      offset += position.count;
+      part.removeFromParent();
     }
-    let index = part.geometry.index;
-    for (let i = 0; i < (index ? index.count : position.count); i++)
-      indices.push(offset + (index ? index.getX(i) : i));
-    offset += position.count;
-    part.removeFromParent();
+    const [roughness, metalness] = properties[key];
+    if (!finishes.has(key))
+      finishes.set(
+        key,
+        new T.MeshStandardMaterial({
+          vertexColors: true,
+          roughness,
+          metalness,
+          side: T.DoubleSide,
+        }),
+      );
+    g.addGroup(start, indices.length - start, materials.length);
+    materials.push(finishes.get(key));
   }
-  const g = new T.BufferGeometry();
   g.setAttribute("position", xyz);
   g.setAttribute("normal", normals);
   g.setAttribute("color", palette);
   g.setIndex(indices);
-  const roughness = cars.includes(root) || root === kart ? 0.32 : 0.61;
-  if (!finishes.has(roughness))
-    finishes.set(
-      roughness,
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        roughness,
-        side: T.DoubleSide,
-      }),
-    );
-  const merged = new T.Mesh(g, finishes.get(roughness));
+  const merged = new T.Mesh(
+    g,
+    materials.length === 1 ? materials[0] : materials,
+  );
   merged.castShadow = parts.some((m) => m.castShadow);
   merged.receiveShadow = true;
   root.add(merged);
@@ -1076,6 +1105,8 @@ for (const h of staff) {
   shade(h.p, 0, 0.018, 0, 1.77, 1.04);
 }
 for (const root of [
+  jets,
+  ...parasols,
   ...palms,
   ...structures.map((s) => s[0]),
   ...staff.map((h) => h.p),
@@ -1102,6 +1133,7 @@ const places = [
   ["🦐", "海鲜餐厅", -9, 30, "吃海鲜", "🦐 白灼虾", "🐟 清蒸鱼"],
   ["🍚", "海南餐厅", 5, 30, "尝海南菜", "🍚 海南鸡饭", "🥘 糟粕醋火锅"],
   ["🏰", "城堡餐厅", 29, 30, "吃甜点", "🍰 城堡蛋糕", "🍮 芒果布丁"],
+  ["⛲", "喷泉花园", 32, 14.2, "喷高一点"],
 ];
 let muted = false,
   audio;
@@ -1210,6 +1242,8 @@ function place(o, dest) {
 }
 function go(id, dest) {
   stop();
+  girl.rotation.x = 0;
+  resting = null;
   ride = "";
   fast = false;
   train(0);
@@ -1538,6 +1572,23 @@ function animateService() {
     cancelService();
   }
 }
+let resting = null;
+function lieDown(chair) {
+  const { x, z } = chair.position;
+  const edge = { x: x + 1.48 * chair.userData.side, z: z + 0.4 };
+  const target = nav.nearest(edge, others(girl));
+  walk(target, () => {
+    if (distance(pos, chair.position) > 2.85) return;
+    resting = { chair, from: pos.clone() };
+    begin("rest");
+  });
+}
+function standUp() {
+  ride = "";
+  girl.rotation.x = 0;
+  place(girl, resting.from);
+  resting = null;
+}
 function begin(mode) {
   stop();
   ride = mode;
@@ -1557,6 +1608,7 @@ function board(mode) {
 function use(i) {
   if (service) return;
   beep();
+  if (ride === "rest") return standUp();
   if (ride === "train") {
     go(0, { x: pos.x, z: pos.z + (pos.z < -6 ? -2 : 2) });
     return;
@@ -1567,6 +1619,12 @@ function use(i) {
   }
   if (ride) return;
   stop();
+  if (i === 11) {
+    fountainStart = time;
+    beep(990);
+    return;
+  }
+  if (i === 12) return lieDown(nearChair);
   if (i === 0) board("train");
   if (i === 4) board("kart");
   if (i === 1)
@@ -1585,7 +1643,7 @@ function use(i) {
       "午休",
     );
   if (i === 5 || (i >= 7 && i <= 10)) talk(staff.find((h) => h.id === i));
-  if (i === 11) talk(staff[0]);
+  if (i === "towel") talk(staff[0]);
 }
 act.onclick = () => use(active);
 boost.onclick = () => {
@@ -1593,7 +1651,54 @@ boost.onclick = () => {
   beep(fast ? 910 : 400);
 };
 const ray = new T.Raycaster();
-canvas.onclick = (e) => {
+import CameraControls from "./vendor/camera-controls.module.min.js";
+CameraControls.install({ THREE: T });
+cam.position.set(0, 4.55, 7.54);
+// Keep tap detection on the canvas. Controls handles damping and orbit math.
+const orbit = new CameraControls(cam);
+orbit.smoothTime = 0.16;
+let drag = null,
+  targetYaw = 0,
+  view = 0,
+  lastAngle,
+  lastLength,
+  lastYaw;
+$("#view").onclick = () => {
+  view = targetYaw ? 0 : (view + 1) % 3;
+  targetYaw = 0;
+  orbit.normalizeRotations();
+  beep(660);
+};
+canvas.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    angle: targetYaw,
+    moved: false,
+  };
+};
+canvas.onpointermove = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x;
+  if (Math.hypot(dx, e.clientY - drag.y) > 9) drag.moved = true;
+  if (drag.moved)
+    targetYaw = drag.angle - (dx * pi) / Math.min(innerWidth, 550);
+};
+canvas.onlostpointercapture = canvas.onpointercancel = () => {
+  drag = null;
+};
+canvas.onpointerup = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const tap =
+    !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 9;
+  drag = null;
+  if (tap) pick(e);
+};
+function pick(e) {
+  if (ride === "rest") return standUp();
   if (service || ride) return;
   ray.setFromCamera(
     {
@@ -1605,6 +1710,8 @@ canvas.onclick = (e) => {
   const hit = ray.intersectObjects(
     [
       ...staff.map((h) => h.p),
+      jets,
+      ...loungers,
       ...pets,
       ...cars.filter((o) => o.visible),
       kart,
@@ -1623,9 +1730,11 @@ canvas.onclick = (e) => {
     (!ground || hit.distance <= ground.distanceTo(cam.position) + 0.5)
   ) {
     let m = hit.object;
+    if (loungers.includes(m)) return lieDown(m);
     while (m.parent !== scene) m = m.parent;
     let h = staff.find((h) => h.p === m);
     stop();
+    if (m === jets) return use(11);
     if (h) return talk(h);
     if (pets.includes(m)) return adopt(pets.indexOf(m));
     if (m === slide) return use(1);
@@ -1636,7 +1745,7 @@ canvas.onclick = (e) => {
     return walk(hit.point);
   }
   if (ground) walk(ground);
-};
+}
 const slidePath = new T.CatmullRomCurve3(
   [
     [12, 3.48, -8],
@@ -1670,7 +1779,15 @@ function move(dt) {
     float.visible = false;
     if (ride === "train" || ride === "kart")
       feet.forEach((f) => (f.rotation.x = -1.36));
-    if (ride === "train") {
+    if (ride === "rest") {
+      const { chair, from } = resting;
+      const f = T.MathUtils.smoothstep(elapsed, 0, 0.62);
+      pos.lerpVectors(from, chair.position, f);
+      pos.y = f * 0.54 + 0.22 * sin(pi * f);
+      pos.z += f * 0.85;
+      girl.rotation.set(-1.02 * f, 0, 0);
+      feet.forEach((m) => (m.rotation.x = -0.55 * f));
+    } else if (ride === "train") {
       train(elapsed * 6);
       pos.copy(cars[1].position);
       pos.y = 1.109;
@@ -1754,6 +1871,10 @@ function updatePets(dt) {
   shadows.forEach((m, i) => {
     let o = actors[i];
     m.position.copy(o.position);
+    const offset = i ? 0.46 : 0.73;
+    m.position.addScaledVector(sunlight, -offset / sunlight.y);
+    m.rotation.z = Math.atan2(sunlight.z, -sunlight.x);
+    m.scale.x = i ? 2.2 : 2.65;
     m.position.y = o.position.z < -15.5 ? -0.032 : 0.014;
     m.visible = o.visible && !ride && !wet(o.position);
   });
@@ -1807,6 +1928,8 @@ function water(dt) {
     p.position.y -= Math.min(2, Math.max(0, (2.05 - clearance) * 3));
   });
 }
+let nearChair,
+  fountainStart = -5;
 function controls() {
   let id = -1;
   if (
@@ -1827,28 +1950,46 @@ function controls() {
     time - splash < 7 &&
     splash > 0
   )
-    id = 11;
+    id = "towel";
+  if (distance(pos, jets.position) < 5.6) id = 11;
+  nearChair = loungers.find((c) => distance(pos, c.position) < 2.56);
+  if (nearChair) id = 12;
   active = id;
   act.hidden =
     !!service || ride === "slide" || (!ride && (id < 0 || !!arrival));
   boost.hidden = ride !== "kart";
-  const [icon, label] = ride
-    ? ["⏏️", "下车"]
-    : id === 11
-      ? ["🛎️", "拿毛巾"]
-      : id === 1
-        ? ["🛝", "玩滑梯"]
-        : id < 0
-          ? ["", ""]
-          : [places[id][0], places[id][4]];
+  const [icon, label] =
+    ride === "rest"
+      ? ["🌞", "起身"]
+      : !ride && id === 12
+        ? ["🛏️", "躺下"]
+        : ride
+          ? ["⏏️", "下车"]
+          : id === "towel"
+            ? ["🛎️", "拿毛巾"]
+            : id === 1
+              ? ["🛝", "玩滑梯"]
+              : id < 0
+                ? ["", ""]
+                : [places[id][0], places[id][4]];
   if (act.textContent !== icon) {
     act.textContent = icon;
     act.setAttribute("aria-label", label);
   }
 }
+let focusY;
+const sight = new T.Ray(),
+  bounds = new T.Box3(),
+  crossing = new T.Vector3();
 function update(dt) {
   move(dt);
   animatePeople(time, stepsToWalk.length > 0, ride, elapsed, float.visible);
+  jets.scale.y =
+    1 +
+    0.022 * sin(time * 4) +
+    0.44 *
+      Math.max(0, 1 - (time - fountainStart) / 2) *
+      Math.abs(sin((time - fountainStart) * 5));
   animateWater(time);
   wheelsAt(ride === "train" ? elapsed * 6 : 0);
   updatePets(dt);
@@ -1871,37 +2012,67 @@ function update(dt) {
     m.scale.setScalar(0.32 * sin(pi * t) ** 0.65);
   });
   const { x, z } = pos;
-  for (let [m, u, v, w] of structures)
-    m.visible = !(v > z && v < z + 15 && Math.abs(x - u) < w / 2 + 1);
-  const behindTrain =
-    ride !== "train" &&
-    z < 0.1 &&
-    z > -9.5 &&
-    x > cars[2].position.x - 2.6 &&
-    x < cars[0].position.x + 2.6;
-  for (const car of cars) car.visible = !behindTrain;
-  steam.forEach((m) => (m.visible = !behindTrain));
   const portrait = cam.aspect < 1;
-  cam.position.set(x, ride ? 7 : 4.55, z + (portrait ? 11.3 : 7.54));
-  cam.rotation.x = ride ? -0.49 : portrait ? -0.273 : -0.339;
+  const elevation = [0, 0.72, -0.18][view];
+  const riding = ride && !resting;
+  const radius = resting ? (portrait ? 5.2 : 4.1) : portrait ? 11.3 : 7.54;
+  const height = resting ? 3.45 : riding ? 7 : 4.55;
+  const pitch = riding ? 0.49 : portrait ? 0.273 : 0.339;
+  const focus = resting ? 1 : riding ? 1.65 : height - radius * Math.tan(pitch);
+  const angle = Math.atan2(height - focus, radius) + elevation * 0.72;
+  const length = Math.hypot(height - focus, radius) * (1 + elevation * 0.38);
+  const centerZ =
+    z - (resting ? 0.85 * T.MathUtils.smoothstep(elapsed, 0, 0.62) : 0);
+  focusY = T.MathUtils.damp(focusY ?? focus, focus, 12, dt);
+  orbit.moveTo(x, focusY, centerZ, false);
+  if (lastAngle !== angle || targetYaw !== lastYaw) {
+    orbit.rotateTo(targetYaw, pi / 2 - angle, lastAngle !== undefined);
+    lastAngle = angle;
+    lastYaw = targetYaw;
+  }
+  if (lastLength !== length) {
+    orbit.dollyTo(length, lastLength !== undefined);
+    lastLength = length;
+  }
+  orbit.update(dt);
   if (ride === "slide") {
     const a = Math.min(1, elapsed * 1.8, (3.11 - elapsed) * 2);
     cam.position.lerp(new T.Vector3(x + 6.4, 6, z + 5.1), a);
-    cam.lookAt(x, 1.3 + a * (pos.y - 0.46), z);
+    cam.lookAt(x, T.MathUtils.lerp(focusY, pos.y + 0.84, a), z);
   }
-  // Cut away foreground trees only where the trunk or canopy crosses the player.
-  for (const tree of palms) {
-    const depth = (tree.position.z - z) / (cam.position.z - z);
-    const delta = Math.abs(tree.position.x - x - depth * (cam.position.x - x));
-    const canopyHeight = tree.scale.y * 4.85;
-    const cameraRayHeight =
-      pos.y + 1.25 + depth * (cam.position.y - pos.y - 1.25);
-    tree.visible = !(
-      depth > 0 &&
-      depth < 1.16 &&
-      (delta < 1.07 || (delta < 2.85 && cameraRayHeight > canopyHeight - 1.28))
+  // Test the actual sight line, including side and reverse views.
+  sight.origin.set(x, pos.y + (resting ? 0.68 : 1.25), centerZ);
+  sight.direction.subVectors(cam.position, sight.origin);
+  const limit = sight.direction.length();
+  sight.direction.normalize();
+  function blocks(u, v, w, d, low, high) {
+    bounds.min.set(u - w, low, v - d);
+    bounds.max.set(u + w, high, v + d);
+    return (
+      sight.intersectBox(bounds, crossing) &&
+      crossing.distanceTo(sight.origin) < limit
     );
   }
+  for (const [m, u, v, w] of structures)
+    m.visible = !blocks(u, v, w / 2 + 0.6, 3.6, 0, 12);
+  const behindTrain =
+    ride !== "train" &&
+    cars.some((car) =>
+      blocks(car.position.x, car.position.z, 2.25, 1.36, 0, 3.65),
+    );
+  for (const car of cars) car.visible = !behindTrain;
+  for (const puff of steam) puff.visible = !behindTrain;
+  for (const tree of palms) {
+    const { x: u, z: v } = tree.position,
+      h = tree.scale.y * 4.85;
+    tree.visible =
+      !blocks(u, v, 0.85, 0.85, 0, h) &&
+      !blocks(u, v, 2.5, 2.5, h - 1.28, h + 1.8);
+  }
+  for (const canopy of parasols)
+    canopy.visible =
+      !blocks(canopy.position.x, canopy.position.z, 1.95, 1.95, 2, 3) &&
+      !blocks(canopy.position.x, canopy.position.z, 0.23, 0.23, 0, 2.7);
   cam.updateMatrixWorld();
 }
 let last = 0;

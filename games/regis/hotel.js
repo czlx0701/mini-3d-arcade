@@ -23,7 +23,8 @@ export function buildResort({
   pink,
 }) {
   // The hotel and the promenade share deep verandas, brass fittings and tiled eaves.
-  const structures = [];
+  const structures = [],
+    jets = group(scene, 32, 0, 10);
   {
     const sand = 0xf4d6a6,
       bronze = 0xd49240,
@@ -273,7 +274,50 @@ export function buildResort({
     }
     lodge(-16, -6, 21, 3, -9.528);
     lodge(-30, -6, 10, 4, -30);
-    lodge(19, 10, 14, 3, 19);
+    lodge(19, 10, 20.4, 3, 19);
+    // The east courtyard is open on all four sides.
+    const court = group(land, 32, 0, 10);
+    nav.block(32, 10, 4.7, 4.7);
+    cyl(court, rosewood, 0, 0.12, 0, 2.35, 0.22, 2.35, 48);
+    cyl(court, ivory, 0, 0.29, 0, 2.23, 0.26, 2.32, 48);
+    ring(court, bronze, 0, 0.44, 0, 2.2, 0.065);
+    cyl(court, 0x38cdcc, 0, 0.43, 0, 2.12, 0.04, 2.12, 48);
+    cyl(court, jade, 0, 0.94, 0, 0.48, 1, 0.24);
+    cyl(court, ivory, 0, 1.47, 0, 0.29, 0.41, 1.01);
+    ring(court, bronze, 0, 1.68, 0, 1, 0.05);
+    cyl(court, 0x40dce2, 0, 1.68, 0, 0.96, 0.03);
+    ball(court, gold, 0, 1.8, 0, 0.24);
+    for (let i = 0; i < 8; i++) {
+      const stream = group(jets);
+      stream.rotation.y = (i * pi) / 4;
+      tube(
+        stream,
+        0x6cdeee,
+        [
+          [0, 1.8, 0],
+          [0, 2.37, 0.6],
+          [0, 2.13, 1.1],
+          [0, 0.45, 1.78],
+        ],
+        0.046,
+      );
+      for (let j = 0; j < 4; j++)
+        ball(
+          stream,
+          0xdfffff,
+          0.082 * sin(j * 3.8),
+          0.47 + 0.07 * j,
+          1.78 + 0.1 * cos(j * 4),
+          0.076,
+        );
+    }
+    for (const side of sides) {
+      for (const z of [5.2, 14.8]) {
+        const x = 32 + side * 4.5;
+        planter(land, x, z, pink);
+        nav.block(x, z, 1, 1);
+      }
+    }
     function crest(p, kind, c) {
       const sign = group(p, 0, 4.008, 3.859);
       for (const [z, r, k] of [
@@ -502,5 +546,5 @@ export function buildResort({
     cafe(29, 3, 0xed557c);
   }
 
-  return { structures };
+  return { structures, jets };
 }

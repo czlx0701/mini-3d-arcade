@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
-  <link rel="stylesheet" href="../mobile.css">
+  <link rel="stylesheet" href="../mobile.css" />
   <script defer src="../mobile.js"></script>
   <meta
     name="viewport"
@@ -17,7 +17,7 @@
     }
     body {
       margin: 0;
-      height: var(--play-height,100dvh);
+      height: var(--play-height, 100dvh);
       overflow: hidden;
       background: linear-gradient(#40baff, #dbf9ff 24%);
     }
@@ -127,6 +127,12 @@
     ><svg viewBox="0 0 24 24"><path d="M3 11L12 3l9 8v10h-6v-7H9v7H3z" /></svg
   ></a>
   <nav>
+    <button id="view" aria-label="切换视角" title="切换视角 · 拖动画面环视">
+      <svg viewBox="0 0 24 24">
+        <path d="M2 8h4l2-4h8l2 4h4v12H2z" />
+        <circle cx="12" cy="13" r="4" />
+      </svg>
+    </button>
     <button id="map" aria-label="地图">
       <svg viewBox="0 0 24 24">
         <path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17" />

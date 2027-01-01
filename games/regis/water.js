@@ -1,4 +1,5 @@
 export function buildCoast({
+  sunlight,
   T,
   scene,
   group,
@@ -76,7 +77,11 @@ export function buildCoast({
   const refracted = causticTile();
   function lagoon(pool) {
     let m = new T.ShaderMaterial({
-      uniforms: { clock: surfClock, tiles: { value: refracted } },
+      uniforms: {
+        sunlight: { value: sunlight },
+        clock: surfClock,
+        tiles: { value: refracted },
+      },
       defines: pool ? { POOL: 1 } : {},
       vertexShader: `
  varying vec3 world;
@@ -89,6 +94,7 @@ export function buildCoast({
  }`,
       fragmentShader: `
  varying vec3 world;
+ uniform vec3 sunlight;
  uniform float clock;
  uniform sampler2D tiles;
  void main(){
@@ -124,7 +130,11 @@ export function buildCoast({
    #endif
    float sparkle=texture2D(tiles,p*vec2(.049,.51)+wobble+vec2(.029,.043)*t).g;
    col+=light*vec3(.26,.31,.32)+.018*(a.g+b.g);
-   col+=vec3(.73,.76,.8)*smoothstep(.69,.84,sparkle+.11*a.b);
+   vec3 normal=normalize(vec3(wobble.x*8.,1.,wobble.y*8.));
+   vec3 eye=normalize(cameraPosition-world);
+   float glint=pow(max(dot(reflect(-sunlight,normal),eye),0.),24.);
+   col+=vec3(1.,.94,.81)*(.12+glint)*smoothstep(.53,.84,sparkle+.11*a.b);
+   col=mix(col,vec3(.65,.89,1.),.28*pow(1.-clamp(dot(eye,normal),0.,1.),4.));
    col=mix(col,vec3(.545,.91,1.),1.-exp(-.00027*d*d));
    gl_FragColor=vec4(col,1.);
    #include <colorspace_fragment>
@@ -172,19 +182,29 @@ export function buildCoast({
     return g;
   }
   const gore = canopyGore();
+  const loungers = [],
+    parasols = [];
   function umbrella(x, z, c) {
     nav.block(x, z + 0.49, 2.63, 2.87);
     const p = group(land, x, 0, z);
-    cyl(p, wood, 0, 1.31, 0, 0.058, 2.69);
-    cyl(p, 0xc08745, 0, 0.178, 0, 0.236, 0.34, 0.17);
+    const canopy = group(scene, x, 0, z);
+    cyl(canopy, wood, 0, 1.31, 0, 0.058, 2.69);
+    cyl(canopy, 0xc08745, 0, 0.178, 0, 0.236, 0.34, 0.17);
+    parasols.push(canopy);
     for (let i = 0; i < 10; i++) {
-      const s = mesh(p, gore, i % 2 ? 0xfff8dd : c, 0, 2.21, 0);
+      const s = mesh(canopy, gore, i % 2 ? 0xfff8dd : c, 0, 2.21, 0);
       s.rotation.y = (i * pi) / 5;
       s.material.side = T.DoubleSide;
     }
-    ball(p, 0xc6873c, 0, 2.92, 0, 0.101, 0.138, 0.101);
+    ball(canopy, 0xc6873c, 0, 2.92, 0, 0.101, 0.138, 0.101);
     for (let side of [-1, 1]) {
       const bed = group(p, side * 0.789, 0, 0.784);
+      // Picking volumes stay independent of the instanced chair meshes.
+      const chair = new T.Mesh(new T.BoxGeometry(1.16, 0.88, 2.32));
+      chair.position.set(x + bed.position.x, 0.51, z + bed.position.z);
+      chair.userData.side = side;
+      chair.updateMatrixWorld();
+      loungers.push(chair);
       for (const j of [-1, 1]) {
         box(bed, 0xa16038, j * 0.44, 0.275, 0, 0.069, 0.129, 2.22);
         for (let t of [-1, 1])
@@ -516,5 +536,5 @@ export function buildCoast({
     }
   }
 
-  return { float, sea, lifeBelt, slide, animateWater };
+  return { loungers, parasols, float, sea, lifeBelt, slide, animateWater };
 }

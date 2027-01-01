@@ -334,7 +334,8 @@ export function buildGuests({
     ball(head, 0xff9f6c, 0, -0.083, 0.535, 0.03, 0.023, 0.019);
     ball(head, 0x6b242c, 0, -0.162, 0.514, 0.078, 0.057, 0.012);
     ball(head, 0xff766a, 0, -0.185, 0.524, 0.049, 0.025, 0.009);
-    const hat = group(head, 0, 0.433, -0.044);
+    oval(head, hair, 0, 0.366, 0.116, 0.476, 0.206, 0.323);
+    const hat = joint(head, 0, 0.433, -0.044);
     hat.rotation.x = -0.115;
     turn(hat, 0xffcf67, [
       [0, -0.05],
@@ -377,6 +378,7 @@ export function buildGuests({
     for (let o of [girl, ...pets, ...cars, kart])
       o.traverse((m) => (m.castShadow = false));
     function animatePeople(t, moving, ride, elapsed, floating) {
+      hat.visible = ride !== "rest";
       const slide = ride === "slide" && elapsed > 1.65;
       head.rotation.z = 0.049 * sin(t * 1.56);
       head.rotation.y = moving ? 0 : 0.093 * sin(t * 1.13);
@@ -394,7 +396,10 @@ export function buildGuests({
       });
       eyes.forEach((pair, i) => {
         const d = ((t + i * 1.51) % (3.98 + 0.21 * i)) - 2.7;
-        pair.scale.y = Math.max(0.077, Math.min(1, Math.abs(d) * 10));
+        pair.scale.y =
+          !i && ride === "rest"
+            ? 0.08
+            : Math.max(0.077, Math.min(1, Math.abs(d) * 10));
       });
       ears.forEach(
         ({ ear, s, i }) =>
