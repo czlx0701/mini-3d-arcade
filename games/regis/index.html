@@ -125,6 +125,12 @@
       font-size: 26px;
       line-height: 1.12;
     }
+    #species {display:none}
+    body.diving #species:not(:empty) {
+      display:block; position:fixed; left:50%; bottom:18%; transform:translateX(-50%);
+      padding:7px 15px; background:#00394dcc; color:white; border-radius:18px;
+      font-size:15px; white-space:nowrap; pointer-events:none;
+    }
     body.diving:before {
       content: "";
       position: fixed;
@@ -284,6 +290,7 @@
   </button>
   <button id="act" hidden></button
   ><button id="boost" aria-label="加速" hidden>⚡</button>
+  <output id="species" aria-live="polite"></output>
   <dialog>
     <div id="choices"></div>
     <button id="close" aria-label="关闭">✕</button>

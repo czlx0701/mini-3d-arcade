@@ -22,3 +22,28 @@ Coral Gravel (diffuse, OpenGL normal, AO/roughness/metallic maps) from Poly Have
 https://polyhaven.com/a/coral_gravel
 Coast Sand 02 (diffuse) from Poly Haven, converted to WebP. CC0
 https://polyhaven.com/a/coast_sand_02
+Additional coral and shell models via Objaverse. Modified for this game: mesh simplification, texture resizing, scaling, material and lighting changes.
+
+boulder.glb
+Patric Lengacher (https://sketchfab.com/patric_ocean)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/boulder-star-coral-orbicella-franksi-2487c41810fa418595d1331c13aeda85
+Boulder Star Coral / Orbicella franksi
+
+macro.glb
+Nik (https://sketchfab.com/nikska)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/small-seashell-macro-scan-1fa51efeafc44a729e86e9bf6f7403c5
+Small Seashell - Macro Scan
+
+scallop.glb
+pitapoison (https://sketchfab.com/pitapoison)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/great-scallop-shell-df469d5206f341d9bd93804ff63f6855
+Great Scallop Shell
+
+colorful.glb
+Taylor (https://sketchfab.com/thoulihan)
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+https://sketchfab.com/3d-models/colorful-seashell-7693ada7661c4035969961c6124d320b
+Colorful Seashell

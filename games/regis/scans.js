@@ -1,12 +1,15 @@
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
-// Patric Lengacher's CC BY scans and Poly Haven CC0 maps. See scans/credits.txt.
-export async function loadCorals(uniforms) {
+// CC BY scans and Poly Haven CC0 maps. See scans/credits.txt.
+export async function loadCorals(
+  uniforms,
+  names = ["leaf", "star", "lettuce", "boulder"],
+) {
   const { GLTFLoader } =
     await import("../animal-push/vendor/examples/jsm/loaders/GLTFLoader.js");
   const loader = new GLTFLoader();
   return Promise.all(
-    ["leaf", "star", "lettuce"].map(async (name) => {
+    names.map(async (name) => {
       const { scene } = await loader.loadAsync(
         new URL("./scans/" + name + ".glb", import.meta.url).href,
       );
@@ -15,6 +18,7 @@ export async function loadCorals(uniforms) {
       geo.applyMatrix4(source.matrix);
       // The thin-leaf colony was scanned on a sloping reef.
       if (name === "leaf") geo.rotateX(-0.81);
+      if (name === "colorful") geo.rotateX(Math.PI / 2);
       geo.computeBoundingBox();
       const box = geo.boundingBox;
       const center = box.getCenter(new T.Vector3());
@@ -54,6 +58,7 @@ export async function loadCorals(uniforms) {
           );
       };
       const mesh = new T.InstancedMesh(geo, material, 64);
+      mesh.name = name;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       return mesh;

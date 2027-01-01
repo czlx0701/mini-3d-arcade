@@ -40,3 +40,30 @@ test("boats and snorkelers travel beyond the resort and cannot enter land", () =
   }
   assert.ok(p.x > 10000);
 });
+
+test("reef fish swim distinct paths with independent tails", async () => {
+  const { reefFish, schoolGoal } = await import("../games/regis/wildlife.js");
+  const names = new Set();
+  for (const kind of [0, 1, 2]) {
+    const fish = reefFish(kind);
+    names.add(fish.name);
+    const sibling = fish.clone();
+    const tail = (model) => model.children.find((part) => part.userData.animated);
+    tail(fish).rotation.y = 0.3;
+    assert.equal(tail(sibling).rotation.y, 0);
+    const position = fish.position;
+    schoolGoal(position, kind, 0, 0);
+    for (let step = 1; step < 240; step++) {
+      const last = position.clone();
+      schoolGoal(position, kind, 0, step / 30);
+      assert.ok(position.y > 0 && position.y < 3.45);
+      const distance = position.distanceTo(last);
+      assert.ok(distance > 0 && distance < 0.12);
+      if (kind === 1) {
+        schoolGoal(sibling.position, kind, 5, step / 30);
+        assert.ok(position.distanceTo(sibling.position) < 3.5);
+      }
+    }
+  }
+  assert.equal(names.size, 3);
+});
