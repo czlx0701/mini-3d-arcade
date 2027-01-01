@@ -1159,14 +1159,59 @@ $("#sound").onclick = () => {
   );
   beep();
 };
+import { createStick } from "./input.js";
+const zone = $("#stick"),
+  stick = createStick(zone),
+  auto = $("#auto"),
+  fx = $("#fx");
+let physics,
+  composer,
+  enhanced = false,
+  manual = false,
+  phase = -pi / 2,
+  returning = null,
+  impactAt = -1;
+import("./kart.js")
+  .then((m) => m.createKart())
+  .then((p) => (physics = p))
+  .catch((e) => console.warn("自动驾驶模式", e));
+
+function setEffects(enabled) {
+  enhanced = enabled;
+  fx.setAttribute("aria-pressed", String(enabled));
+  renderer.autoClear = !enabled;
+  renderer.setRenderTarget(null);
+  resize();
+}
+async function toggleEffects(enabled) {
+  fx.disabled = true;
+  try {
+    if (enabled && !composer) {
+      const { createEffects } = await import("./effects.js");
+      composer = createEffects(renderer, scene, cam);
+    }
+    setEffects(enabled);
+  } catch (e) {
+    console.warn("光影增强不可用", e);
+    setEffects(false);
+  } finally {
+    fx.disabled = false;
+  }
+}
+fx.onclick = () => {
+  toggleEffects(!enhanced);
+  beep();
+};
 function resize() {
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(1.6, devicePixelRatio));
+  renderer.setPixelRatio(Math.min(enhanced ? 1.25 : 1.6, devicePixelRatio));
   renderer.setSize(innerWidth, innerHeight);
+  if (enhanced) composer.setSize(innerWidth, innerHeight);
 }
 resize();
 window.onresize = resize;
+toggleEffects(true);
 const dialog = $("dialog"),
   act = $("#act"),
   boost = $("#boost"),
@@ -1224,6 +1269,7 @@ function menu(options, title) {
     };
     list.append(b);
   }
+  stick.reset();
   dialog.showModal();
 }
 $("#close").onclick = () => dialog.close();
@@ -1591,6 +1637,10 @@ function standUp() {
 }
 function begin(mode) {
   stop();
+  stick.reset();
+  manual = false;
+  returning = null;
+  phase = -pi / 2;
   ride = mode;
   elapsed = 0;
   fast = false;
@@ -1670,7 +1720,7 @@ $("#view").onclick = () => {
   beep(660);
 };
 canvas.onpointerdown = (e) => {
-  if (!e.isPrimary || e.button !== 0) return;
+  if (drag || e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId);
   drag = {
     id: e.pointerId,
@@ -1687,15 +1737,15 @@ canvas.onpointermove = (e) => {
   if (drag.moved)
     targetYaw = drag.angle - (dx * pi) / Math.min(innerWidth, 550);
 };
-canvas.onlostpointercapture = canvas.onpointercancel = () => {
-  drag = null;
+canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+  if (drag?.id === e.pointerId) drag = null;
 };
 canvas.onpointerup = (e) => {
   if (drag?.id !== e.pointerId) return;
   const tap =
     !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 9;
   drag = null;
-  if (tap) pick(e);
+  if (tap && e.isPrimary) pick(e);
 };
 function pick(e) {
   if (ride === "rest") return standUp();
@@ -1755,9 +1805,80 @@ const slidePath = new T.CatmullRomCurve3(
     [9.6, -0.53, -3.12],
   ].map((p) => new T.Vector3(...p)),
 );
+function takeWheel() {
+  if (!physics) return;
+  manual = true;
+  returning = null;
+  physics.start(kart.position.x, kart.position.z, kart.rotation.y);
+}
+auto.onclick = () => {
+  stick.reset();
+  if (manual) {
+    manual = false;
+    phase = physics.nearestPhase(kart.position.x, kart.position.z);
+    returning = { at: time, pos: kart.position.clone(), yaw: kart.rotation.y };
+  } else takeWheel();
+  beep();
+};
+function driveKart(dt, input) {
+  if (input && !manual) takeWheel();
+  if (manual) {
+    const state = physics.advance(dt, input, fast);
+    kart.position.set(state.x, 0, state.z);
+    kart.rotation.y = state.angle;
+    if (state.impact > 2.4 && time - impactAt > 0.45) {
+      impactAt = time;
+      beep(185);
+    }
+  } else {
+    const f = returning
+      ? T.MathUtils.smoothstep(time - returning.at, 0, 0.34)
+      : 1;
+    phase += dt * 1.13 * (fast ? 1.65 : 1) * f;
+    drive(phase);
+    if (returning) {
+      kart.position.lerp(returning.pos, 1 - f);
+      const a = returning.yaw - kart.rotation.y;
+      kart.rotation.y += Math.atan2(sin(a), cos(a)) * (1 - f);
+      if (f === 1) returning = null;
+    }
+  }
+}
+function walkWithStick(input, dt) {
+  if (stepsToWalk.length || arrival) stop();
+  const dx = input.x * 5.8 * dt,
+    dz = input.z * 5.8 * dt;
+  const obstacles = others(girl);
+  const axes =
+    Math.abs(dx) > Math.abs(dz)
+      ? [
+          [dx, 0],
+          [0, dz],
+        ]
+      : [
+          [0, dz],
+          [dx, 0],
+        ];
+  for (const [x, z] of [[dx, dz], ...axes]) {
+    const next = { x: pos.x + x, z: pos.z + z };
+    if ((x || z) && nav.clear(pos, next, obstacles)) {
+      girl.rotation.y = Math.atan2(x, z);
+      pos.x = next.x;
+      pos.z = next.z;
+      return true;
+    }
+  }
+  return false;
+}
+let walking = false;
 function move(dt) {
+  const input = service ? null : stick.direction(orbit.azimuthAngle);
+  walking = false;
   if (!ride) {
-    const moving = advance(girl, stepsToWalk, 5.8, dt);
+    const moving = input
+      ? walkWithStick(input, dt)
+      : advance(girl, stepsToWalk, 5.8, dt);
+    walking = moving;
     if (!stepsToWalk.length && arrival) {
       let f = arrival;
       arrival = null;
@@ -1793,7 +1914,7 @@ function move(dt) {
       pos.y = 1.109;
       girl.rotation.y = cars[1].rotation.y;
     } else if (ride === "kart") {
-      drive(-pi / 2 + elapsed * 1.13);
+      driveKart(dt, input);
       pos.copy(kart.position);
       pos.y = 0.345;
       girl.rotation.y = kart.rotation.y + pi / 2;
@@ -1958,6 +2079,13 @@ function controls() {
   act.hidden =
     !!service || ride === "slide" || (!ride && (id < 0 || !!arrival));
   boost.hidden = ride !== "kart";
+  auto.hidden = ride !== "kart" || !physics;
+  zone.hidden = !!service || (!!ride && (ride !== "kart" || !physics));
+  if (zone.hidden) stick.reset();
+  if (auto.getAttribute("aria-pressed") !== String(!manual))
+    auto.setAttribute("aria-pressed", String(!manual));
+  if (boost.getAttribute("aria-pressed") !== String(fast))
+    boost.setAttribute("aria-pressed", String(fast));
   const [icon, label] =
     ride === "rest"
       ? ["🌞", "起身"]
@@ -1983,7 +2111,7 @@ const sight = new T.Ray(),
   crossing = new T.Vector3();
 function update(dt) {
   move(dt);
-  animatePeople(time, stepsToWalk.length > 0, ride, elapsed, float.visible);
+  animatePeople(time, walking, ride, elapsed, float.visible);
   jets.scale.y =
     1 +
     0.022 * sin(time * 4) +
@@ -2082,6 +2210,7 @@ renderer.setAnimationLoop((ms) => {
   if (!dialog.open) {
     time += dt;
     update(dt);
-    renderer.render(scene, cam);
+    if (enhanced) composer.render(dt);
+    else renderer.render(scene, cam);
   }
 });

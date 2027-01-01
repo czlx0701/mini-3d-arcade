@@ -4,19 +4,20 @@ export function oval(t) {
   return [-16 + 10 * Math.cos(t), 11 + 4.8 * Math.sin(t)];
 }
 
+export const count = 200;
+export function section(i) {
+  const t = ((i % count) * Math.PI * 2) / count;
+  const [x, z] = oval(t);
+  const nx = 4.8 * Math.cos(t),
+    nz = 10 * Math.sin(t);
+  const length = Math.hypot(nx, nz);
+  return (d, y) => [x + (nx / length) * d, y, z + (nz / length) * d];
+}
+
 export function buildTrack(T, parent, white, red) {
   const vertices = [],
     colors = [],
     indices = [];
-  const count = 200;
-  function section(i) {
-    const t = ((i % count) * Math.PI * 2) / count;
-    const [x, z] = oval(t);
-    const nx = 4.8 * Math.cos(t),
-      nz = 10 * Math.sin(t);
-    const length = Math.hypot(nx, nz);
-    return (d, y) => [x + (nx / length) * d, y, z + (nz / length) * d];
-  }
   for (let i = 0; i < count; i++) {
     const a = section(i),
       b = section(i + 1);
