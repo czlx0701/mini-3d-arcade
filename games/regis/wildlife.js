@@ -1,4 +1,5 @@
-import { buildCrab } from "./crustaceans.js";
+import { addSeahorseFins } from "./fins.js";
+import { attachLegs, freeBlueLegs, buildCrab } from "./crustaceans.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // Models and redistribution credits in scans/marine-credits.txt.
@@ -42,7 +43,7 @@ async function load(key) {
   for (const m of meshes) {
     const geo = m.geometry;
     geo.applyMatrix4(m.matrixWorld).rotateY(species[key][1]);
-    if (key === "bluecrab") geo.rotateX(-Math.PI / 2);
+    if (key === "bluecrab") geo.rotateX(-Math.PI / 2 + 0.5).rotateY(Math.PI);
     geo.computeBoundingBox();
     bounds.union(geo.boundingBox);
   }
@@ -54,6 +55,7 @@ async function load(key) {
       .translate(-center.x, -center.y, -center.z)
       .scale(scale, scale, scale);
   }
+  if (key === "bluecrab") for (const m of meshes) freeBlueLegs(m.geometry);
   return meshes;
 }
 
@@ -66,11 +68,26 @@ const motion = {
     vec2 arm=vec2(span,position.y+.073);
     vec2 stroke=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*arm;
     transformed.zy=vec2(side*(.186+stroke.x),stroke.y-.073);`,
-  prawn:
-    "transformed.y+=.033*sin(phase*4.+position.x*6.)*smoothstep(.08,.48,-position.x);",
+  prawn: `
+    // Articulate the tail fan first, followed by the distal and proximal
+    // abdomen. Exclude the long antennae which loop under the tail.
+    vec2 q=position.xy;
+    float tail=(1.-smoothstep(-.30,-.16,q.x))*smoothstep(-.28,-.25,q.y);
+    float openTail=mix(-1.,.19,curl);
+    float k=tail*openTail*(1.-smoothstep(-.13,-.043,q.y))*.62;
+    transformed.xy=vec2(-.4,-.08)+mat2(cos(k),sin(k),-sin(k),cos(k))*(transformed.xy-vec2(-.4,-.08));
+    k=tail*openTail*(1.-smoothstep(.075,.205,q.y))*.67;
+    transformed.xy=vec2(-.37,.14)+mat2(cos(k),sin(k),-sin(k),cos(k))*(transformed.xy-vec2(-.37,.14));
+    k=openTail*(1.-smoothstep(-.315,-.14,q.x))*smoothstep(-.28,-.25,q.y)*.63;
+    transformed.xy=vec2(-.21,.245)+mat2(cos(k),sin(k),-sin(k),cos(k))*(transformed.xy-vec2(-.21,.245));
+    float whisker=(1.-tail)*(1.-smoothstep(-.37,.12,q.y));
+    transformed.y+=whisker*(.355+.018*sin(phase*5.+q.x*6.));
+    transformed.z+=whisker*.055*sin(phase*4.+q.x*5.);
+    transformed.y-=.104;
+  `,
   horse:
-    "transformed.x+=.045*sin(phase*2.8+position.y*6.)*smoothstep(.0,.45,-position.y);",
-  crab: "transformed.y+=.026*max(0.,sin(phase*8.+position.z*48.+sign(position.x)*1.57))*smoothstep(.26,.43,abs(position.x));",
+    "transformed.x+=.018*sin(phase*2.8+position.y*6.)*smoothstep(.0,.45,-position.y);",
+  crab: "",
   lion: "transformed.z+=.062*sin(phase*3.7+position.x*8.)*smoothstep(.0,.45,-position.x);transformed.y+=.06*sin(phase*2.7+position.z*4.)*smoothstep(.1,.4,abs(position.z));",
   fish: "transformed.z+=.15*sin(phase*8.4+position.x*7.)*smoothstep(.22,.98,.5-position.x);",
 };
@@ -84,8 +101,14 @@ function skin(mat, key, phase) {
   mat.customProgramCacheKey = () => style;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.phase = phase;
+    if (key === "prawn")
+      shader.uniforms.curl = {
+        get value() {
+          return phase.curl ?? 0;
+        },
+      };
     shader.vertexShader =
-      "uniform float phase; varying vec3 localPoint;\n" +
+      "uniform float phase,curl; varying vec3 localPoint;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\nlocalPoint=position;" + motion[style],
@@ -125,6 +148,8 @@ export async function populate(mesh, key, phase, size = 1) {
       mesh.userData.bottom || 0,
       -p.geometry.boundingBox.min.y * body.scale.y,
     );
+    if (key === "horse") addSeahorseFins(body, phase);
+    if (key === "dungeness" || key.endsWith("crab")) attachLegs(body, key);
     mesh.add(body);
   }
 }

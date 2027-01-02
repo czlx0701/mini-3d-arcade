@@ -33,6 +33,22 @@ export function createReef(tiles, sunlight, journey) {
   for (let i = 0; i < attr.count; i++)
     attr.setY(i, bedHeight(attr.getX(i), attr.getZ(i)));
   bed.computeVertexNormals();
+  // Sample the rendered triangles in the repeating 8 m patch beneath each foot.
+  function sandHeight(x, z) {
+    const gx = (x % 8) * 2,
+      gz = (z % 8) * 2;
+    const ix = Math.floor(gx),
+      iz = Math.floor(gz);
+    const u = gx - ix,
+      v = gz - iz;
+    const stride = bed.parameters.widthSegments + 1;
+    const i = (attr.count - 1) / 2 + iz * stride + ix;
+    const b = attr.getY(i + 1),
+      c = attr.getY(i + stride);
+    return u + v <= 1
+      ? attr.getY(i) * (1 - u - v) + b * u + c * v
+      : attr.getY(i + stride + 1) * (u + v - 1) + b * (1 - v) + c * (1 - u);
+  }
   const shift = new T.Vector2();
   const sand = { value: null },
     tide = { value: new T.Vector2() };
@@ -667,9 +683,9 @@ export function createReef(tiles, sunlight, journey) {
       preview.position.copy(eye).addScaledVector(forward, 1.13);
     }
     for (const animal of bottomLife)
-      walkBottom(animal, t, shift, bedHeight, journey.p.x, journey.p.z);
+      walkBottom(animal, t, shift, sandHeight, journey.p.x, journey.p.z);
     animals.forEach(({ mesh, key, member, phase, delta, velocity }, i) => {
-      phase.value = t + i * 1.38;
+      phase.value = key === "horse" ? t : t + i * 1.38;
       const a = t * 0.43 + i * 2.4;
       schoolGoal(goal, key, member, t);
       if (visitor === mesh && t - visitTime < 4) {

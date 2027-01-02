@@ -67,18 +67,6 @@ export function buildCrab(rock) {
     }
     oval(0x170f0b, ...point(0.078, 0.04, 0.171), 0.017, 0.015, 0.014);
     oval(0xffecc2, ...point(0.079, 0.048, 0.181), 0.005, 0.004, 0.004);
-    for (let i = 0; i < 4; i++) {
-      const z = 0.064 - 0.067 * i,
-        reach = 0.49 - i * 0.029;
-      const a = point(0.15, -0.04, z),
-        b = point(0.32 - 0.018 * i, 0.028, z * 1.64),
-        c = point(reach, -0.036, z * 2.1 - 0.024),
-        d = point(reach - 0.028, -0.142, z * 2.28 - 0.045);
-      segment(leg, a, b, 0.032, 0.024);
-      oval(joint, ...b, 0.024, 0.024, 0.024);
-      segment(leg, b, c, 0.024, 0.014);
-      segment(joint, c, d, 0.014, 0.001);
-    }
     const elbow = point(0.328, -0.008, 0.172),
       wrist = point(0.261, 0.023, 0.255);
     segment(shell, point(0.159, -0.032, 0.074), elbow, 0.047, 0.052);
@@ -191,27 +179,162 @@ export function seedBottom(pool, crowns, cx, cz) {
         }
       }
 }
+// The museum scan has the original legs fused in a fixed pose. Retain
+// the carapace, eyes and chelae and rebuild the walking limbs below them.
+export function freeBlueLegs(geo) {
+  const p = geo.attributes.position,
+    index = geo.index.array,
+    keep = [];
+  for (let i = 0; i < index.length; i += 3) {
+    let x = 0,
+      z = 0;
+    for (let k = 0; k < 3; k++) {
+      x += p.getX(index[i + k]) / 3;
+      z += p.getZ(index[i + k]) / 3;
+    }
+    if (
+      z > 0.11 ||
+      (x / 0.307) ** 2 + ((z + 0.068) / 0.19) ** 2 < 1.04 ||
+      (z > 0.015 && Math.abs(x) < 0.34)
+    ) {
+      keep.push(index[i], index[i + 1], index[i + 2]);
+    }
+  }
+  geo.setIndex(keep);
+}
+
+export function attachLegs(body, key) {
+  const blue = key === "bluecrab",
+    rock = key === "rockcrab";
+  const limbs = new T.InstancedMesh(
+    new T.CylinderGeometry(0.6, 1, 1, 7),
+    new T.MeshStandardMaterial({ roughness: 0.54 }),
+    24,
+  );
+  const palette = blue
+    ? [0x246586, 0x359bd7, 0x97d7ee]
+    : rock
+      ? [0x8f201b, 0xcf4323, 0x57201a]
+      : [0x8c4731, 0xd68e54, 0xffe6ba];
+  for (let i = 0; i < 24; i++) limbs.setColorAt(i, new T.Color(palette[i % 3]));
+  limbs.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  limbs.boundingSphere = new T.Sphere(new T.Vector3(), 0.9);
+  body.add(limbs);
+  return limbs;
+}
+const up = new T.Vector3(0, 1, 0),
+  bone = new T.Object3D(),
+  dir = new T.Vector3();
+const hip = new T.Vector3(),
+  knee = new T.Vector3(),
+  ankle = new T.Vector3(),
+  tip = new T.Vector3(),
+  bend = new T.Vector3();
+function segment(limbs, i, a, b, r, flat = 1) {
+  dir.subVectors(b, a);
+  bone.position.lerpVectors(a, b, 0.5);
+  bone.scale.set(r, dir.length() + (i % 3 === 2 ? 0 : 0.006), r * flat);
+  bone.quaternion.setFromUnitVectors(up, dir.normalize());
+  bone.updateMatrix();
+  limbs.setMatrixAt(i, bone.matrix);
+}
+
+// One beat moves one alternating group of four feet. Use the world-space
+// midpoint of the next stance as the landing point, even across a turn.
+const travel = (beat) => -0.265 * Math.cos((beat * Math.PI) / 7);
+export function gait(beat, leg) {
+  const phase = beat + ((leg + (leg >> 2)) % 2) + 0.075 * ((leg % 4) - 1.5);
+  const u = phase - 2 * Math.floor(phase / 2),
+    start = beat - u;
+  const blend = T.MathUtils.smoothstep(u, 0.08, 0.91);
+  return {
+    foot: T.MathUtils.lerp(travel(start - 0.5), travel(start + 1.5), blend),
+    lift: u < 1 ? 0.075 * Math.sin(Math.PI * blend) : 0,
+  };
+}
+function walkCrab(a, time, shift, bed, x, z) {
+  const { mesh, seed, key } = a,
+    body = mesh.children[0],
+    limbs = body?.children[0];
+  const scale = body?.scale.x || 0.9,
+    beat = time * 4.3,
+    yaw = 0.36 * Math.sin(seed);
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    offset = travel(beat);
+  const px = a.x + shift.x + offset * c,
+    pz = a.z + shift.y - offset * s;
+  const py =
+    bed(x + px, z + pz) +
+    scale * (0.135 + 0.007 * Math.cos(beat * 2 * Math.PI));
+  mesh.position.set(px, py, pz);
+  mesh.rotation.set(0, yaw, 0);
+  if (!limbs) return;
+  const blue = key === "bluecrab";
+  for (let i = 0; i < 8; i++) {
+    const side = i < 4 ? -1 : 1,
+      j = i % 4,
+      { foot, lift } = gait(beat, i);
+    const fx = side * (0.422 - 0.026 * j) + (foot - offset) / scale;
+    const fz = (blue ? 0.05 : 0.125) - j * 0.132;
+    const ground = bed(
+      x + px + scale * (c * fx + s * fz),
+      z + pz + scale * (c * fz - s * fx),
+    );
+    tip.set(fx, (ground - py) / scale + lift, fz);
+    hip.set(
+      side * (blue ? 0.213 : 0.179),
+      -0.034,
+      (blue ? 0.008 : 0.074) - j * 0.06,
+    );
+    ankle.copy(tip);
+    ankle.x += side * 0.021;
+    ankle.y += 0.102;
+    ankle.z += 0.018;
+    // Solve two-link IK in the vertical plane through hip and ankle.
+    dir.subVectors(ankle, hip);
+    const length = dir.length();
+    dir.normalize();
+    bend.copy(up).addScaledVector(dir, -dir.y).normalize();
+    knee
+      .lerpVectors(hip, ankle, 0.5)
+      .addScaledVector(
+        bend,
+        Math.sqrt(
+          Math.max(0.001, (blue ? 0.19 : 0.208) ** 2 - length * length * 0.25),
+        ),
+      );
+    segment(limbs, i * 3, hip, knee, 0.031);
+    segment(limbs, i * 3 + 1, knee, ankle, 0.024);
+    segment(limbs, i * 3 + 2, ankle, tip, 0.014, blue && j === 3 ? 2.9 : 1);
+  }
+  limbs.instanceMatrix.needsUpdate = true;
+}
+
+// Curl quickly, coast backwards, then extend the abdomen during recovery.
+export function prawnStroke(t) {
+  const u = t - Math.floor(t),
+    ease = T.MathUtils.smoothstep;
+  const curl = ease(u, 0.06, 0.18) - ease(u, 0.23, 0.62);
+  const push = ease(u, 0.08, 0.29) - ease(u, 0.34, 1);
+  return { curl, push };
+}
 export function walkBottom(a, t, shift, bedHeight, x, z) {
-  const { mesh, key, seed } = a,
-    shrimp = key === "prawn";
+  const { mesh, key, seed } = a;
   if (!mesh.visible) return;
-  const time = t * (0.69 + 0.12 * Math.sin(seed)) + seed;
+  const time = t * (0.88 + 0.12 * Math.sin(seed)) + seed;
   a.phase.value = time;
-  const dx =
-    (shrimp ? 0.22 : 0.29) * Math.sin(time + 0.24 * Math.sin(2 * time));
-  const dz = (shrimp ? 0.12 : 0.035) * Math.cos(time * 0.82);
-  const px = a.x + shift.x + dx,
-    pz = a.z + shift.y + dz;
-  const y = bedHeight(x + px, z + pz) + (mesh.userData.bottom || 0.13);
+  if (key !== "prawn") return walkCrab(a, time, shift, bedHeight, x, z);
+  const { curl, push } = prawnStroke(time * 0.53);
+  a.phase.curl = curl;
+  const yaw = seed + 0.17 * Math.sin(time * 1.7),
+    run = 0.18 - 0.36 * push;
+  const px = a.x + shift.x + Math.cos(yaw) * run,
+    pz = a.z + shift.y - Math.sin(yaw) * run;
+  mesh.rotation.set(0, yaw, -0.14 * curl + 0.06 * push, "YXZ");
   mesh.position.set(
     px,
-    y +
-      (shrimp
-        ? 0.045 + 0.08 * Math.pow(Math.max(0, Math.sin(time * 1.54)), 4)
-        : -0.008),
+    bedHeight(x + px, z + pz) + 0.123 + Math.max(0.172 * curl, 0.153 * push),
     pz,
   );
-  mesh.rotation.y = shrimp
-    ? seed + 0.25 * Math.sin(time)
-    : 0.26 * Math.sin(seed) + 0.09 * Math.cos(time);
 }

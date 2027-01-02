@@ -173,3 +173,44 @@ test("crabs and striped prawns stay on the sand and avoid reef bases", async () 
     }
   }
 });
+test("crab feet hold their ground during stance and lift on alternating steps", async () => {
+  const { attachLegs, walkBottom } =
+    await import("../games/regis/crustaceans.js");
+  const { Group, Matrix4, Vector3 } =
+    await import("../games/candy-tail-3d/vendor/three.module.min.js");
+  const mesh = new Group(),
+    body = new Group();
+  mesh.add(body);
+  body.scale.setScalar(0.9);
+  const key = "bluecrab",
+    limbs = attachLegs(body, key);
+  const animal = { mesh, key, x: 0, z: 0, seed: 0, phase: {} };
+  const bed = (x, z) => 0.06 * x + 0.08 * z;
+  function sample(beat, leg) {
+    walkBottom(animal, beat / (4.3 * 0.88), { x: 0, y: 0 }, bed, 0, 0);
+    const m = new Matrix4();
+    limbs.getMatrixAt(3 * leg + 2, m);
+    return body.localToWorld(new Vector3(0, 0.5, 0).applyMatrix4(m));
+  }
+  for (let i = 0; i < 8; i++) {
+    const beat = (i + (i >> 2)) % 2 ? 0.35 : 1.35;
+    const a = sample(beat, i),
+      x = mesh.position.x;
+    const b = sample(beat + 0.4, i);
+    assert.ok(Math.abs(mesh.position.x - x) > 0.01);
+    assert.ok(a.distanceTo(b) < 0.00001);
+    assert.ok(Math.abs(a.y - bed(a.x, a.z)) < 0.00001);
+    const c = sample(beat + 1.15, i);
+    assert.ok(c.y - bed(c.x, c.z) > 0.04);
+  }
+});
+test("prawn contracts before peak backwards thrust and uncurls while coasting", async () => {
+  const { prawnStroke } = await import("../games/regis/crustaceans.js");
+  const snap = prawnStroke(0.18),
+    glide = prawnStroke(0.34),
+    recovery = prawnStroke(0.62);
+  assert.ok(snap.curl === 1 && snap.push < glide.push);
+  assert.ok(glide.curl < snap.curl && glide.push === 1);
+  assert.ok(recovery.curl === 0 && recovery.push > 0);
+  assert.deepEqual(prawnStroke(1), prawnStroke(0));
+});
