@@ -1974,13 +1974,15 @@ function adjustSeaSound() {
 }
 document.addEventListener("visibilitychange", adjustSeaSound);
 function waterline(enter) {
+  document.querySelector(".waterline")?.remove();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const sheet = document.createElement("div");
   sheet.className = "waterline";
   document.body.appendChild(sheet);
   const a = sheet.animate(
     [
-      { opacity: 0.6, transform: "translateY(0)" },
+      { opacity: 0.32, transform: "translateY(" + (enter ? 21 : -21) + "vh)" },
+      { opacity: 0.61, offset: 0.26, transform: "translateY(0)" },
       { opacity: 0, transform: "translateY(" + (enter ? -55 : 55) + "vh)" },
     ],
     { duration: 360, easing: "ease-out" },

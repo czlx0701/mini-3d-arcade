@@ -168,7 +168,12 @@ export function createReef(tiles, sunlight, journey) {
   const ceiling = new T.Mesh(
     new T.PlaneGeometry(100, 100),
     new T.ShaderMaterial({
-      uniforms,
+      uniforms: {
+        ...uniforms,
+        bedMask: { value: contacts.map },
+        bedShift: { value: shift },
+        shelfDepth: { value: 4 },
+      },
       vertexShader: `varying vec3 world;
    void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
       fragmentShader: surfaceFragment,
@@ -413,6 +418,7 @@ export function createReef(tiles, sunlight, journey) {
             });
             dummy.scale.set(width, height, width);
             dummy.rotation.set(0, angle + 0.72 * cos(n + rot), 0);
+            dummy.rotateZ(0.085 * sin(angle * 3));
             dummy.updateMatrix();
             model.setMatrixAt(model.count, dummy.matrix);
             const tint =
@@ -420,11 +426,12 @@ export function createReef(tiles, sunlight, journey) {
                 ? [0xff9058, 0xffb7cd, 0xffed98, 0x85ffdd]
                 : [0xffe5bd, 0xa5edff, 0xff96ae, 0xe6ffaf];
             model.setColorAt(model.count++, new T.Color(tint[(index + n) % 4]));
-            dummy.position.y = ground - 0.07 - skirt;
+            dummy.rotateZ(-0.085 * sin(angle * 3));
+            dummy.position.y = ground - 0.093 - skirt;
             dummy.scale.set(
-              width * 0.59,
+              width * (0.64 + 0.11 * ridge),
               lift + width * 0.108 + skirt,
-              width * 0.39,
+              width * (0.43 + 0.075 * cos(angle)),
             );
             dummy.updateMatrix();
             contacts.stamp(sx, sz, width * 0.77);
@@ -444,7 +451,7 @@ export function createReef(tiles, sunlight, journey) {
   }
   // Thin, overlapping shafts fan out along the same refracted sun direction.
   const shafts = new T.InstancedMesh(
-    new T.PlaneGeometry(1, 1),
+    new T.PlaneGeometry(1, 1, 1, 4),
     new T.ShaderMaterial({
       uniforms,
       transparent: true,
@@ -461,11 +468,14 @@ export function createReef(tiles, sunlight, journey) {
        vec2 crest=swell(waterUV(center+level*sunRay.xz/sunRay.y));
        pulsePhase=crest.x+crest.y;
        p.xz+=sunRay.xz*p.y/sunRay.y+crest*(.1+.17*(1.-uv.y));
-       p.xz+=.24*sin(clock*.23+center.yx);
+       // Drift with the refracting crest. Avoid discontinuity at a 32 m wrap.
+       p.xz+=.21*sin(clock*.23+instanceMatrix[3].zx);
+       p.xz+=instanceMatrix[0].xz*position.x*(.62-uv.y)*.78;
        vec3 dir=p.xyz-cameraPosition;
        float dist=length(dir);
        float facing=dot(dir/max(.01,dist),sunRay);
-       fade=(1.-smoothstep(6.,13.,dist))*smoothstep(.5,2.,dist)*(.46+.54*facing*facing);
+       fade=(1.-smoothstep(6.,13.,dist))*smoothstep(.65,2.2,dist)*(.36+.64*facing*facing);
+       fade*=1.-smoothstep(11.,15.,length(center));
        v=uv;
        gl_Position=projectionMatrix*viewMatrix*p;
       }`,
@@ -477,10 +487,11 @@ export function createReef(tiles, sunlight, journey) {
         float t=clock*.57+pulsePhase;
         float x=v.x+.029*sin(6.*v.y+t);
         float feather=sin(3.141593*v.x);
+        float depth=7.6*(1.-v.y);
         float pulse=.5+.5*sin(12.*x+t+1.8*sin(6.*x-t));
         pulse*=.66+.34*sin(pulsePhase*3.+clock*.67);
         float opacity=feather*feather*smoothstep(.0,.86,v.y)*(1.-smoothstep(.88,1.,v.y))*fade;
-        gl_FragColor=vec4(.56,.96,1.,opacity*(.009+.059*pulse));
+        gl_FragColor=vec4(.56,.96,1.,opacity*exp(-.13*depth)*(.012+.077*pulse));
       }`,
     }),
     36,
@@ -632,6 +643,7 @@ export function createReef(tiles, sunlight, journey) {
     visitTime = clock.value;
     return true;
   }
+  let entryYaw = 0;
   function reset() {
     putBack();
     swimMotion.reset();
@@ -647,10 +659,13 @@ export function createReef(tiles, sunlight, journey) {
   function swim(cam, dt, input, yaw, pitch) {
     clock.value += dt;
     const t = clock.value;
+    if (t <= dt) entryYaw = yaw;
     const { x, z } = journey.p;
     swimMotion.advance(input, dt, journey);
     refresh(journey.p.x, journey.p.z);
 
+    ceiling.material.uniforms.shelfDepth.value =
+      waterLevel - sandHeight(journey.p.x, journey.p.z);
     const openWater = offshore(journey.p.x, journey.p.z);
     scene.background.lerpColors(lagoon, blueWater, openWater);
     scene.fog.color.copy(scene.background);
@@ -846,10 +861,12 @@ export function createReef(tiles, sunlight, journey) {
       const p = (t * 0.24 + i * 0.618) % 1;
       if (i < 7 && t < 1.1) {
         const lift = t / 1.1;
+        const across = 0.91 * sin(i * 7.4) + 0.05 * sin(i + 8 * t);
+        const along = 1.14 + 0.24 * cos(i);
         dummy.position.set(
-          -0.94 + 1.85 * sin(i * 7.4),
+          across * cos(entryYaw) - along * sin(entryYaw),
           1.5 + lift * 2.1 + 0.15 * sin(i),
-          -0.84 + 0.23 * cos(i),
+          -along * cos(entryYaw) - across * sin(entryYaw),
         );
         dummy.scale.setScalar(0.036 * (1 - lift));
         dummy.updateMatrix();

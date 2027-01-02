@@ -639,3 +639,15 @@ test("open ocean rotation reaches all species with a bounded draw budget", () =>
     assert.ok(geo.attributes.position.array.every(Number.isFinite));
   }
 });
+
+test("jelly bell transmits background and keeps a lit rim without writing depth", async () => {
+  const group = new Group();
+  addPelagic(group, "moon", { value: 0 }, 1, {});
+  const material = group.children[0].material;
+  assert.ok(material.transparent && !material.depthWrite);
+  const shader = { uniforms: {}, vertexShader: "#include <project_vertex>",
+    fragmentShader: "#include <lights_fragment_end>\n#include <opaque_fragment>" };
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /rim\*rim/);
+  assert.match(shader.fragmentShader, /lit\*caustic/);
+});

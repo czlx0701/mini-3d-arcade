@@ -131,6 +131,9 @@ export const surfaceFragment =
   optics +
   grade +
   `
+uniform sampler2D bedMask;
+uniform vec2 bedShift;
+uniform float shelfDepth;
 varying vec3 world;
 void main(){
  vec3 delta=world-cameraPosition;
@@ -139,15 +142,16 @@ void main(){
  vec2 q=waterUV(world.xz);
  vec2 baseWave=swell(q);
  vec2 ripples=texture2D(tiles,q*5.+clock*.017+.042*baseWave).gb-.5;
- vec2 n=.041*baseWave+.031*swell(q*3.+.011*ripples)+.038*ripples;
+ vec2 n=.033*baseWave+.024*swell(q*3.+.011*ripples)+.033*ripples;
  n+=(1.-smoothstep(1.,4.,d))*(.028*swell(q*13.+.014*ripples)+.017*swell(q*27.+.009*baseWave));
  n+=.052*(texture2D(tiles,q*6.+clock*.015).gb-texture2D(tiles,q.yx*8.-clock*.019).bg);
  vec3 N=normalize(vec3(n.x,-1.,n.y));
  float cosine=max(0.,-dot(ray,N));
  float k=1.-(1.-cosine*cosine)/(.75*.75);
- float edge=clamp(fwidth(k),.012,.09);
+ float edge=clamp(1.35*fwidth(k),.036,.135);
  float window=smoothstep(-edge,edge,k);
- vec3 air=refract(ray,N,1./.75);
+ // Continue the transmitted direction to the horizon at the anti-aliased rim.
+ vec3 air=(ray+N*cosine)/.75-N*sqrt(max(k,0.));
  // Unpolarised water-to-air Fresnel. Approach total reflection
  // continuously at the critical angle, including a pixel footprint.
  float ct=sqrt(max(0.,k));
@@ -160,8 +164,15 @@ void main(){
  sky+=.032*(crest.x+crest.y);
  sky+=vec3(1.,.96,.8)*(.20*pow(alignment,12.)+.54*pow(alignment,86.)+6.*pow(alignment,850.));
  vec3 mirror=reflect(ray,N);
- float glint=focusLight(q+mirror.xz*.105);
- vec3 reflected=mix(waterColor,vec3(.038,.53,.56),clamp(-mirror.y,0.,1.))*(.84+.21*glint+.6*n.y+.09*crest.x);
+ // Intersect the reflected ray with the local mean bottom. Fade before
+ // the rolling bed mask ends and lose sand contrast in deeper water.
+ float path=shelfDepth/max(.14,-mirror.y);
+ vec2 hit=world.xz+mirror.xz*path;
+ float reef=texture2D(bedMask,(hit-bedShift)/40.+.5).r;
+ float flash=texture2D(tiles,waterUV(hit)*3.+clock*vec2(.009,-.005)).r;
+ float clear=(1.-smoothstep(4.,14.,path))*(1.-smoothstep(10.,14.,length(hit)));
+ vec3 sandTint=vec3(.115,.57,.51)*(.94+.24*flash-.49*reef);
+ vec3 reflected=mix(waterColor*(.9+.45*n.y+.12*crest.x),sandTint,clear);
  vec3 col=mix(reflected,sky,window*(1.-fres));
  gl_FragColor=vec4(mix(lagoonTone(throughWater(col,d,0.)),waterColor,smoothstep(11.,19.,d)),1.);
  #include <colorspace_fragment>

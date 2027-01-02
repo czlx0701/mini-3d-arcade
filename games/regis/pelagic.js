@@ -239,12 +239,36 @@ export function addPelagic(group, key, phase, size, uniforms) {
     roughness: 0.48,
     transparent: jelly,
     depthWrite: !jelly,
-    opacity: jelly ? 0.47 : 1,
+    opacity: jelly ? 0.11 : 1,
   });
   mat.customProgramCacheKey = () =>
     jelly ? "bell" : shark ? "caudal" : "flukes";
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.beat = phase;
+    // Let the background show through the bell. Grazing light, the four
+    // horseshoe-shaped organs and narrow oral arms catch more light.
+    if (jelly && uniforms)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+      float rim=1.-abs(dot(normalize(vViewPosition),normal));
+      float organ=smoothstep(.02,.3,vColor.r-vColor.g);
+      float arms=smoothstep(.04,.12,modelCenterY-submergedPoint.y);
+      diffuseColor.a=clamp(.075+.35*rim*rim+.18*lit*caustic+.28*organ+.09*arms,.08,.66);
+      diffuseColor.a*=1.-smoothstep(8.,14.,viewPath);
+      #include <opaque_fragment>`,
+      );
+
+    if (jelly && uniforms) {
+      shader.fragmentShader =
+        "varying float modelCenterY;\n" + shader.fragmentShader;
+      shader.vertexShader =
+        "varying float modelCenterY;\n" +
+        shader.vertexShader.replace(
+          "#include <project_vertex>",
+          "modelCenterY=modelMatrix[3].y;\n#include <project_vertex>",
+        );
+    }
     shader.vertexShader =
       "uniform float beat;\n" +
       shader.vertexShader.replace(

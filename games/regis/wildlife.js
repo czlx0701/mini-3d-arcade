@@ -312,14 +312,14 @@ export function schoolGoal(goal, key, index, t) {
   const row = (index % 3) - 1;
   const drift = sin(0.71 * t + index * 2.39);
   return goal.set(
-    [5.1, 4.7, 3.7, 4.1][group] * sin(phase) + row * 0.33 + 0.31 * drift,
+    [5.1, 4.7, 3.7, 4.1][group] * sin(phase) + row * 0.41 + 0.46 * drift,
     [2.21, 1.62, 1.88, 1.55][group] +
       0.18 * sin(phase * 3 + index) +
       row * 0.17 +
       0.08 * drift,
     [-6.9, -5.55, 4.1, 5.6][group] +
       2.25 * cos(phase) +
-      row * 0.54 +
+      row * 0.69 +
       0.38 * cos(0.57 * t + index * 3.1),
   );
 }
@@ -336,7 +336,11 @@ export function steerShoal(fish, shoal, eye, velocity, invited) {
       dz = p.z - other.previous.z;
     const d2 = dx * dx + dz * dz + (p.y - other.previous.y) ** 2;
     const gap = fish.space + other.space;
-    if (d2 >= gap * gap || d2 < 1e-8) continue;
+    if (d2 >= gap * gap) continue;
+    if (d2 < 1e-8) {
+      x += shoal.indexOf(fish) < shoal.indexOf(other) ? -1 : 1;
+      continue;
+    }
     const repel = ((1 - d2 / (gap * gap)) * 2.1) / Math.sqrt(d2);
     x += dx * repel;
     z += dz * repel;
