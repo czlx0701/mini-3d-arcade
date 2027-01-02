@@ -21,6 +21,7 @@ export function resortScale(distance, chart = false) {
 }
 
 export function createBoat({
+  play,
   journey,
   girl,
   feet,
@@ -346,7 +347,16 @@ export function createBoat({
       input ? 4 : 3,
       dt,
     );
+    const before = stroke;
     stroke += dt * speed * 4.9;
+    // Trigger once as the blades descend, in either rowing direction.
+    if (
+      !moored &&
+      Math.abs(speed) > 0.18 &&
+      cos(before) < 0.45 &&
+      cos(stroke) >= 0.45
+    )
+      play("oar", 0.34 * Math.abs(speed), 0.9 + Math.random() * 0.16);
     const step = speed * (7.4 + 1.6 * cos(stroke)) * dt;
     if (!moored) journey.move(-step * sin(heading), -step * cos(heading));
     const { x, z } = journey.p;

@@ -1262,31 +1262,11 @@ const places = [
   ["🏰", "城堡餐厅", 29, 30, "吃甜点", "🍰 城堡蛋糕", "🍮 芒果布丁"],
   ["⛲", "喷泉花园", 32, 14.2, "喷高一点"],
 ];
-let muted = false,
-  audio;
-function beep(f = 570) {
-  if (muted || !window.AudioContext) return;
-  audio ??= new AudioContext();
-  const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime;
-  o.connect(g).connect(audio.destination);
-  o.frequency.value = f;
-  o.frequency.setValueAtTime(f * 1.3, t + 0.115);
-  g.gain.setValueAtTime(0.09, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-  o.start();
-  o.stop(t + 0.36);
-}
-$("#sound").onclick = () => {
-  muted = !muted;
-  $("#waves").setAttribute(
-    "d",
-    muted ? "M16 9l6 6m0-6l-6 6" : "M16 8q4 4 0 8m3-11q7 7 0 14",
-  );
-  beep();
-  adjustSeaSound();
-};
+import { resortSound } from "./sound.js";
+const { play, beep, mix } = resortSound($("#sound"));
+let kartSpeed = 0,
+  nextStep = 0,
+  nextBubble = 0;
 import { createStick } from "./input.js";
 const zone = $("#stick"),
   stick = createStick(zone),
@@ -1470,7 +1450,6 @@ const chart = atlas({
 $("#map").onclick = () => {
   stick.reset();
   chart.open();
-  adjustSeaSound();
 };
 function walk(dest, then = null) {
   if (ride || service) return;
@@ -1504,7 +1483,8 @@ function adopt(i) {
   follow = [];
   nextFollow = 0;
   petLeap = time;
-  beep(780);
+  if (i === 2) play("cat", 0.32);
+  else beep(780);
 }
 function towelIcon(c) {
   return (
@@ -1695,6 +1675,7 @@ function serve(host, icon, color) {
         ).rotation.y = 0.28;
     }
   }
+  if (!color) play(host.id === 7 ? "grill" : "dish", 0.34);
   service = {
     host,
     item,
@@ -1716,6 +1697,7 @@ function cancelService() {
 }
 function offer(host) {
   const i = host.id;
+  if (i === 5) play("bell", 0.34);
   if (i === 1)
     menu(
       [
@@ -1812,6 +1794,8 @@ function begin(mode) {
     returning = { at: time, pos: kart.position.clone(), yaw: kart.rotation.y };
   }
   ride = mode;
+  if (mode === "train") play("whistle", 0.42);
+  kartSpeed = 0;
   setCabin(mode === "train");
   elapsed = 0;
   fast = false;
@@ -1933,6 +1917,7 @@ function setBoatView() {
 }
 function ensureBoat() {
   boat ??= createBoat({
+    play,
     journey,
     girl,
     feet,
@@ -1960,36 +1945,6 @@ function warmLagoon() {
       console.warn(e);
     });
 }
-// Reuse the existing sound switch and audio context. Only keep a short
-// filtered surf loop while in water, and stop on background or map exit.
-let wash, seaLoop;
-function adjustSeaSound() {
-  const on = audio && diving && !muted && !document.hidden && !chart.active;
-  if (!on && wash) {
-    wash.gain.gain.setTargetAtTime(0, audio.currentTime, 0.045);
-    wash.source.stop(audio.currentTime + 0.22);
-    wash = null;
-  }
-  if (!on || wash) return;
-  if (!seaLoop) {
-    seaLoop = audio.createBuffer(1, 2 * audio.sampleRate, audio.sampleRate);
-    const samples = seaLoop.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  }
-  const source = audio.createBufferSource(),
-    filter = audio.createBiquadFilter(),
-    gain = audio.createGain();
-  filter.type = "lowpass";
-  filter.frequency.value = 420;
-  source.buffer = seaLoop;
-  source.loop = true;
-  gain.gain.value = 0;
-  gain.gain.setTargetAtTime(0.09, audio.currentTime, 0.13);
-  source.connect(filter).connect(gain).connect(audio.destination);
-  source.start();
-  wash = { source, gain };
-}
-document.addEventListener("visibilitychange", adjustSeaSound);
 function waterline(enter) {
   document.querySelector(".waterline")?.remove();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -2014,7 +1969,6 @@ function boardBoat() {
   boat.stop(!boating);
   boating = true;
   diving = false;
-  adjustSeaSound();
   setCabin(true);
   lookPitch = desiredPitch = 0;
   setBoatView();
@@ -2032,7 +1986,6 @@ function leaveOcean() {
   if (ashore) returnBoat();
   dockButton.hidden = true;
   diving = boating = firstBoat = false;
-  adjustSeaSound();
   $("#distance").hidden = true;
   stick.reset();
   setCabin(false);
@@ -2056,6 +2009,7 @@ function disembark() {
     ball,
     cyl,
     beep,
+    play,
     shade,
   });
   lookYaw = desiredYaw = visit.enter(land, island);
@@ -2132,11 +2086,12 @@ function startDive() {
   composer?.selectScene(reef.scene, true);
   document.body.classList.add("diving");
   waterline(true);
-  beep(385);
-  adjustSeaSound();
+  play("bubble", 0.46);
+  nextBubble = time + 5;
 }
 function endDive() {
   waterline(false);
+  play("splash", 0.32);
   document.body.classList.remove("diving");
   if (boating || Math.hypot(journey.p.x, journey.p.z) > 9) boardBoat();
   else leaveOcean();
@@ -2263,7 +2218,7 @@ canvas.onpointerup = (e) => {
       },
       cam,
     );
-    if (reef.tap(ray)) beep(825);
+    if (reef.tap(ray)) play("bubble", 0.28, 1.45);
     else centreLook();
   } else if (tap && cabin) centreLook();
   else if (tap && e.isPrimary) pick(e);
@@ -2349,7 +2304,7 @@ function driveKart(dt, input) {
     kart.rotation.y = state.angle;
     if (state.impact > 2.4 && time - impactAt > 0.45) {
       impactAt = time;
-      beep(185);
+      play("bump", 0.58);
     }
   } else {
     const f = returning
@@ -2408,6 +2363,14 @@ function move(dt) {
       f();
     }
     const swim = wet(pos);
+    if (moving && time >= nextStep) {
+      play(
+        swim ? "swim" : "step",
+        swim ? 0.23 : 0.19,
+        0.9 + Math.random() * 0.2,
+      );
+      nextStep = time + (swim ? 0.95 : 0.28);
+    }
     pos.y = swim
       ? (pos.z < -24 ? -0.85 : -0.54) + 0.06 * sin(time * 4)
       : moving
@@ -2419,7 +2382,10 @@ function move(dt) {
     float.visible = swim;
     float.position.set(pos.x, pos.y + 0.83, pos.z);
   } else {
+    const previous = elapsed;
     elapsed += dt * (fast ? 1.65 : 1);
+    if (ride === "slide" && previous < 1.65 && elapsed >= 1.65)
+      play("slide", 0.48, 0.78);
     float.visible = false;
     if (ride === "train" || ride === "kart")
       feet.forEach((f) => (f.rotation.x = -1.36));
@@ -2437,7 +2403,11 @@ function move(dt) {
       pos.y = 1.109;
       girl.rotation.y = cars[1].rotation.y;
     } else if (ride === "kart") {
+      const { x, z } = kart.position;
       driveKart(dt, input);
+      kartSpeed =
+        Math.hypot(kart.position.x - x, kart.position.z - z) /
+        Math.max(0.001, dt);
       pos.copy(kart.position);
       pos.y = 0.345;
       girl.rotation.y = kart.rotation.y + pi / 2;
@@ -2460,6 +2430,7 @@ function move(dt) {
         if (t === 1) {
           ride = "";
           splash = time;
+          play("splash", 0.65);
           place(girl, pos);
           pos.y = -0.54;
           for (let m of [...ripples, ...drops]) m.position.copy(pos);
@@ -2671,7 +2642,10 @@ function update(dt) {
     }
     const input = stick.direction(!diving && firstBoat ? 0 : lookYaw);
     if (diving) {
-      if (!wash && !muted && audio) adjustSeaSound();
+      if (time >= nextBubble) {
+        play("bubble", input ? 0.27 : 0.16, 0.88 + Math.random() * 0.29);
+        nextBubble = time + 4 + Math.random() * 4;
+      }
       reef.swim(cam, dt, input, lookYaw, lookPitch);
     } else boat.update(cam, dt, input, lookYaw, lookPitch, firstBoat);
     if (!diving) {
@@ -2816,6 +2790,17 @@ let last = 0;
 renderer.setAnimationLoop((ms) => {
   const dt = Math.min(0.08, (ms - last) / 1000);
   last = ms;
+  mix({
+    paused: chart.active || dialog.open,
+    diving,
+    boating,
+    ashore,
+    ride,
+    fast,
+    speed: kartSpeed,
+    pos,
+    fountain: time - fountainStart < 2,
+  });
   if (chart.active) {
     chart.draw();
     return;

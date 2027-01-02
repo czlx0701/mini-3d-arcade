@@ -32,6 +32,7 @@ export function createVisit({
   group,
   cyl,
   beep,
+  play,
   shade,
 }) {
   const root = group(scene),
@@ -119,6 +120,9 @@ export function createVisit({
   }
   function change(next) {
     mode = next;
+    if (next === "drink") play("crack");
+    if (next === "finish") play("sip", 0.31);
+    if (next === "down") play("step", 0.24, 0.7);
     elapsed = 0;
   }
   function enter(l, island) {
@@ -178,7 +182,7 @@ export function createVisit({
     else if (mode === "open") change("drink");
     else if (mode === "drink") change("finish");
     else return;
-    beep(610);
+    if (mode === "approach") beep(610);
   }
   function tap(ray) {
     if (mode !== "walk" && mode !== "approach" && mode !== "goto") {
@@ -251,6 +255,8 @@ export function createVisit({
       if (y > 0.085 && !blocked) {
         heroPos.set(x, y, z);
         walking = true;
+        if (Math.floor(clock * 3.4) !== Math.floor((clock - dt) * 3.4))
+          play("step", 0.18, 0.9 + Math.random() * 0.2);
         hero.rotation.y = Math.atan2(input.x, input.z);
       } else if (mode !== "walk") {
         // Route around the lighthouse or a concave inlet via the inner beach.
