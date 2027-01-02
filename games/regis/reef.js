@@ -353,7 +353,19 @@ export function createReef(tiles, sunlight, journey) {
           shell.setMatrixAt(shell.count++, dummy.matrix);
         }
         if (scans && px * px + pz * pz < 18 * 18) {
-          const species = (index + Math.floor(12 + rot * 3)) % scans.length;
+          // Each island favours a different pair of scans along its fringe.
+          // Address by world patch, never by distance to the moving swimmer.
+          const coast = journey.p.lands.find(
+            (l) =>
+              !l.home && Math.hypot(u + 2.5 - l.x, v + 2.5 - l.z) < l.r + 12,
+          );
+          const species =
+            coast && ridge > 0.29
+              ? (Math.floor((coast.phase + PI) * 13) +
+                  coast.kind +
+                  Number(rot > 0)) %
+                scans.length
+              : (index + Math.floor(12 + rot * 3)) % scans.length;
           // Dense shelves flank a sandy channel, with branches rising
           // from the lower colonies rather than equally spaced rock piles.
           const bank = Math.abs(u + 2.5) > 1.25 && k > 0.69;

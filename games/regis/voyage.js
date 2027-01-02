@@ -82,8 +82,17 @@ export function createBoat({
     vec3 n=normalize(vec3(slope.x,1.,slope.y));
     float fres=pow(1.-max(0.,dot(n,eye)),3.);
     float sheen=max(dot(reflect(-sunlight,n),eye),0.);
-    float reef=texture2D(depths,.5+(world.xz+chartOffset+ripple*1.26)/416.).r;
+    vec2 habitat=texture2D(depths,.5+(world.xz+chartOffset+ripple*1.26)/416.).rg;
+    float reef=habitat.r;
     vec3 col=mix(vec3(.005,.114,.315),vec3(.018,.72,.62),smoothstep(.03,.96,reef));
+    // Sand apron and darker reef heads use the island channel of the
+    // existing biome texture, including in the orthographic chart.
+    float apron=smoothstep(.29,.78,habitat.g);
+    vec2 bank=uv*6.2831853;
+    float patches=sin(dot(bank,vec2(7.,3.))+ripple.x*.31)+cos(dot(bank,vec2(4.,-9.))+ripple.y*.23);
+    float heads=smoothstep(.5,1.8,patches)*apron*(1.-smoothstep(.5,.74,habitat.g));
+    col=mix(col,vec3(.23,.86,.69),apron*.76);
+    col=mix(col,vec3(.013,.32,.33),heads*.73);
     col+=.034*ripple.x;
     col+=vec3(.035,.12,.11)*(a.r+b.r);
     col=mix(col,vec3(.51,.82,.96),fres*.8);
@@ -258,10 +267,11 @@ export function createBoat({
       v = Math.round(p.z / cell);
     chartOffset.set(p.x - cell * u, p.z - cell * v);
     if (previous !== p.lands) {
-      for (let i = 0; i < 169; i++)
-        depths.image.data[4 * i] = [6, 83, 161, 250][
-          biome(u + (i % 13) - 6, v + Math.floor(i / 13) - 6)
-        ];
+      for (let i = 0; i < 169; i++) {
+        const habitat = biome(u + (i % 13) - 6, v + Math.floor(i / 13) - 6);
+        depths.image.data[4 * i] = [6, 83, 161, 250][habitat];
+        depths.image.data[4 * i + 1] = habitat === 3 ? 255 : 0;
+      }
       depths.needsUpdate = true;
       previous = p.lands;
       for (const o of active) if (o) o.visible = false;
@@ -298,9 +308,12 @@ export function createBoat({
       if (!o) return;
       const land = p.lands[i];
       o.position.set(land.x - p.x, 0, land.z - p.z);
+      o.children.at(-1).children[0].visible =
+        !chart && o.position.lengthSq() < 46 * 46;
       o.visible = chart || o.position.lengthSq() < 145 * 145;
     });
   }
+  let moored = false;
   let heading = 0,
     speed = 0,
     stroke = 0;
@@ -323,7 +336,7 @@ export function createBoat({
     );
     stroke += dt * speed * 4.9;
     const step = speed * (7.4 + 1.6 * cos(stroke)) * dt;
-    journey.move(-step * sin(heading), -step * cos(heading));
+    if (!moored) journey.move(-step * sin(heading), -step * cos(heading));
     const { x, z } = journey.p;
     offset.value.set(x % 64, z % 64);
     wake.value.set(sin(heading), cos(heading));
@@ -344,7 +357,8 @@ export function createBoat({
       arm.rotation.x = -0.82 - 0.34 * Math.abs(speed) * sin(stroke);
       arm.rotation.z = (i ? 1 : -1) * 0.61;
     });
-    guest.visible = !first;
+    guest.visible = !first && !moored;
+    if (moored) return;
     if (first) {
       camera.position.set(0, 1.72 + boat.position.y, 0);
       camera.rotation.set(pitch - 0.23, heading + yaw, 0, "YXZ");
@@ -363,6 +377,13 @@ export function createBoat({
   return {
     scene,
     update,
+    dock(land) {
+      stop(false);
+      moored = !!land;
+      coast();
+      guest.visible = !moored;
+      return active[journey.p.lands.indexOf(land)];
+    },
     stop,
     chart(x, z) {
       const lands = nearby(x, z);

@@ -416,6 +416,7 @@ test("moving and instanced PBR surfaces share one water path without a second fo
 
 import {
   bayDepth,
+  profileDepth,
   createSeabed,
   relief,
   transectYaw,
@@ -645,9 +646,57 @@ test("jelly bell transmits background and keeps a lit rim without writing depth"
   addPelagic(group, "moon", { value: 0 }, 1, {});
   const material = group.children[0].material;
   assert.ok(material.transparent && !material.depthWrite);
-  const shader = { uniforms: {}, vertexShader: "#include <project_vertex>",
-    fragmentShader: "#include <lights_fragment_end>\n#include <opaque_fragment>" };
+  const shader = {
+    uniforms: {},
+    vertexShader: "#include <project_vertex>",
+    fragmentShader:
+      "#include <lights_fragment_end>\n#include <opaque_fragment>",
+  };
   material.onBeforeCompile(shader);
   assert.match(shader.fragmentShader, /rim\*rim/);
   assert.match(shader.fragmentShader, /lit\*caustic/);
+});
+
+import { landing, islandName } from "../games/regis/island-visit.js";
+import { shoreMesh, sculpt } from "../games/regis/islet.js";
+test("island landings use the mooring envelope, excluding the hotel and open sea", () => {
+  const trip = createVoyage();
+  assert.equal(landing(trip.p), null);
+  trip.reset(0, 15);
+  assert.equal(landing(trip.p), null);
+  const away = nearby(0, 0, 9).filter((l) => !l.home);
+  const names = new Set();
+  for (const l of away) {
+    trip.reset(l.x, l.z);
+    trip.move(0, 0);
+    const dock = landing(trip.p);
+    assert.equal(dock.x, l.x);
+    assert.equal(dock.z, l.z);
+    assert.ok(profileDepth(trip.p.x, trip.p.z) < 6);
+    names.add(islandName(l));
+  }
+  assert.ok(names.size > 3);
+});
+test("island props and walkable palm bases reproduce after mesh reuse", () => {
+  const root = new Group(),
+    beach = shoreMesh();
+  for (let i = 0; i < 6; i++) {
+    const palm = new Group();
+    palm.userData.tree = i;
+    root.add(palm);
+  }
+  root.add(beach);
+  const lands = nearby(0, 0, 10).filter((l) => !l.home);
+  const sample = (l) => {
+    sculpt(beach, l);
+    const mesh = beach.children[0];
+    assert.ok(mesh.count > 0 && mesh.count <= mesh.instanceMatrix.count);
+    for (const palm of root.children.slice(0, 6)) {
+      assert.ok((palm.position.y + 0.018) * l.r > 0.085);
+    }
+    return mesh.instanceMatrix.array.slice(0, mesh.count * 16);
+  };
+  const initial = sample(lands[0]);
+  for (const l of lands.slice(1)) sample(l);
+  assert.deepEqual(sample(lands[0]), initial);
 });

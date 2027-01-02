@@ -19,11 +19,19 @@ export function shoreMesh() {
       name,
       new T.BufferAttribute(new Float32Array((rings + 1) * sides * 3), 3),
     );
-  return new T.Mesh(
+  const beach = new T.Mesh(
     geo,
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }),
   );
+  // One instanced batch per nearby island; deterministic shoreline flowers,
+  // volcanic stones and leaf clusters sit directly on the terrain vertices.
+  const detail = new T.InstancedMesh(pebble, finish, 180);
+  detail.frustumCulled = false;
+  beach.add(detail);
+  return beach;
 }
+const pebble = new T.IcosahedronGeometry(1, 0),
+  finish = new T.MeshStandardMaterial({ roughness: 0.88 });
 export function sculpt(mesh, land) {
   // A page mid-update can still have landmarks from the previous bundle.
   const {
@@ -73,11 +81,76 @@ export function sculpt(mesh, land) {
     const tree = part.userData.tree;
     if (tree === undefined) continue;
     const i = ((Math.round(p * 8 + tree * 21) % sides) + sides) % sides;
-    const j = 8 + Math.round(3 * (1 + Math.sin(tree * 5 + p)));
+    const j = 8 + Math.round(2 * (1 + Math.sin(tree * 5 + p)));
     part.position.fromBufferAttribute(position, i + sides * j);
     part.position.y -= 0.018;
     part.scale.setScalar(0.069 + 0.022 * Math.cos(p + tree * 2));
   }
+  const detail = mesh.children[0],
+    dummy = new T.Object3D();
+  detail.count = 0;
+  function stamp(x, y, z, w, h, d, angle, tint) {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, angle, 0.24 * Math.sin(angle));
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    detail.setMatrixAt(detail.count, dummy.matrix);
+    detail.setColorAt(detail.count++, c.setHex(tint));
+  }
+  for (let i = 0; i < 22; i++) {
+    const a = p * 17 + i * 2.4,
+      j = (i * 17 + Math.round(17 + p * 3)) % sides;
+    const shore = i % 3 === 0;
+    const n =
+      j + sides * (shore ? 13 : 6 + Math.round(5 * (0.5 + 0.5 * Math.cos(a))));
+    const x = position.getX(n),
+      y = position.getY(n),
+      z = position.getZ(n);
+    if (y <= 0.008) continue;
+    const r = 0.025 + 0.037 * Math.abs(Math.sin(a * 3));
+    if (shore || (kind === 2 && i % 2)) {
+      for (let k = 0; k < 3; k++)
+        stamp(
+          x + 0.05 * Math.cos(a + k),
+          y,
+          z + 0.05 * Math.sin(a + k),
+          r,
+          r * (kind === 2 ? 0.68 : 0.33),
+          r * 0.74,
+          k + a,
+          shore ? 0xe7ba83 : 0x746962,
+        );
+    } else {
+      for (let k = 0; k < 5; k++) {
+        const t = a + k * 1.257;
+        stamp(
+          x + 0.038 * Math.sin(t),
+          y + 0.014,
+          z + 0.038 * Math.cos(t),
+          0.022,
+          r * 0.71,
+          0.048,
+          t,
+          k % 2 ? 0x428c3c : 0x77b942,
+        );
+      }
+      for (let k = 0; k < 4; k++)
+        stamp(
+          x + 0.032 * Math.cos(a + k),
+          y + r * 0.8,
+          z + 0.032 * Math.sin(a + k),
+          0.018,
+          0.017,
+          0.016,
+          a + k,
+          [0xff706d, 0xffca26, 0xfff5cc][
+            (kind + Math.floor(Math.abs(p) * 11)) % 3
+          ],
+        );
+    }
+  }
+  detail.instanceMatrix.needsUpdate = true;
+  if (detail.instanceColor) detail.instanceColor.needsUpdate = true;
   position.needsUpdate = color.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
   mesh.geometry.computeBoundingSphere();

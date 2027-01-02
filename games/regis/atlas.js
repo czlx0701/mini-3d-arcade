@@ -10,6 +10,7 @@ export function atlas({
   position,
   atSea,
   getBoat,
+  hideVisit,
   jump,
   sail,
 }) {
@@ -97,6 +98,7 @@ export function atlas({
     const restore = ocean ? [] : props.filter((o) => !o.visible);
     const previous = renderer.getRenderTarget();
     try {
+      if (ocean) hideVisit(true);
       const islands = ocean ? boat.chart(a, b) : [];
       world.fog = null;
       restore.forEach((o) => (o.visible = true));
@@ -107,7 +109,10 @@ export function atlas({
       renderer.setRenderTarget(previous);
       world.fog = fog;
       restore.forEach((o) => (o.visible = false));
-      if (ocean) boat.resume();
+      if (ocean) {
+        boat.resume();
+        hideVisit(false);
+      }
     }
     return sheet;
   }
@@ -179,7 +184,7 @@ export function atlas({
     home.hidden = !sea;
     pin(home, 0, 32);
     panel.querySelector(".hint").textContent = sea
-      ? "点海面划船 · 点瑞吉岛返岸"
+      ? "点海划船 · 点岛登陆"
       : "拖动或双指缩放 · 点选前往";
   }
   function zoomAt(factor, px, py) {
@@ -232,7 +237,12 @@ export function atlas({
       panel.close();
       if (b || lands.some((o) => o.home && Math.hypot(a - o.x, c - o.z) < o.r))
         jump(2);
-      else sail(a, c);
+      else
+        sail(
+          a,
+          c,
+          lands.some((o) => !o.home && Math.hypot(a - o.x, c - o.z) < o.r),
+        );
     } else if (b) {
       panel.close();
       jump(Number(b.dataset.id));

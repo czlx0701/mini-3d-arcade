@@ -1,3 +1,4 @@
+import { landing, createVisit } from "./island-visit.js";
 import {
   sky,
   reflections,
@@ -1445,15 +1446,25 @@ const chart = atlas({
   places,
   props: [...structures.map((v) => v[0]), ...palms, ...parasols, ...cars],
   position: (sea) =>
-    sea ? (boating || diving ? journey.p : { x: 0, z: 0 }) : pos,
+    sea
+      ? ashore
+        ? visit.position
+        : boating || diving
+          ? journey.p
+          : { x: 0, z: 0 }
+      : pos,
   atSea: () => boating || diving,
   getBoat: ensureBoat,
+  hideVisit: (hide) => {
+    if (ashore) visit.root.visible = !hide;
+  },
   jump: go,
-  sail(x, z) {
+  sail(x, z, island) {
     go(2);
     journey.reset(x, z);
     journey.move(0, 0);
     boardBoat();
+    if (island) disembark();
   },
 });
 $("#map").onclick = () => {
@@ -1820,6 +1831,11 @@ function board(mode) {
   });
 }
 function use(i) {
+  if (ashore) {
+    returnBoat();
+    boardBoat();
+    return;
+  }
   if (boating && !diving) {
     go(2);
     beep();
@@ -1897,7 +1913,7 @@ let boat,
   firstBoat = false;
 const compass = $("#distance");
 compass.onclick = () => {
-  if (!boating || diving) return;
+  if (!boating || diving || ashore) return;
   const angle =
     Math.atan2(journey.p.x, journey.p.z - 32) - (firstBoat ? boat.heading : 0);
   const diff = angle - lookYaw;
@@ -1912,7 +1928,8 @@ function setBoatView() {
   compass.setAttribute("aria-label", "回望瑞吉岛");
   compass.tabIndex = 0;
   cabinButton.hidden = false;
-  cabinButton.textContent = firstBoat ? "船外视角" : "第一视角";
+  cabinButton.textContent = firstBoat ? "🚣" : "👀";
+  cabinButton.setAttribute("aria-label", firstBoat ? "船外视角" : "第一视角");
 }
 function ensureBoat() {
   boat ??= createBoat({
@@ -2005,13 +2022,15 @@ function boardBoat() {
   diveButton.hidden = false;
   $("#distance").hidden = false;
   act.hidden = false;
-  act.textContent = "🏖️ 返岸";
+  act.textContent = "🏖️";
   act.setAttribute("aria-label", "返回沙滩");
   document.body.classList.add("boating");
   composer?.selectScene(boat.scene, false);
   beep(465);
 }
 function leaveOcean() {
+  if (ashore) returnBoat();
+  dockButton.hidden = true;
   diving = boating = firstBoat = false;
   adjustSeaSound();
   $("#distance").hidden = true;
@@ -2020,6 +2039,71 @@ function leaveOcean() {
   composer?.selectScene(scene, false);
   document.body.classList.remove("diving", "boating");
 }
+const dockButton = $("#dock"),
+  wildButton = $("#wild");
+let visit,
+  ashore = false,
+  previousMode = "";
+function disembark() {
+  const land = landing(journey.p);
+  if (!land) return;
+  const island = boat.dock(land);
+  visit ??= createVisit({
+    scene: boat.scene,
+    girl,
+    feet,
+    group,
+    ball,
+    cyl,
+    pack,
+    beep,
+    shade,
+  });
+  lookYaw = desiredYaw = visit.enter(land, island);
+  lookPitch = desiredPitch = 0;
+  ashore = true;
+  stick.reset();
+  document.body.classList.add("ashore");
+  compass.hidden = cabinButton.hidden = diveButton.hidden = true;
+  dockButton.hidden = wildButton.hidden = false;
+  act.textContent = "🚣";
+  act.setAttribute("aria-label", "离开" + visit.name + "回船");
+  previousMode = "";
+  updateIslandButtons();
+  beep(680);
+}
+function returnBoat() {
+  ashore = false;
+  zone.hidden = false;
+  visit.root.visible = false;
+  boat.dock(null);
+  document.body.classList.remove("ashore");
+  dockButton.hidden = wildButton.hidden = true;
+}
+function updateIslandButtons() {
+  const mode = visit.mode;
+  if (previousMode === mode) return;
+  previousMode = mode;
+  const free = mode === "walk" || mode === "goto" || mode === "approach";
+  const next = {
+    pick: "摘椰子",
+    peel: "剥椰皮",
+    open: "开椰壳",
+    drink: "喝椰汁",
+  }[mode];
+  wildButton.hidden = !free;
+  wildButton.textContent = { 寄居蟹: "🐚", 沙蟹: "🦀", 燕鸥: "🐦" }[
+    visit.animal
+  ];
+  wildButton.setAttribute("aria-label", "观察" + visit.animal);
+  dockButton.hidden = !next && !free;
+  dockButton.textContent = mode === "drink" ? "🥤" : next ? "👆" : "🥥";
+  dockButton.setAttribute("aria-label", next || "爬椰树");
+  zone.hidden = !free;
+  if (!free) stick.reset();
+}
+dockButton.onclick = () => (ashore ? visit.action("tree") : disembark());
+wildButton.onclick = () => visit.action("animal");
 rowButton.onclick = () => {
   journey.reset();
   boardBoat();
@@ -2027,6 +2111,7 @@ rowButton.onclick = () => {
 let reef,
   diving = false;
 function startDive() {
+  dockButton.hidden = true;
   compass.removeAttribute("role");
   compass.removeAttribute("aria-label");
   compass.removeAttribute("tabindex");
@@ -2043,7 +2128,7 @@ function startDive() {
   lookPitch = desiredPitch = -0.48;
   diveButton.hidden = true;
   act.hidden = false;
-  act.textContent = "↑ 上浮";
+  act.textContent = "↑";
   act.setAttribute("aria-label", "浮出水面");
   composer?.selectScene(reef.scene, true);
   document.body.classList.add("diving");
@@ -2088,6 +2173,7 @@ function setCabin(value) {
   lookYaw = desiredYaw;
   lookPitch = desiredPitch;
   girl.visible = !cabin;
+  cabinButton.removeAttribute("aria-label");
   cabinButton.textContent = cabin ? "车外视角" : "第一视角";
   cabinButton.hidden = ride !== "train" && ride !== "kart";
 }
@@ -2159,6 +2245,17 @@ canvas.onpointerup = (e) => {
   const tap =
     !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= 9;
   drag = null;
+  if (tap && ashore) {
+    ray.setFromCamera(
+      {
+        x: (2 * e.clientX) / innerWidth - 1,
+        y: 1 - (2 * e.clientY) / innerHeight,
+      },
+      cam,
+    );
+    visit.tap(ray);
+    return;
+  }
   if (tap && diving) {
     ray.setFromCamera(
       {
@@ -2550,22 +2647,46 @@ function update(dt) {
   // Finishing the beach walk can switch scenes in this very frame.
   if (!diving && !boating) move(dt);
   if (diving || boating) {
-    const fov = diving ? (cam.aspect < 1 ? 91 : 68) : firstBoat ? 74 : 55;
+    const fov = ashore
+      ? cam.aspect < 1
+        ? 79
+        : 60
+      : diving
+        ? cam.aspect < 1
+          ? 91
+          : 68
+        : firstBoat
+          ? 74
+          : 55;
     if (cam.fov !== fov) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
     }
     lookYaw = T.MathUtils.damp(lookYaw, desiredYaw, 17, dt);
     lookPitch = T.MathUtils.damp(lookPitch, desiredPitch, 17, dt);
+    if (ashore) {
+      boat.update(cam, dt, null, 0, 0, false);
+      visit.update(cam, dt, stick.direction(lookYaw), lookYaw, lookPitch);
+      updateIslandButtons();
+      return;
+    }
     const input = stick.direction(!diving && firstBoat ? 0 : lookYaw);
     if (diving) {
       if (!wash && !muted && audio) adjustSeaSound();
       reef.swim(cam, dt, input, lookYaw, lookPitch);
     } else boat.update(cam, dt, input, lookYaw, lookPitch, firstBoat);
+    if (!diving) {
+      const coast = landing(journey.p);
+      dockButton.hidden = !coast;
+      if (coast && dockButton.textContent !== "🏝️") {
+        dockButton.textContent = "🏝️";
+        dockButton.setAttribute("aria-label", "上岛");
+      }
+    }
     const range = Math.round(Math.hypot(journey.p.x, journey.p.z));
     const label =
-      (diving ? "海床深 " + Math.round(reef.depth) + " m · " : "") +
-      "距起点 " +
+      (diving ? "↓ " + Math.round(reef.depth) + " m · " : "") +
+      "起点 " +
       range +
       " m";
     if (distanceLabel.textContent !== label) distanceLabel.textContent = label;

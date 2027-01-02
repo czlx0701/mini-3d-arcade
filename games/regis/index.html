@@ -83,6 +83,12 @@
         0 5px #db872f,
         0 7px 12px #26384c50;
     }
+    #dock,#wild {
+      position:fixed;bottom:calc(max(6%,env(safe-area-inset-bottom)) + 91px);
+      right:calc(6% + 90px);background:#ffed96;width:62px;font-size:32px;
+    }
+    #wild {right:6%;background:#fff6d7}
+    body.ashore #act {font-size:34px;background:#a9edff}
     #row,
     #dive {
       position: fixed;
@@ -92,7 +98,7 @@
       color: white;
       width: 74px;
       aspect-ratio: auto;
-      padding: 6px 0;
+      padding: 13px 0;
       border-radius: 23px;
       font: bold 15px system-ui;
     }
@@ -118,9 +124,9 @@
       pointer-events: none;
     }
     body.boating:not(.diving) #distance {pointer-events:auto;cursor:pointer}
-    body.boating:not(.diving) #distance::after {content:" · 望岛";color:#ffef98}
+    body.boating:not(.diving) #distance::after {content:" 🏝️";color:#ffef98}
     body.boating #act {
-      font: bold 16px system-ui;
+      font: bold 31px system-ui;
     }
     #row span,
     #dive span {
@@ -149,7 +155,7 @@
       box-shadow: inset 0 0 6vmin 1vmin #003d5566;
     }
     body.diving #act {
-      font: bold 17px system-ui;
+      font: bold 33px system-ui;
       color: white;
       background: #058699;
       box-shadow: 0 4px #075770;
@@ -281,8 +287,10 @@
   <div id="distance" hidden>
     <span id="bearing" hidden>↑</span><output id="range"></output>
   </div>
-  <button id="row" aria-label="划船" hidden><span>🚣</span>划船</button>
-  <button id="dive" aria-label="浮潜" hidden><span>🤿</span>浮潜</button>
+  <button id="dock" aria-label="上岛" hidden>🏝️</button>
+  <button id="wild" aria-label="观察动物" hidden>🐚</button>
+  <button id="row" aria-label="划船" hidden><span>🚣</span></button>
+  <button id="dive" aria-label="浮潜" hidden><span>🤿</span></button>
   <button id="cabin" hidden>第一视角</button>
   <nav>
     <button id="fx" aria-label="增强光影" aria-pressed="false" title="增强光影">
