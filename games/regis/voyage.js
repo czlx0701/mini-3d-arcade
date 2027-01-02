@@ -1,3 +1,4 @@
+import { shoreMesh, sculpt } from "./islet.js";
 import { biome, cell, nearby, island } from "./ocean.mjs";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 import { sky } from "./daylight.js";
@@ -85,8 +86,8 @@ export function createBoat({
     col+=vec3(1.,.96,.79)*(.21*pow(sheen,10.)+2.*pow(sheen,170.)+.29*smoothstep(.72,.93,a.r));
     float back=dot(world.xz,wake),side=abs(dot(world.xz,vec2(-wake.y,wake.x)));
     float foam=1.-smoothstep(0.,.31,abs(side-.82-.23*back+.19*b.r));
-    col*=.62+.38*smoothstep(.25,1.1,length(vec2(side,back*.57)));
-    col=mix(col,vec3(.8,1.,1.),foam*stride*smoothstep(-1.3,.3,back)*(1.-smoothstep(1.,7.,back))*(.46+.54*a.r));
+    if(!isOrthographic)col*=.62+.38*smoothstep(.25,1.1,length(vec2(side,back*.57)));
+    if(!isOrthographic)col=mix(col,vec3(.8,1.,1.),foam*stride*smoothstep(-1.3,.3,back)*(1.-smoothstep(1.,7.,back))*(.46+.54*a.r));
     col=mix(col,vec3(.54,.82,.93),1.-exp(-.00019*d*d));
     gl_FragColor=vec4(col,1.);
     #include <colorspace_fragment>
@@ -186,36 +187,31 @@ export function createBoat({
     pack(p);
     return p;
   });
-  // Reuse a fixed pool of island meshes. Only the address and scale change.
+  // Pool scenery, reshaping the terrain only on reassignment.
   const templates = [];
   for (let k = 0; k < 4; k++) {
     const island = new T.Group();
-    ball(island, 0xffdf99, 0, -0.05, 0, 1, 0.155, 1);
-    ball(island, 0x7eba4e, 0, 0.04, 0, 0.85, 0.166, 0.83);
-    if (k === 1 || k === 2)
-      for (let i = 0; i < 5; i++) {
-        ball(
-          island,
-          k === 1 ? 0x4a9361 : 0x607580,
-          0.37 * cos(i * 2.4),
-          0.11,
-          0.32 * sin(i * 2.4),
-          0.36,
-          0.24 + i * 0.115,
-          0.37,
-        );
-      }
+    if (k === 3) {
+      ball(island, 0xffdf99, 0, -0.05, 0, 1, 0.155, 1);
+      ball(island, 0x7eba4e, 0, 0.04, 0, 0.85, 0.166, 0.83);
+    }
     if (k === 2) {
       cyl(island, 0xfff3da, 0, 1.04, 0, 0.13, 0.67, 0.09);
       cyl(island, 0xf6553e, 0, 1.12, 0, 0.13, 0.17, 0.12);
       cyl(island, 0xffdc77, 0, 1.43, 0, 0.09, 0.13);
       cyl(island, 0xe54337, 0, 1.55, 0, 0.16, 0.14, 0.01);
     }
-    pack(island);
-    for (let j = 0; j < (k === 3 ? 6 : 3); j++) {
+    if (k === 2 || k === 3) pack(island);
+    if (k === 2) for (const part of island.children) part.userData.tower = true;
+    for (let j = 0; j < [3, 6, 2, 6][k]; j++) {
       const palm = palms[j].clone();
       palm.visible = true;
-      palm.position.set(0.63 * cos(j * 2.4), 0.12, 0.62 * sin(j * 2.4));
+      palm.userData.tree = j;
+      palm.position.set(
+        0.49 * cos(j * 2.4),
+        k === 3 ? 0.12 : 0.046,
+        0.405 * sin(j * 2.4),
+      );
       palm.scale.setScalar(k === 3 ? 0.065 : 0.12 + j * 0.014);
       island.add(palm);
     }
@@ -272,10 +268,23 @@ export function createBoat({
           i = counts[k]++;
         if (!pool[k][i]) {
           pool[k][i] = templates[k].clone();
+          pool[k][i].add(shoreMesh());
           scene.add(pool[k][i]);
         }
         const m = pool[k][i];
         m.visible = true;
+        if (
+          m.userData.address !== land.phase ||
+          m.userData.x !== land.x ||
+          m.userData.z !== land.z
+        ) {
+          sculpt(m.children.at(-1), land);
+          Object.assign(m.userData, {
+            address: land.phase,
+            x: land.x,
+            z: land.z,
+          });
+        }
         m.scale.setScalar(land.r);
         m.rotation.y = land.x * 0.65;
         return m;

@@ -43,7 +43,7 @@ export function atlas({
   });
   function center(ocean, locate = false) {
     sea = ocean;
-    if (sea) boat = getBoat();
+    if (sea) boat ??= getBoat();
     const p = position(sea);
     x = sea || locate ? p.x : -11;
     z = sea || locate ? p.z : 1;
@@ -62,6 +62,70 @@ export function atlas({
       z = T.MathUtils.clamp(z, -34, 38);
     }
   }
+  // Keep the orthographic photographs on the GPU. Panning and zooming
+  // only change texture coordinates until the viewport leaves a photograph.
+  const sheets = [];
+  const screen = new T.Scene();
+  screen.background = new T.Color(0x48b8c9);
+  const lens = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 5);
+  lens.position.z = 1;
+  const photo = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial(),
+  );
+  screen.add(photo);
+  function capture(ocean, a, b, span, slot) {
+    const pixels = slot === 0 ? 1792 : 1280;
+    const sheet = (sheets[slot] ??= {
+      target: new T.WebGLRenderTarget(pixels, pixels, {
+        generateMipmaps: true,
+        minFilter: T.LinearMipmapLinearFilter,
+      }),
+    });
+    const half = span / 2;
+    Object.assign(camera, {
+      left: -half,
+      right: half,
+      top: half,
+      bottom: -half,
+    });
+    camera.position.set(ocean ? 0 : a, 115, ocean ? 0 : b);
+    camera.updateProjectionMatrix();
+    if (ocean) boat ??= getBoat();
+    const world = ocean ? boat.scene : scene,
+      fog = world.fog;
+    const restore = ocean ? [] : props.filter((o) => !o.visible);
+    const previous = renderer.getRenderTarget();
+    try {
+      const islands = ocean ? boat.chart(a, b) : [];
+      world.fog = null;
+      restore.forEach((o) => (o.visible = true));
+      renderer.setRenderTarget(sheet.target);
+      renderer.render(world, camera);
+      Object.assign(sheet, { ocean, a, b, span, islands });
+    } finally {
+      renderer.setRenderTarget(previous);
+      world.fog = fog;
+      restore.forEach((o) => (o.visible = false));
+      if (ocean) boat.resume();
+    }
+    return sheet;
+  }
+  // Schedule just one offscreen pass per idle period, after initial play.
+  const idle =
+    window.requestIdleCallback?.bind(window) ?? ((fn) => setTimeout(fn, 120));
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    sheets.length = 0;
+    dirty = true;
+  });
+  requestAnimationFrame(() =>
+    idle(() => {
+      if (!sheets[0]) capture(false, -11, 1, 178, 0);
+      idle(() => {
+        if (!sheets[1]) capture(true, 0, 0, 330, 1);
+      });
+    }),
+  );
   function draw() {
     if (!dirty) return;
     dirty = false;
@@ -70,21 +134,27 @@ export function atlas({
       h = innerHeight;
     const u = w / scale / 2,
       v = h / scale / 2;
-    Object.assign(camera, { left: -u, right: u, top: v, bottom: -v });
-    camera.position.set(sea ? 0 : x, 115, sea ? 0 : z);
-    camera.updateProjectionMatrix();
-    if (sea) lands = boat.chart(x, z);
-    const world = sea ? boat.scene : scene,
-      fog = world.fog;
-    const restore = sea ? [] : props.filter((o) => !o.visible);
-    try {
-      world.fog = null;
-      restore.forEach((o) => (o.visible = true));
-      renderer.render(world, camera);
-    } finally {
-      world.fog = fog;
-      restore.forEach((o) => (o.visible = false));
+    const slot = zoom > 2.35 ? 2 : Number(sea);
+    let sheet = sheets[slot];
+    if (
+      !sheet ||
+      sheet.ocean !== sea ||
+      ((sea || slot === 2) &&
+        Math.max(Math.abs(x - sheet.a) + u, Math.abs(z - sheet.b) + v) >
+          sheet.span / 2)
+    ) {
+      sheet =
+        slot === 2
+          ? capture(sea, x, z, Math.max(u, v) * 3.2, 2)
+          : sea
+            ? capture(true, x, z, 330, 1)
+            : capture(false, -11, 1, 178, 0);
     }
+    lands = sheet.islands;
+    photo.material.map = sheet.target.texture;
+    photo.scale.set(sheet.span / (2 * u), sheet.span / (2 * v), 1);
+    photo.position.set((sheet.a - x) / u, (z - sheet.b) / v, 0);
+    renderer.render(screen, lens);
     function pin(el, a, b) {
       el.style.left = w / 2 + (a - x) * scale + "px";
       el.style.top = h / 2 + (b - z) * scale + "px";
@@ -191,7 +261,7 @@ export function atlas({
   panel.onclose = () => {
     pointer.clear();
     start = null;
-    boat?.resume();
+
     document.body.classList.remove("mapping");
   };
   window.addEventListener("resize", () => (dirty = true));

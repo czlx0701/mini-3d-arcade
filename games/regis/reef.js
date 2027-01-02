@@ -1,3 +1,4 @@
+import { immerse } from "./submerged.js";
 import { seedBottom, walkBottom } from "./crustaceans.js";
 import { populate, schools, schoolGoal, swimHull } from "./wildlife.js";
 import { reefPatch, biome, cell } from "./ocean.mjs";
@@ -10,8 +11,11 @@ export function createReef(tiles, sunlight, journey) {
   scene.background = new T.Color(0x086b9c);
   scene.fog = new T.FogExp2(0x086b9c, 0.092);
   const light = new T.DirectionalLight(0xfff5c9, 2.25);
-  light.position.copy(sunlight);
-  scene.add(light, new T.HemisphereLight(0xc8ffff, 0x6bb5ba, 2.4));
+  light.position.copy(sunlight).multiplyScalar(0.75);
+  light.position.y = Math.sqrt(
+    1 - light.position.x ** 2 - light.position.z ** 2,
+  );
+  scene.add(light, new T.HemisphereLight(0xb6ecff, 0x87b6ac, 1.78));
   const clock = { value: 0 },
     uniforms = {
       clock,
@@ -102,6 +106,7 @@ export function createReef(tiles, sunlight, journey) {
   }
   base.computeVertexNormals();
   const rock = new T.MeshStandardMaterial({ color: 0x90aba0, roughness: 0.98 });
+  immerse(rock, uniforms);
   const foundations = new T.InstancedMesh(base, rock, 64 * 5);
   foundations.frustumCulled = false;
 
@@ -412,7 +417,7 @@ export function createReef(tiles, sunlight, journey) {
           // Dense shelves flank a sandy channel, with branches rising
           // from the lower colonies rather than equally spaced rock piles.
           const bank = Math.abs(u + 2.5) > 1.25 && k > 0.69;
-          const count = bank && px * px + pz * pz < 14 * 14 ? 5 : 2;
+          const count = bank ? 5 : 2;
           for (let n = 0; n < count; n++) {
             const model = scans[(species + n) % scans.length];
             const angle = rot + n * 2.4;
@@ -499,7 +504,8 @@ export function createReef(tiles, sunlight, journey) {
     void main(){
       v=uv;
       vec4 p=instanceMatrix*vec4(position,1.);
-      p.xz+=sunlight.xz*p.y*.76;
+      vec3 ray=-refract(-sunlight,vec3(0.,1.,0.),.75);
+      p.xz+=ray.xz*p.y/ray.y;
       dist=distance(cameraPosition,p.xyz);
       gl_Position=projectionMatrix*viewMatrix*p;
     }`,
@@ -533,7 +539,9 @@ export function createReef(tiles, sunlight, journey) {
       mesh.userData.benthic = true;
       mesh.visible = false;
       scene.add(mesh);
-      populate(mesh, key, phase, 0.86 + 0.14 * rand()).catch(console.warn);
+      populate(mesh, key, phase, 0.86 + 0.14 * rand(), uniforms).catch(
+        console.warn,
+      );
       bottomLife.push({ mesh, phase, key });
     }
   }
@@ -543,9 +551,13 @@ export function createReef(tiles, sunlight, journey) {
       const mesh = new T.Group(),
         phase = { value: 0 };
       scene.add(mesh);
-      populate(mesh, key, phase, count > 1 ? 0.88 + 0.23 * rand() : 1).catch(
-        console.warn,
-      );
+      populate(
+        mesh,
+        key,
+        phase,
+        count > 1 ? 0.88 + 0.23 * rand() : 1,
+        uniforms,
+      ).catch(console.warn);
       animals.push({
         mesh,
         key,
@@ -653,7 +665,7 @@ export function createReef(tiles, sunlight, journey) {
     bottom.color.lerp(seafloor[type], 1 - Math.exp(-dt * 1.4));
     light.intensity = T.MathUtils.damp(
       light.intensity,
-      2.25 - depth * 1.6,
+      2.72 - depth * 1.85,
       1.7,
       dt,
     );

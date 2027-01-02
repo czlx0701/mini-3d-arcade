@@ -184,7 +184,26 @@ test("crab feet hold their ground during stance and lift on alternating steps", 
   body.scale.setScalar(0.9);
   const key = "bluecrab",
     limbs = attachLegs(body, key);
-  const animal = { mesh, key, x: 0, z: 0, seed: 0, phase: {} };
+  const animal = {
+    mesh,
+    key,
+    x: 0,
+    z: 0,
+    seed: 0,
+    phase: {},
+    route: {
+      x: 0,
+      z: 0,
+      run: 1,
+      steps: 10,
+      start: 0,
+      turn: 0,
+      heading: 0,
+      yaw: 0,
+      end: 4,
+      next: 6,
+    },
+  };
   const bed = (x, z) => 0.06 * x + 0.08 * z;
   function sample(beat, leg) {
     walkBottom(animal, beat / (4.3 * 0.88), { x: 0, y: 0 }, bed, 0, 0);
@@ -193,7 +212,7 @@ test("crab feet hold their ground during stance and lift on alternating steps", 
     return body.localToWorld(new Vector3(0, 0.5, 0).applyMatrix4(m));
   }
   for (let i = 0; i < 8; i++) {
-    const beat = (i + (i >> 2)) % 2 ? 0.35 : 1.35;
+    const beat = (i + (i >> 2)) % 2 ? 4.35 : 5.35;
     const a = sample(beat, i),
       x = mesh.position.x;
     const b = sample(beat + 0.4, i);
@@ -213,4 +232,106 @@ test("prawn contracts before peak backwards thrust and uncurls while coasting", 
   assert.ok(glide.curl < snap.curl && glide.push === 1);
   assert.ok(recovery.curl === 0 && recovery.push > 0);
   assert.deepEqual(prawnStroke(1), prawnStroke(0));
+});
+
+test("reef foragers reach different targets, pause, then leave without jumping", async () => {
+  const { walkBottom } = await import("../games/regis/crustaceans.js");
+  const { Group } =
+    await import("../games/candy-tail-3d/vendor/three.module.min.js");
+  for (const key of ["rockcrab", "prawn"]) {
+    const a = {
+      mesh: new Group(),
+      key,
+      seed: 0,
+      x: 0,
+      z: 0,
+      phase: {},
+      crowns: [{ x: 1, z: 1, radius: 0.38 }],
+    };
+    const at = (t) => {
+      walkBottom(a, t / 0.88, { x: 0, y: 0 }, () => 0, 0, 0);
+      return a.mesh.position.clone();
+    };
+    at(0);
+    const goals = [];
+    for (let i = 0; i < 9; i++) {
+      const r = a.route;
+      const end = at(r.end);
+      assert.ok(Math.hypot(end.x - r.tx, end.z - r.tz) < 1e-6);
+      assert.ok(end.distanceTo(at(r.next - 0.05)) < 1e-6);
+      assert.ok(end.distanceTo(at(r.next + 0.001)) < 1e-5);
+      goals.push(end);
+    }
+    assert.ok(goals.some((v) => v.distanceTo(goals[0]) > 1));
+    assert.ok(
+      goals.some((v) => Math.abs(v.x * goals[0].z - v.z * goals[0].x) > 0.1),
+    );
+  }
+});
+
+test("saved WFC chunks survive module reload and a missing local store", async () => {
+  const prev = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const store = new Map();
+  try {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k) => store.get(k),
+        setItem: (k, v) => store.set(k, v),
+      },
+    });
+    const a = await import("../games/regis/ocean.mjs?write");
+    const before = a.nearby(0, 0);
+    assert.equal(store.size, 1);
+    let read = 0,
+      write = 0;
+    globalThis.localStorage.getItem = (k) => {
+      read++;
+      return store.get(k);
+    };
+    globalThis.localStorage.setItem = () => {
+      write++;
+    };
+    const b = await import("../games/regis/ocean.mjs?read");
+    assert.deepEqual(b.nearby(0, 0), before);
+    assert.equal(read, 1);
+    assert.equal(write, 0);
+    globalThis.localStorage.getItem = globalThis.localStorage.setItem = () => {
+      throw Error("storage disabled");
+    };
+    const c = await import("../games/regis/ocean.mjs?disabled");
+    assert.deepEqual(c.nearby(0, 0), before);
+  } finally {
+    if (prev) Object.defineProperty(globalThis, "localStorage", prev);
+    else delete globalThis.localStorage;
+  }
+});
+
+test("sculpted islands have distinct, repeatable, navigable shorelines", async () => {
+  const { shoreMesh, sculpt } = await import("../games/regis/islet.js");
+  const mesh = shoreMesh(),
+    lands = nearby(0, 0).filter((l) => !l.home);
+  const coords = mesh.geometry.attributes.position;
+  sculpt(mesh, lands[0]);
+  const orig = coords.array.slice();
+  for (const l of lands.slice(1)) {
+    sculpt(mesh, l);
+    assert.notDeepEqual(coords.array, orig);
+    assert.ok(l.r > 10 && Number.isFinite(mesh.geometry.boundingSphere.radius));
+    for (let j = 0; j < coords.count; j++)
+      if (coords.getY(j) > 0)
+        assert.ok(Math.hypot(coords.getX(j), coords.getZ(j)) <= 1);
+  }
+  sculpt(mesh, lands[0]);
+  assert.deepEqual(coords.array, orig);
+});
+test("a newly loaded coral invalidates a previously clear crab path", async () => {
+  const { seedBottom } = await import("../games/regis/crustaceans.js");
+  const crab = { key: "dungeness", mesh: {} };
+  seedBottom([crab], [], 0, 0);
+  crab.route = { x: 0, z: 0, tx: 2, tz: 0 };
+  seedBottom([crab], [], 0, 0);
+  assert.equal(crab.route.tx, 2);
+  seedBottom([crab], [{ x: crab.x + 1.45, z: crab.z, radius: 0.3 }], 0, 0);
+  assert.equal(crab.route, null);
 });

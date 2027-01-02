@@ -27,11 +27,30 @@ const neighbors = [
   const [left, right] = pair.split(" ");
   return { left, right };
 });
+// Persist solved terrain only, never scene objects or player data. The
+// version also identifies the deterministic island and coral generators.
+const prefix = "regis:terrain:v2:";
+function remember(key, data, save = true) {
+  if (cache.size >= 32) cache.delete(cache.keys().next().value);
+  cache.set(key, data);
+  if (save)
+    try {
+      globalThis.localStorage?.setItem(prefix + key, data.join(""));
+    } catch {
+      // Private mode or full quota: the same world seed still reconstructs it.
+    }
+  return data;
+}
 // Each border has only shoal and reef, mutually compatible across seams.
 // The same cell therefore solves identically, even when approached in reverse.
 function solve(a, b) {
   const key = a + "," + b;
   if (cache.has(key)) return cache.get(key);
+  try {
+    const saved = globalThis.localStorage?.getItem(prefix + key);
+    if (saved?.length === size * size && /^[0-3]+$/.test(saved))
+      return remember(key, Uint8Array.from(saved, Number), false);
+  } catch {}
   let state =
     (Math.imul(a, 1597334677) ^ Math.imul(b, 3812015801) ^ 9034523) >>> 0;
   const next = () =>
@@ -66,9 +85,7 @@ function solve(a, b) {
     model.propagate();
     if (model.iterate(0, next)) {
       const solved = Uint8Array.from(model.observed);
-      if (cache.size >= 16) cache.delete(cache.keys().next().value);
-      cache.set(key, solved);
-      return solved;
+      return remember(key, solved);
     }
   }
   // A contradiction must never terminate an ongoing voyage. A continuous
@@ -78,9 +95,7 @@ function solve(a, b) {
     fallback[7 * size + 6] = 3;
     fallback[4 * size + 6] = 3;
   }
-  if (cache.size >= 16) cache.delete(cache.keys().next().value);
-  cache.set(key, fallback);
-  return fallback;
+  return remember(key, fallback);
 }
 export function biome(i, j) {
   const x = i + size / 2,
@@ -95,10 +110,17 @@ export function island(i, j) {
   const n = noise(i * 0.58 + 12.3, j * 0.58 + 1.9);
 
   return {
-    x: i * cell + 6 * noise(j + 0.4, i * 2.4),
-    z: j * cell + 6 * noise(i - 0.6, j * 1.3),
-    r: 7 + 3 * n,
-    kind: Math.min(2, Math.floor(1.5 + noise(i + 0.7, j - 8.2) * 1.5)),
+    x: i * cell + 2 * noise(j + 0.4, i * 2.4),
+    z: j * cell + 2 * noise(i - 0.6, j * 1.3),
+    r: 13.4 + 3.2 * n,
+    phase: noise(i + 0.18, j - 0.32) * Math.PI,
+    ridges: 3 + Math.floor(1.99 * (1 + noise(j + 0.81, i - 0.51))),
+    aspect: 0.84 + 0.14 * noise(j + 0.72, i - 3.51),
+    elevation: 0.85 + 0.35 * noise(j - 0.39, i + 0.67),
+    kind:
+      i === 0 && j === -2
+        ? 0
+        : Math.min(2, Math.floor(1.5 + noise(i + 0.7, j - 8.2) * 1.5)),
   };
 }
 export function nearby(x, z, radius = 5) {

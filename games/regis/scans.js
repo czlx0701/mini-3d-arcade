@@ -1,3 +1,4 @@
+import { immerse } from "./submerged.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // CC BY scans and Poly Haven CC0 maps. See scans/credits.txt.
@@ -44,30 +45,12 @@ export async function loadCorals(
         roughness: 0.84,
       });
       material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader =
-          "varying vec3 reefPoint;\n" +
-          shader.vertexShader.replace(
-            "#include <project_vertex>",
-            `
-        reefPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
-        #include <project_vertex>`,
-          );
-        shader.fragmentShader =
-          "varying vec3 reefPoint;uniform sampler2D tiles;uniform vec3 sunlight;uniform vec2 tide;uniform float clock;\n" +
-          shader.fragmentShader.replace(
-            "#include <color_fragment>",
-            `
-        #include <color_fragment>
-        vec2 p=(reefPoint.xz+tide-reefPoint.y*sunlight.xz*.76)*.084;
-        vec2 warp=.016*vec2(sin(21.*p.y+clock),cos(17.*p.x-.85*clock));
-        float sun=texture2D(tiles,p+warp+clock*.011).r+texture2D(tiles,p.yx-warp-clock*.014).r;
-        diffuseColor.rgb=pow(diffuseColor.rgb,vec3(.82));
-        float path=length(vViewPosition)+3.45-reefPoint.y;
-        vec3 transmission=exp(-vec3(.092,.028,.015)*path);
-        diffuseColor.rgb*=transmission*vec3(2.2,1.58,1.43)*(.96+.72*sun*sun)*mix(.55,1.,smoothstep(.0,.45,reefPoint.y));`,
-          );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          "#include <color_fragment>\ndiffuseColor.rgb=pow(diffuseColor.rgb,vec3(.82));",
+        );
       };
+      immerse(material, uniforms);
       const mesh = new T.InstancedMesh(geo, material, 64);
       mesh.name = name;
       mesh.userData.height = size.y * scale;

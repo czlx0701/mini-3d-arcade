@@ -1,3 +1,4 @@
+import { immerse } from "./submerged.js";
 import { addSeahorseFins } from "./fins.js";
 import { attachLegs, freeBlueLegs, buildCrab } from "./crustaceans.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
@@ -67,7 +68,15 @@ const motion = {
     float angle=influence*(.29+.26*sin(phase*2.35));
     vec2 arm=vec2(span,position.y+.073);
     vec2 stroke=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*arm;
-    transformed.zy=vec2(side*(.186+stroke.x),stroke.y-.073);`,
+    transformed.zy=vec2(side*(.186+stroke.x),stroke.y-.073);
+    // Rear paddles steer with a slight lag. Leave the dome and tail rigid.
+    float rear=(1.-smoothstep(-.36,-.265,position.x))*smoothstep(.115,.25,abs(position.z))*(1.-smoothstep(.0,.043,position.y));
+    float kick=phase*2.35-1.28+side*.38;
+    float tilt=rear*(.12+.34*sin(kick));
+    vec2 paddle=vec2(abs(position.z)-.14,position.y+.012);
+    vec2 fin=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*paddle;
+    transformed.zy+=vec2(side*(fin.x-paddle.x),fin.y-paddle.y);
+    transformed.x+=rear*.033*cos(kick);`,
   prawn: `
     // Articulate the tail fan first, followed by the distal and proximal
     // abdomen. Exclude the long antennae which loop under the tail.
@@ -129,18 +138,28 @@ function skin(mat, key, phase) {
         );
   };
 }
-export async function populate(mesh, key, phase, size = 1) {
+export async function populate(mesh, key, phase, size = 1, uniforms) {
   if (!cache.has(key)) cache.set(key, load(key));
   const parts = await cache.get(key);
   mesh.clear();
   mesh.name = species[key][0];
   for (const p of parts) {
     const mat = p.material.clone();
-    if (key === "bluecrab") mat.color.setRGB(0.75, 1.16, 1.75);
+    mat.metalness = 0;
+    mat.roughness =
+      key === "turtle"
+        ? 0.58
+        : key === "prawn"
+          ? 0.34
+          : key.endsWith("crab") || key === "dungeness"
+            ? 0.49
+            : 0.41;
+    if (key === "bluecrab") mat.color.setRGB(0.93, 1.13, 1.4);
     if (key === "prawn") mat.color.setRGB(1.65, 1.3, 1);
     if (key === "horse") mat.color.setRGB(2.2, 1.75, 1.15);
     if (key === "turtle") mat.color.setRGB(1.38, 1.49, 1.39);
     skin(mat, key, phase);
+    if (uniforms) immerse(mat, uniforms, true);
     const body = new T.Mesh(p.geometry, mat);
     body.scale.setScalar(species[key][2] * size);
     if (!p.geometry.boundingBox) p.geometry.computeBoundingBox();
@@ -149,7 +168,10 @@ export async function populate(mesh, key, phase, size = 1) {
       -p.geometry.boundingBox.min.y * body.scale.y,
     );
     if (key === "horse") addSeahorseFins(body, phase);
-    if (key === "dungeness" || key.endsWith("crab")) attachLegs(body, key);
+    if (key === "dungeness" || key.endsWith("crab")) {
+      const limbs = attachLegs(body, key);
+      if (uniforms) immerse(limbs.material, uniforms, true);
+    }
     mesh.add(body);
   }
 }

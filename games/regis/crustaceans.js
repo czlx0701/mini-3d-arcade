@@ -117,6 +117,9 @@ export function buildCrab(rock) {
 // Reserve room for every foot and antenna through the whole walking cycle.
 export function seedBottom(pool, crowns, cx, cz) {
   const occupied = [];
+  const routes = new Map(
+    pool.filter((a) => a.mesh.visible).map((a) => [a.id, a.route]),
+  );
   for (const animal of pool) animal.mesh.visible = false;
   const counts = { dungeness: 0, rockcrab: 0, bluecrab: 0, prawn: 0 };
   const keys = Object.keys(counts);
@@ -140,7 +143,19 @@ export function seedBottom(pool, crowns, cx, cz) {
       return;
     occupied.push({ x, z });
     counts[keys[key]]++;
-    Object.assign(entry, { x, z, seed: i * 2.4 + j * 1.73 });
+    const id = [key, i, j].join(",");
+    Object.assign(entry, {
+      id,
+      x,
+      z,
+      seed: i * 2.4 + j * 1.73,
+      route: routes.get(id),
+      crowns,
+    });
+    // A scan may have finished loading since this route was chosen.
+    const r = entry.route;
+    if (r && blocked(entry, r.x, r.z, r.tx - r.x, r.tz - r.z))
+      entry.route = null;
     entry.mesh.visible = true;
   }
   // Hand-place a few encounters along the entrance channel. Hold their
@@ -239,34 +254,110 @@ function segment(limbs, i, a, b, r, flat = 1) {
   limbs.setMatrixAt(i, bone.matrix);
 }
 
-// One beat moves one alternating group of four feet. Use the world-space
-// midpoint of the next stance as the landing point, even across a turn.
-const travel = (beat) => -0.265 * Math.cos((beat * Math.PI) / 7);
-export function gait(beat, leg) {
+// A route is relative to a fixed patch address, so rebasing cannot reset
+// a crawl. Reject the whole swept path if a coral base blocks it.
+function blocked(a, x, z, dx, dz) {
+  const lengthSq = dx * dx + dz * dz;
+  const clearance = a.key === "prawn" ? 0.69 : 0.57;
+  return a.crowns?.some((c) => {
+    const u = c.x - a.x - x,
+      v = c.z - a.z - z;
+    const f = lengthSq
+      ? T.MathUtils.clamp((u * dx + v * dz) / lengthSq, 0, 1)
+      : 0;
+    return (u - f * dx) ** 2 + (v - f * dz) ** 2 < (c.radius + clearance) ** 2;
+  });
+}
+function chooseRoute(a, time) {
+  const prev = a.route;
+  const x = prev?.tx ?? 0,
+    z = prev?.tz ?? 0;
+  let state = prev?.state ?? Math.floor((a.seed + 17) * 739391) >>> 0;
+  const rand = () =>
+    (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const shrimp = a.key === "prawn";
+  const heading = prev?.yaw ?? (shrimp ? a.seed : 0.36 * Math.sin(a.seed));
+  let yaw = heading,
+    run = 0;
+  for (let i = 0; i < 24; i++) {
+    const angle = heading + (rand() - 0.5) * (i < 7 ? 1.9 : 6.28);
+    const d =
+      (shrimp ? -1 : rand() < 0.5 ? -1 : 1) *
+      (0.82 + rand() * 1.65) *
+      (i > 15 ? 0.5 : 1);
+    const dx = d * Math.cos(angle),
+      dz = -d * Math.sin(angle);
+    if (Math.hypot(x + dx, z + dz) > 3.2) continue;
+    if (blocked(a, x, z, dx, dz)) continue;
+    yaw = angle;
+    run = d;
+    break;
+  }
+  const steps = Math.ceil(Math.abs(run) / (shrimp ? 0.54 : 0.103));
+  const duration = shrimp ? steps * 1.03 : (steps + 3) / 4.3;
+  const start = time + (prev ? 0 : -rand() * duration);
+  const turn = shrimp
+    ? Math.abs(yaw - heading) * 0.44
+    : Math.ceil(Math.abs(yaw - heading) * 3.4) / 4.3;
+  return {
+    x,
+    z,
+    tx: x + run * Math.cos(yaw),
+    tz: z - run * Math.sin(yaw),
+    heading,
+    yaw,
+    run,
+    steps,
+    start,
+    turn,
+    end: start + turn + duration,
+    next: start + turn + duration + 0.8 + rand() * 2.6,
+    state,
+  };
+}
+const travel = (r, beat) =>
+  r.run * T.MathUtils.clamp((beat - 1.5) / Math.max(1, r.steps), 0, 1);
+function orientation(r, beat) {
+  return (
+    r.heading +
+    (r.yaw - r.heading) *
+      (r.turn ? T.MathUtils.smoothstep(beat, -r.turn * 4.3, 0) : 1)
+  );
+}
+function gait(r, beat, leg) {
   const phase = beat + ((leg + (leg >> 2)) % 2) + 0.075 * ((leg % 4) - 1.5);
   const u = phase - 2 * Math.floor(phase / 2),
     start = beat - u;
   const blend = T.MathUtils.smoothstep(u, 0.08, 0.91);
+  const from = travel(r, start - 0.5),
+    to = travel(r, start + 1.5);
+  const a = orientation(r, start - 0.5),
+    b = orientation(r, start + 1.5);
   return {
-    foot: T.MathUtils.lerp(travel(start - 0.5), travel(start + 1.5), blend),
-    lift: u < 1 ? 0.075 * Math.sin(Math.PI * blend) : 0,
+    direction: T.MathUtils.lerp(a, b, blend),
+    foot: T.MathUtils.lerp(from, to, blend),
+    lift:
+      u < 1 && (from !== to || a !== b) ? 0.075 * Math.sin(Math.PI * blend) : 0,
   };
 }
-function walkCrab(a, time, shift, bed, x, z) {
-  const { mesh, seed, key } = a,
+function walkCrab(a, shift, bed, x, z, yaw, elapsed) {
+  const { mesh, route: r, key } = a,
     body = mesh.children[0],
     limbs = body?.children[0];
   const scale = body?.scale.x || 0.9,
-    beat = time * 4.3,
-    yaw = 0.36 * Math.sin(seed);
+    beat = elapsed * 4.3;
   const c = Math.cos(yaw),
     s = Math.sin(yaw),
-    offset = travel(beat);
-  const px = a.x + shift.x + offset * c,
-    pz = a.z + shift.y - offset * s;
+    offset = travel(r, beat);
+  const px = a.x + shift.x + r.x + offset * c,
+    pz = a.z + shift.y + r.z - offset * s;
   const py =
     bed(x + px, z + pz) +
-    scale * (0.135 + 0.007 * Math.cos(beat * 2 * Math.PI));
+    scale *
+      (0.135 +
+        0.007 *
+          Math.sin(beat * 2 * Math.PI) *
+          T.MathUtils.smoothstep(beat + r.turn * 4.3, 0, 1));
   mesh.position.set(px, py, pz);
   mesh.rotation.set(0, yaw, 0);
   if (!limbs) return;
@@ -274,9 +365,14 @@ function walkCrab(a, time, shift, bed, x, z) {
   for (let i = 0; i < 8; i++) {
     const side = i < 4 ? -1 : 1,
       j = i % 4,
-      { foot, lift } = gait(beat, i);
-    const fx = side * (0.422 - 0.026 * j) + (foot - offset) / scale;
-    const fz = (blue ? 0.05 : 0.125) - j * 0.132;
+      { foot, lift, direction } = gait(r, beat, i);
+    // During a pivot each planted foot still holds its prior compass bearing.
+    const turn = direction - yaw,
+      hx = side * (0.422 - 0.026 * j),
+      hz = (blue ? 0.05 : 0.125) - j * 0.132;
+    const fx =
+      Math.cos(turn) * hx + Math.sin(turn) * hz + (foot - offset) / scale;
+    const fz = Math.cos(turn) * hz - Math.sin(turn) * hx;
     const ground = bed(
       x + px + scale * (c * fx + s * fz),
       z + pz + scale * (c * fz - s * fx),
@@ -324,13 +420,28 @@ export function walkBottom(a, t, shift, bedHeight, x, z) {
   if (!mesh.visible) return;
   const time = t * (0.88 + 0.12 * Math.sin(seed)) + seed;
   a.phase.value = time;
-  if (key !== "prawn") return walkCrab(a, time, shift, bedHeight, x, z);
-  const { curl, push } = prawnStroke(time * 0.53);
+  if (!a.route || time >= a.route.next) a.route = chooseRoute(a, time);
+  const r = a.route;
+  const yaw = T.MathUtils.lerp(
+    r.heading,
+    r.yaw,
+    r.turn ? T.MathUtils.smoothstep(time, r.start, r.start + r.turn) : 1,
+  );
+  const elapsed = Math.min(time, r.end) - r.start - r.turn;
+  if (key !== "prawn") return walkCrab(a, shift, bedHeight, x, z, yaw, elapsed);
+  const cycle = Math.min(r.steps, Math.max(0, elapsed) / 1.03);
+  const { curl, push } = prawnStroke(cycle);
   a.phase.curl = curl;
-  const yaw = seed + 0.17 * Math.sin(time * 1.7),
-    run = 0.18 - 0.36 * push;
-  const px = a.x + shift.x + Math.cos(yaw) * run,
-    pz = a.z + shift.y - Math.sin(yaw) * run;
+  // Each tail snap advances the prawn to a new position. Coast to rest
+  // without sliding forwards again on the recovery stroke.
+  const u = cycle % 1;
+  const progress =
+    Math.floor(cycle) +
+    0.76 * T.MathUtils.smoothstep(u, 0.08, 0.32) +
+    0.24 * T.MathUtils.smoothstep(u, 0.23, 0.95);
+  const run = (r.run * progress) / Math.max(1, r.steps);
+  const px = a.x + shift.x + r.x + Math.cos(yaw) * run,
+    pz = a.z + shift.y + r.z - Math.sin(yaw) * run;
   mesh.rotation.set(0, yaw, -0.14 * curl + 0.06 * push, "YXZ");
   mesh.position.set(
     px,
