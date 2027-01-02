@@ -1,0 +1,85 @@
+Marine models via Objaverse. Modified for realtime use: simplified geometry, texture conversion, materials, orientation and procedural animation.
+
+copper.glb
+Copperband Butterflyfish
+Dsanchez13 (https://sketchfab.com/Dsanchez13)
+https://sketchfab.com/3d-models/copperband-butterflyfish-f96d04dc6ccb4fe4861622ea24fae361
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+lined.glb
+Blue-lined Butterflyfish
+osuecampus (https://sketchfab.com/osuecampus)
+https://sketchfab.com/3d-models/blue-lined-butterflyfish-6e9d6cd262354a96b58248bb8e4dcc54
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+clown.glb
+Clownfish
+Bindestrek (https://sketchfab.com/KNUT-OLAV_UTISTOG)
+https://sketchfab.com/3d-models/clownfish-ba24a46bfa464cd2b59f5f6fcb718ad5
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+tang.glb
+Oxidane - Yellow Tang
+JayNme (https://sketchfab.com/JayNmeGaming)
+https://sketchfab.com/3d-models/oxidane-yellow-tang-5750f70ac6734728b0eb3ed81de9bb2d
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+blue.glb
+Powder Blue Tang
+raptorhazel (https://sketchfab.com/raptorhazel)
+https://sketchfab.com/3d-models/powder-blue-tang-69f490fa9b4e4bf08f1132bc88b4c707
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+lion.glb
+Lionfish
+1933617028 (https://sketchfab.com/1933617028)
+https://sketchfab.com/3d-models/lionfish-dc35fd8ece68452dbe2f83d1feb3d153
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+horse.glb
+Seahorse
+Rigsters (https://sketchfab.com/rigsters)
+https://sketchfab.com/3d-models/seahorse-2651aa6a55944f34abdd12f29dcf99a2
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+turtle.glb
+Sea Turtle
+chung_the_artist (https://sketchfab.com/chung_the_artist)
+https://sketchfab.com/3d-models/sea-turtle-c12909c5b64943d6a11a9f2e3dded93e
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+crab.glb
+Segozancia Sp Male Crab - RapidCompact
+Thomas Flynn (https://sketchfab.com/nebulousflynn)
+https://sketchfab.com/3d-models/segozancia-sp-male-crab-rapidcompact-fdebdabc9fa24f518d19d1240ccba7a0
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+branch.glb
+Staghorn coral
+RISD Nature Lab (https://sketchfab.com/RISDNaturelab)
+https://sketchfab.com/3d-models/staghorn-coral-8c14ba2dddcb48cb9650e84fb60260e5
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+elkhorn.glb
+Elkhorn Coral / Acropora palmata
+Patric Lengacher (https://sketchfab.com/patric_ocean)
+https://sketchfab.com/3d-models/elkhorn-coral-acropora-palmata-ce0fdf05ab8c4a0e94015cf3798cbc45
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+pipe.glb
+Red Organ Pipe Coral
+RISD Nature Lab (https://sketchfab.com/RISDNaturelab)
+https://sketchfab.com/3d-models/red-organ-pipe-coral-eaaaffad58a14c52b36c3d6550c54167
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+feather.glb
+Feather Coral Scan
+Replik8 Studios (https://sketchfab.com/replik8)
+https://sketchfab.com/3d-models/feather-coral-scan-6ed68344c70e41ac86b8d595cb867f9d
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+thicket.glb
+Cervicornis prolifera
+iqcenter (https://sketchfab.com/iqcenter)
+https://sketchfab.com/3d-models/cervicornis-prolifera-3ebf52721f88470aa0b44878774dc369
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1432,11 +1432,28 @@ function go(id, dest) {
   place(girl, dest || { x: id >= 7 ? x + 0.72 : x, z });
   if (buddy >= 0) place(pets[buddy], { x: pos.x + 1.83, z: pos.z + 0.38 });
 }
-$("#map").onclick = () =>
-  menu(
-    places.map(([icon, name], i) => [icon, name, () => go(i)]),
-    "地图",
-  );
+import { atlas } from "./atlas.js";
+const chart = atlas({
+  renderer,
+  scene,
+  places,
+  props: [...structures.map((v) => v[0]), ...palms, ...parasols, ...cars],
+  position: (sea) =>
+    sea ? (boating || diving ? journey.p : { x: 0, z: 0 }) : pos,
+  atSea: () => boating || diving,
+  getBoat: ensureBoat,
+  jump: go,
+  sail(x, z) {
+    go(2);
+    journey.reset(x, z);
+    journey.move(0, 0);
+    boardBoat();
+  },
+});
+$("#map").onclick = () => {
+  stick.reset();
+  chart.open();
+};
 function walk(dest, then = null) {
   if (ride || service) return;
   stepsToWalk = nav.route(pos, dest, others(girl));
@@ -1870,13 +1887,26 @@ const journey = createVoyage(),
 let boat,
   boating = false,
   firstBoat = false;
+const compass = $("#distance");
+compass.onclick = () => {
+  if (!boating || diving) return;
+  const angle =
+    Math.atan2(journey.p.x, journey.p.z - 32) - (firstBoat ? boat.heading : 0);
+  const diff = angle - lookYaw;
+  desiredYaw = lookYaw + Math.atan2(sin(diff), cos(diff));
+  desiredPitch = firstBoat ? 0.2 : 0.1;
+};
+compass.onkeydown = (e) => {
+  if (e.key === "Enter" || e.key === " ") compass.click();
+};
 function setBoatView() {
+  compass.setAttribute("role", "button");
+  compass.setAttribute("aria-label", "回望瑞吉岛");
+  compass.tabIndex = 0;
   cabinButton.hidden = false;
   cabinButton.textContent = firstBoat ? "船外视角" : "第一视角";
 }
-function boardBoat() {
-  stop();
-  stick.reset();
+function ensureBoat() {
   boat ??= createBoat({
     journey,
     girl,
@@ -1892,6 +1922,12 @@ function boardBoat() {
     group,
     pack,
   });
+  return boat;
+}
+function boardBoat() {
+  stop();
+  stick.reset();
+  ensureBoat();
   boat.stop(!boating);
   boating = true;
   diving = false;
@@ -1923,12 +1959,15 @@ rowButton.onclick = () => {
 let reef,
   diving = false;
 function startDive() {
+  compass.removeAttribute("role");
+  compass.removeAttribute("aria-label");
+  compass.removeAttribute("tabindex");
   stop();
   stick.reset();
   if (!boating) journey.reset();
   $("#distance").hidden = false;
   rowButton.hidden = true;
-  reef ??= createReef(sea, refracted, sunlight, journey, renderer);
+  reef ??= createReef(refracted, sunlight, journey, renderer);
   reef.reset();
   diving = true;
   setCabin(true);
@@ -2578,6 +2617,10 @@ let last = 0;
 renderer.setAnimationLoop((ms) => {
   const dt = Math.min(0.08, (ms - last) / 1000);
   last = ms;
+  if (chart.active) {
+    chart.draw();
+    return;
+  }
   if (!dialog.open) {
     time += dt;
     update(dt);

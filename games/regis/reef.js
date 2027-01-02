@@ -1,13 +1,13 @@
-import { reefFish, schoolGoal } from "./wildlife.js";
+import { populate, schools, schoolGoal } from "./wildlife.js";
 import { reefPatch, biome, cell } from "./ocean.mjs";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // The reef has its own camera space. Surface navigation stays parked at
 // the entry point so leaving the reef cannot strand a swimmer behind props.
-export function createReef(sea, tiles, sunlight, journey, renderer) {
+export function createReef(tiles, sunlight, journey, renderer) {
   const scene = new T.Scene();
-  scene.background = new T.Color(0x148ea5);
-  scene.fog = new T.FogExp2(0x108ca6, 0.092);
+  scene.background = new T.Color(0x086b9c);
+  scene.fog = new T.FogExp2(0x086b9c, 0.092);
   const light = new T.DirectionalLight(0xfff5c9, 2.25);
   light.position.copy(sunlight);
   scene.add(light, new T.HemisphereLight(0xc8ffff, 0x6bb5ba, 2.4));
@@ -104,7 +104,7 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
   }
   base.computeVertexNormals();
   const rock = new T.MeshStandardMaterial({ color: 0x90aba0, roughness: 0.98 });
-  const foundations = new T.InstancedMesh(base, rock, 64 * 3);
+  const foundations = new T.InstancedMesh(base, rock, 64 * 5);
   foundations.frustumCulled = false;
   foundations.receiveShadow = true;
   let scans,
@@ -180,7 +180,7 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
      float window=smoothstep(.56,.82,ray.y+n.y*.27);
      vec3 col=mix(vec3(.01,.32,.42),vec3(.49,.93,1.),window);
      col+=wave*vec3(.23,.37,.38)+vec3(1.,.95,.8)*pow(max(0.,dot(ray,sunlight)),21.);
-     gl_FragColor=vec4(mix(col,vec3(.005,.264,.38),smoothstep(3.,16.,d)),1.);
+     gl_FragColor=vec4(mix(col,vec3(.00243,.147,.332),smoothstep(3.,16.,d)),1.);
      #include <colorspace_fragment>
    }`,
     }),
@@ -346,6 +346,23 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
     cz = Infinity;
   const transforms = clusters.map(() => new T.Matrix4());
   const result = new T.Matrix4();
+  // Rebuild these bounds only when the reef window moves. Fish can
+  // anticipate the top of a colony without raycasting its scan every frame.
+  const crowns = [];
+  function clearance(p, pad) {
+    const x = p.x - shift.x,
+      z = p.z - shift.y;
+    let min = 0;
+    for (const c of crowns) {
+      const d2 = (x - c.x) ** 2 + (z - c.z) ** 2;
+      if (d2 > c.outer) continue;
+      min = Math.max(
+        min,
+        (c.top + pad) * (1 - T.MathUtils.smoothstep(d2, c.inner, c.outer)),
+      );
+    }
+    return min;
+  }
   function refresh(x, z) {
     const a = Math.round(x / 5),
       b = Math.round(z / 5);
@@ -359,6 +376,7 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
       light.position.copy(light.target.position).addScaledVector(sunlight, 30);
     }
     if (cx === a && cz === b) return;
+    crowns.length = 0;
     for (const m of shells) m.count = 0;
     if (scans || shells.length) renderer.shadowMap.needsUpdate = true;
     if (scans) {
@@ -400,46 +418,50 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
           shell.setMatrixAt(shell.count++, dummy.matrix);
         }
         if (scans && px * px + pz * pz < 18 * 18) {
-          const species =
-            (index + Math.floor(12 + rot * 3) + (k < 0.65 ? 2 : 0)) %
-            scans.length;
-          for (let n = 0; n < 3; n++) {
+          const species = (index + Math.floor(12 + rot * 3)) % scans.length;
+          // Dense shelves flank a sandy channel, with branches rising
+          // from the lower colonies rather than equally spaced rock piles.
+          const bank = Math.abs(u + 2.5) > 1.25 && k > 0.69;
+          const count = bank && px * px + pz * pz < 13 * 13 ? 5 : 2;
+          for (let n = 0; n < count; n++) {
             const model = scans[(species + n) % scans.length];
             const angle = rot + n * 2.4;
-            const radius = n === 0 ? 0 : 1.47 * k;
-            const width = k * (n === 0 ? 3.43 : 2.37);
-            dummy.position.set(
-              px + radius * cos(angle),
-              -0.04 -
-                width *
-                  (model.name === "boulder"
-                    ? 0.042
-                    : model === scans[1]
-                      ? 0.16
-                      : 0.19),
-              pz + radius * sin(angle),
+            const radius = n === 0 ? 0 : (1.13 + 0.16 * n) * k;
+            const branch = model.name === "branch";
+            const width =
+              k *
+              (n === 0 ? 3.6 : 1.55 + 0.8 * Math.abs(cos(angle))) *
+              (branch ? 0.66 : 1);
+            const lift = bank ? (n === 0 ? 0.46 : 0.23) * k : 0;
+            const height = Math.min(
+              width,
+              (2.25 - lift) / model.userData.height,
             );
-            dummy.scale.set(width, Math.min(width, 3.4), width);
+            const sx = px + radius * cos(angle),
+              sz = pz + radius * sin(angle);
+            dummy.position.set(
+              sx,
+              lift - 0.065 - height * (branch ? 0.04 : 0.085),
+              sz,
+            );
+            crowns.push({
+              x: sx,
+              z: sz,
+              inner: (width * 0.37) ** 2,
+              outer: (width * 0.53 + 0.69) ** 2,
+              top: dummy.position.y + height * model.userData.height,
+            });
+            dummy.scale.set(width, height, width);
             dummy.rotation.set(0, angle, 0);
             dummy.updateMatrix();
             model.setMatrixAt(model.count, dummy.matrix);
-            model.setColorAt(
-              model.count++,
-              new T.Color(
-                [0xffebcb, 0xcbffff, 0xff9887, 0xffe896][(index + n) % 4],
-              ),
-            );
-            dummy.position.y = -0.09;
-            dummy.scale.set(
-              width * 0.52,
-              width *
-                (model.name === "boulder"
-                  ? 0.12
-                  : model === scans[0]
-                    ? 0.17
-                    : 0.25),
-              width * 0.47,
-            );
+            const tint =
+              model.name === "branch"
+                ? [0xff9058, 0xffb7cd, 0xffed98, 0x85ffdd]
+                : [0xffe5bd, 0xa5edff, 0xff96ae, 0xe6ffaf];
+            model.setColorAt(model.count++, new T.Color(tint[(index + n) % 4]));
+            dummy.position.y = -0.07;
+            dummy.scale.set(width * 0.48, lift + width * 0.13, width * 0.45);
             dummy.updateMatrix();
             foundations.setMatrixAt(foundations.count++, dummy.matrix);
           }
@@ -485,7 +507,7 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
       float u=v.x+.023*sin(6.*v.y+clock*.8);
       float fade=smoothstep(0.,.88,v.y)*smoothstep(.7,3.,dist)*(1.-smoothstep(10.,20.,dist));
       float beam=(1.-smoothstep(0.,.5,abs(u-.5)))*(.68+.21*cos(u*33.+clock)+.11*sin(u*64.));
-      gl_FragColor=vec4(.43,.95,1.,.23*fade*beam);
+      gl_FragColor=vec4(.43,.95,1.,.105*fade*beam);
     }`,
     }),
     36,
@@ -502,32 +524,17 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
     shafts.setMatrixAt(i, dummy.matrix);
   }
   scene.add(shafts);
-  const animals = sea.map((model, i) => {
-    const mesh = model.clone();
-    mesh.scale.setScalar(i === 0 ? 0.83 : 0.52 + rand() * 0.22);
-    scene.add(mesh);
-    const fins = [];
-    mesh.traverse((o) => {
-      if (o.userData.animated) fins.push(o);
-    });
-    return { mesh, fins, delta: new T.Vector3() };
-  });
-  for (const kind of [0, 1, 2]) {
-    const prototype = reefFish(kind);
-    for (let member = 0; member < (kind === 1 ? 6 : 1); member++) {
-      const mesh = prototype.clone();
-      mesh.scale.setScalar(kind === 1 ? 0.34 : 0.69);
-      mesh.rotation.y = kind === 2 ? Math.PI : 0;
+  const animals = [];
+  for (const [key, count] of schools)
+    for (let member = 0; member < count; member++) {
+      const mesh = new T.Group(),
+        phase = { value: 0 };
       scene.add(mesh);
-      animals.push({
-        mesh,
-        kind,
-        member,
-        delta: new T.Vector3(),
-        fins: mesh.children.filter((o) => o.userData.animated),
-      });
+      populate(mesh, key, phase, count > 1 ? 0.88 + 0.23 * rand() : 1).catch(
+        console.warn,
+      );
+      animals.push({ mesh, key, member, phase, delta: new T.Vector3() });
     }
-  }
   const bubbles = new T.InstancedMesh(
     round,
     new T.ShaderMaterial({
@@ -588,7 +595,7 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
     let m = hit.object;
     while (m.parent !== scene) m = m.parent;
     identify(m.name || (animals[0].mesh === m ? "海龟" : "热带鱼"));
-    visitor = m;
+    visitor = m.name === "螃蟹" ? null : m;
     visitTime = clock.value;
     return true;
   }
@@ -638,25 +645,28 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
       preview.rotateY(t * 1.55);
       preview.position.copy(eye).addScaledVector(forward, 1.13);
     }
-    animals.forEach(({ mesh, fins, delta, kind, member }, i) => {
-      const a = t * (i ? 0.43 : 0.27) + i * 2.4;
-      if (kind !== undefined) schoolGoal(goal, kind, member, t);
-      else if (!i)
-        goal.set(
-          4.1 * sin(a),
-          1.68 + 0.28 * cos(t * 1.24),
-          -4.9 + 1.4 * cos(a),
-        );
-      else
-        goal.set(
-          ((i % 4) - 1.5) * 3.9 + cos(a) * 2.35,
-          1.53 + 0.49 * sin(a * 2.2),
-          -4.1 + Math.floor(i / 4) * 4 + sin(a) * 2.25,
-        );
+    animals.forEach(({ mesh, key, member, phase, delta }, i) => {
+      phase.value = t + i * 1.38;
+      const a = t * 0.43 + i * 2.4;
+      schoolGoal(goal, key, member, t);
+      if (key === "crab") {
+        // Keep crabs anchored to sand channels. Recycle out of sight.
+        const ax = (member % 2) * 10,
+          az = Math.floor(member / 2) * 10;
+        goal.x += ax + 20 * Math.round((x - ax) / 20) - x;
+        goal.z += az + 20 * Math.round((z + 2.56 - az) / 20) - z;
+        goal.y = bedHeight(x + goal.x, z + goal.z) + 0.155;
+        mesh.position.copy(goal);
+        mesh.rotation.y = 0.22 * sin(t * 0.9);
+        return;
+      }
       if (visitor === mesh && t - visitTime < 4) {
         goal.copy(eye).addScaledVector(forward, i ? 1.6 : 2.65);
         goal.y = T.MathUtils.clamp(goal.y, 1.5, 2.38);
       }
+      const pad =
+        key === "turtle" || key === "lion" || key === "horse" ? 0.39 : 0.23;
+      goal.y = Math.max(goal.y, clearance(goal, pad));
       if (t <= dt) mesh.position.copy(goal);
       // Replenish the school ahead, out of sight in the fog.
       else if (mesh.position.lengthSq() > 20 * 20) {
@@ -684,12 +694,15 @@ export function createReef(sea, tiles, sunlight, journey, renderer) {
       if (mesh.position.distanceTo(eye) < (i ? 1.14 : 1.75)) {
         mesh.position.y = T.MathUtils.damp(mesh.position.y, 1.05, 6, dt);
       }
-      fins.forEach((f, j) => {
-        if (i)
-          f.rotation.y =
-            0.46 * sin(t * (kind === 1 ? 13 : kind === 0 ? 5 : 7) + i);
-        else f.rotation.x = (j < 2 ? 1 : -1) * 0.51 * cos(t * 3 + (j % 2));
-      });
+      mesh.position.y = Math.max(
+        mesh.position.y,
+        clearance(mesh.position, pad),
+      );
+      if (key === "horse") {
+        mesh.rotation.z = 0.09 * sin(t * 1.62);
+        if (visitor !== mesh || t - visitTime > 4)
+          mesh.rotation.y = 0.46 * sin(t * 0.5);
+      }
     });
     for (let i = 0; i < 72; i++) {
       const p = (t * 0.24 + i * 0.618) % 1;

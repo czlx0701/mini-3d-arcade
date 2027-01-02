@@ -41,29 +41,73 @@ test("boats and snorkelers travel beyond the resort and cannot enter land", () =
   assert.ok(p.x > 10000);
 });
 
-test("reef fish swim distinct paths with independent tails", async () => {
-  const { reefFish, schoolGoal } = await import("../games/regis/wildlife.js");
-  const names = new Set();
-  for (const kind of [0, 1, 2]) {
-    const fish = reefFish(kind);
-    names.add(fish.name);
-    const sibling = fish.clone();
-    const tail = (model) => model.children.find((part) => part.userData.animated);
-    tail(fish).rotation.y = 0.3;
-    assert.equal(tail(sibling).rotation.y, 0);
-    const position = fish.position;
-    schoolGoal(position, kind, 0, 0);
-    for (let step = 1; step < 240; step++) {
-      const last = position.clone();
-      schoolGoal(position, kind, 0, step / 30);
-      assert.ok(position.y > 0 && position.y < 3.45);
-      const distance = position.distanceTo(last);
-      assert.ok(distance > 0 && distance < 0.12);
-      if (kind === 1) {
-        schoolGoal(sibling.position, kind, 5, step / 30);
-        assert.ok(position.distanceTo(sibling.position) < 3.5);
+import {
+  Vector3,
+  Euler,
+} from "../games/candy-tail-3d/vendor/three.module.min.js";
+import { schoolGoal, schools } from "../games/regis/wildlife.js";
+import { setOarPose } from "../games/regis/voyage.js";
+import { readFileSync } from "node:fs";
+
+test("both submerged oars push water astern and recover above water", () => {
+  for (const side of [-1, 1])
+    for (const speed of [-1, 1]) {
+      function blade(t) {
+        const rotation = new Euler();
+        setOarPose(rotation, side, t * speed, speed);
+        return new Vector3(1.23 * side, 0, 0)
+          .applyEuler(rotation)
+          .add(new Vector3(0, 0.62, 0));
+      }
+      assert.ok(blade(0).y < 0);
+      assert.ok(blade(Math.PI).y > 0.4);
+      assert.ok((blade(0.1).z - blade(-0.1).z) * speed > 0);
+      assert.ok((blade(Math.PI + 0.1).z - blade(Math.PI - 0.1).z) * speed < 0);
+    }
+});
+test("schools stay grouped without locking all fish to the same path", () => {
+  for (const [key, count] of schools) {
+    const p = new Vector3(),
+      leader = new Vector3();
+    for (let i = 0; i < count; i++) {
+      schoolGoal(p, key, i, 0);
+      for (let step = 1; step < 360; step++) {
+        const last = p.clone();
+        schoolGoal(p, key, i, step / 30);
+        const d = p.distanceTo(last);
+        assert.ok(p.y > 0 && p.y < 3.45 && d > 0 && d < 0.12, key);
+        if (i && key !== "crab") {
+          schoolGoal(leader, key, 0, step / 30);
+          assert.ok(
+            p.distanceTo(leader) > 0.01 && p.distanceTo(leader) < 6,
+            key,
+          );
+        }
       }
     }
   }
-  assert.equal(names.size, 3);
+});
+test("marine models embed license, geometry and texture resources for offline play", () => {
+  const names = [
+    ...schools.map(([key]) => key),
+    "branch",
+    "elkhorn",
+    "pipe",
+    "thicket",
+    "feather",
+  ];
+  for (const key of names) {
+    const bytes = readFileSync(
+      new URL("../games/regis/scans/" + key + ".glb", import.meta.url),
+    );
+    assert.equal(bytes.readUInt32LE(8), bytes.length);
+    const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
+    assert.match(gltf.asset.extras.license, /CC-BY-4.0/);
+    assert.ok(gltf.meshes.length && gltf.buffers.every((b) => !b.uri));
+    assert.ok(
+      (gltf.images || []).every(
+        (image) => !image.uri && gltf.bufferViews[image.bufferView],
+      ),
+    );
+  }
 });

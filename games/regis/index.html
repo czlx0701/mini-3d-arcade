@@ -117,6 +117,8 @@
       padding: 6px 12px;
       pointer-events: none;
     }
+    body.boating:not(.diving) #distance {pointer-events:auto;cursor:pointer}
+    body.boating:not(.diving) #distance::after {content:" · 望岛";color:#ffef98}
     body.boating #act {
       font: bold 16px system-ui;
     }
@@ -247,6 +249,23 @@
     [hidden] {
       display: none;
     }
+    body.mapping > :not(canvas, #atlas) {visibility:hidden}
+    #atlas {width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;padding:0;border:0;border-radius:0;background:transparent;cursor:grab;outline:none}
+    #atlas::backdrop {background:transparent}
+    #atlas .scale {position:absolute;bottom:14px;left:16px;border:solid white;border-width:0 2px 2px;text-align:center;color:white;text-shadow:0 1px 3px #06415f;font:600 12px system-ui;background:#003a553d;border-radius:4px}
+    @media(max-width:600px){#atlas .scale {bottom:60px}}
+    #atlas .tools {position:absolute;display:flex;gap:8px;z-index:4}
+    #atlas .tabs {left:14px;top:max(env(safe-area-inset-top),12px)}
+    #atlas .controls {right:14px;top:max(env(safe-area-inset-top),12px);flex-direction:column}
+    #atlas .tools button {width:42px;font:700 22px system-ui}
+    #atlas .tabs button {width:auto;aspect-ratio:auto;padding:9px 16px;border-radius:24px;font-size:15px}
+    #atlas [aria-pressed=true] {background:#04676e;color:white}
+    #atlas .pin, #atlas .here {position:absolute;transform:translate(-50%,-50%);width:clamp(28px,3.9vw,42px);font-size:clamp(17px,2.4vw,26px);border-width:2px}
+    #atlas .pin:hover {z-index:3; background:#ffeba7}
+    #atlas .pin span,#atlas .hint {background:#07384ddd;color:white;border-radius:18px;padding:4px 9px;white-space:nowrap;font:600 13px system-ui;pointer-events:none;position:absolute;top:105%}
+    #atlas .pins:not(.detail) button.pin:not(:hover):not(.resort) span {display:none}
+    #atlas .hint {top:auto;bottom:max(env(safe-area-inset-bottom),12px);left:50%;transform:translateX(-50%);padding:8px 16px}
+    #atlas .here {pointer-events:none;background:#1682ff;border:3px solid white;box-shadow:0 0 0 6px #136bff66;width:15px;height:15px;border-radius:50%;z-index:2}
   </style>
   <canvas></canvas>
   <a id="home" aria-label="回游戏厅" href="../../"
@@ -294,6 +313,18 @@
   <dialog>
     <div id="choices"></div>
     <button id="close" aria-label="关闭">✕</button>
+  </dialog>
+  <dialog id="atlas" aria-label="地图">
+    <div class="tools tabs"><button data-tab>度假村</button><button data-tab>海域</button></div>
+    <div class="pins"><button class="pin resort" aria-label="返回瑞吉岛">🏝️<span>瑞吉岛</span></button></div>
+    <div class="here"></div>
+    <div class="tools controls">
+      <button class="exit" aria-label="关闭地图">✕</button>
+      <button class="plus" aria-label="放大">＋</button>
+      <button class="minus" aria-label="缩小">−</button>
+      <button class="locate" aria-label="我的位置">◎</button>
+    </div>
+    <div class="scale"></div><div class="hint"></div>
   </dialog>
   <script type="importmap">{"imports":{"three":"../candy-tail-3d/vendor/three.module.min.js"}}</script>
   <script type="module" src="game.js"></script>

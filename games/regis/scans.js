@@ -3,7 +3,15 @@ import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 // CC BY scans and Poly Haven CC0 maps. See scans/credits.txt.
 export async function loadCorals(
   uniforms,
-  names = ["leaf", "star", "lettuce", "boulder"],
+  names = [
+    "elkhorn",
+    "branch",
+    "pipe",
+    "thicket",
+    "feather",
+    "leaf",
+    "lettuce",
+  ],
 ) {
   const { GLTFLoader } =
     await import("../animal-push/vendor/examples/jsm/loaders/GLTFLoader.js");
@@ -18,6 +26,8 @@ export async function loadCorals(
       geo.applyMatrix4(source.matrix);
       // The thin-leaf colony was scanned on a sloping reef.
       if (name === "leaf") geo.rotateX(-0.81);
+      if (name === "feather") geo.rotateX(-1.04);
+      if (name === "thicket") geo.rotateX(0.52);
       if (name === "colorful") geo.rotateX(Math.PI / 2);
       geo.computeBoundingBox();
       const box = geo.boundingBox;
@@ -52,6 +62,7 @@ export async function loadCorals(
         vec2 p=(reefPoint.xz+tide-reefPoint.y*sunlight.xz*.76)*.084;
         vec2 warp=.016*vec2(sin(21.*p.y+clock),cos(17.*p.x-.85*clock));
         float sun=texture2D(tiles,p+warp+clock*.011).r+texture2D(tiles,p.yx-warp-clock*.014).r;
+        diffuseColor.rgb=pow(diffuseColor.rgb,vec3(.82));
         float path=length(vViewPosition)+3.45-reefPoint.y;
         vec3 transmission=exp(-vec3(.092,.028,.015)*path);
         diffuseColor.rgb*=transmission*vec3(2.2,1.58,1.43)*(.96+.72*sun*sun)*mix(.55,1.,smoothstep(.0,.45,reefPoint.y));`,
@@ -59,6 +70,7 @@ export async function loadCorals(
       };
       const mesh = new T.InstancedMesh(geo, material, 64);
       mesh.name = name;
+      mesh.userData.height = size.y * scale;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       return mesh;

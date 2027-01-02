@@ -1,3 +1,4 @@
+import { populate } from "./wildlife.js";
 export function buildCoast({
   sunlight,
   T,
@@ -100,7 +101,7 @@ export function buildCoast({
  void main(){
    float t=clock;
    vec2 p=world.xz;
-   float d=length(world-cameraPosition);
+   float d=isOrthographic?0.:length(world-cameraPosition);
    vec2 drift=vec2(sin(.65*p.y+.47*t)+cos(.41*p.x+.23*t),sin(.49*p.x+.41*t)+cos(.72*p.y-.18*t));
    vec2 uv=p*vec2(.077,.105)+drift*.024;
    vec2 wobble=.012*vec2(sin(p.y*2.7+t)+cos(p.x*1.6-t*.6),sin(p.x*2.3+t*.65)+sin(p.y*3.2-t));
@@ -442,91 +443,19 @@ export function buildCoast({
   const float = swimRing(gold),
     lifeBelt = [swimRing(0xff5b85), swimRing(0xffbc1b)];
   steam.forEach((m) => (m.castShadow = false));
-  const sea = [],
-    fins = [];
-  for (let i = 0; i < 12; i++) {
-    const p = group(),
-      t = i === 0,
-      c = t
-        ? 0x4eca95
-        : i % 3 === 1
-          ? 0x2896f3
-          : i % 3 === 2
-            ? 0xffaf31
-            : 0xff673c;
-    if (t) {
-      ball(p, 0x147862, -0.078, 0.068, 0, 0.8, 0.424, 0.618);
-      ball(p, 0xf3d890, -0.079, -0.07, 0, 0.8, 0.209, 0.629);
-      ball(p, 0x58b761, -0.078, 0.404, 0, 0.35, 0.131, 0.272);
-      ball(p, c, 0.754, 0.165, 0, 0.373, 0.356, 0.359);
-      ball(p, 0xffefb3, 0.821, 0.025, 0, 0.331, 0.191, 0.307);
-      for (let s of [-1, 1]) {
-        for (let j = 0; j < 3; j++)
-          ball(
-            p,
-            0x60b36f,
-            -0.077 + (j - 1) * 0.371,
-            0.314 - (j === 1 ? 0 : 0.079),
-            s * 0.293,
-            0.182,
-            0.117,
-            0.149,
-          );
-        for (let x of [-0.476, 0.366]) {
-          const f = group(p, x, 0.044, s * 0.451);
-          f.userData.animated = true;
-          ball(f, c, -0.087, 0, s * 0.24, 0.203, 0.092, 0.374).rotation.y =
-            -s * 0.463;
-          fins.push([f, s, x]);
-        }
-      }
-    } else {
-      ball(p, c, 0, 0, 0, 0.593, 0.362, 0.299);
-      ball(p, 0xfff4cd, 0.026, -0.092, 0, 0.469, 0.285, 0.267);
-      ball(
-        p,
-        i % 3 === 1 ? gold : c,
-        -0.108,
-        0.307,
-        0,
-        0.19,
-        0.174,
-        0.063,
-      ).rotation.z = 0.47;
-      const tail = group(p, -0.474, 0, 0);
-      tail.userData.animated = true;
-      fins.push([tail, 0, i]);
-      for (let s of [-1, 1]) {
-        ball(
-          tail,
-          i % 3 === 1 ? gold : c,
-          -0.192,
-          0.119 * s,
-          0,
-          0.222,
-          0.119,
-          0.091,
-        ).rotation.z = -s * 0.622;
-        ball(p, c, -0.111, 0.018, 0.261 * s, 0.18, 0.093, 0.065).rotation.z =
-          0.323;
-      }
-      if (i % 3 !== 1)
-        for (let j of [-0.267, 0.098]) {
-          const k = Math.sqrt(1 - (j / 0.593) ** 2);
-          ball(p, white, j, 0, 0, 0.11, 0.371 * k, 0.312 * k);
-        }
-    }
-    for (let s of [-1, 1]) {
-      const a = t ? 0.918 : 0.326,
-        b = t ? 0.258 : 0.127,
-        d = s * (t ? 0.302 : 0.224);
-      ball(p, white, a, b, d, 0.086, 0.101, 0.066);
-      ball(p, ink, a + 0.024, b, d + s * 0.042, 0.068, 0.083, 0.051);
-      ball(p, white, a + 0.046, b + 0.036, d + s * 0.083, 0.021);
-    }
-    p.traverse((m) => (m.castShadow = false));
-    sea.push(p);
-  }
+  const phases = [];
+  const sea = Array.from({ length: 12 }, (_, i) => {
+    const root = group(),
+      phase = { value: i };
+    phases.push(phase);
+    populate(
+      root,
+      i === 0 ? "turtle" : ["blue", "clown", "tang", "copper"][i % 4],
+      phase,
+      i ? 1.65 : 1.25,
+    ).catch(console.warn);
+    return root;
+  });
   function animateWater(time) {
     surfClock.value = time;
     lifeBelt.forEach((p, i) => {
@@ -537,10 +466,7 @@ export function buildCoast({
         0.058 * cos(time * 1.52 + i),
       );
     });
-    for (let [p, s, x] of fins) {
-      if (s) p.rotation.x = s * 0.419 * sin(time * 3 + x);
-      else p.rotation.y = 0.47 * sin(time * 6 + x);
-    }
+    phases.forEach((phase, i) => (phase.value = time + i));
   }
 
   return {

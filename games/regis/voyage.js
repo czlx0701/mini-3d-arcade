@@ -1,6 +1,18 @@
-import { biome, cell } from "./ocean.mjs";
+import { biome, cell, nearby, island } from "./ocean.mjs";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 import { sky } from "./daylight.js";
+
+// Boat-local +Z points astern. At stroke zero the blade is submerged
+// and moving aft. Running the cycle backwards reverses thrust.
+export function setOarPose(rotation, side, stroke, speed) {
+  const effort = Math.abs(speed);
+  rotation.set(
+    0,
+    -side * 0.54 * effort * Math.sin(stroke),
+    -side * (0.32 + 0.35 * effort * Math.cos(stroke)),
+    "YZX",
+  );
+}
 
 export function createBoat({
   journey,
@@ -54,8 +66,8 @@ export function createBoat({
       fragmentShader: `uniform float clock,stride; uniform sampler2D tiles,depths;uniform vec2 chartOffset;
    uniform vec2 offset,wake;uniform vec3 sunlight; varying vec3 world;
    void main(){
-    vec3 eye=normalize(cameraPosition-world);
-    float d=distance(cameraPosition,world);
+    vec3 eye=isOrthographic?vec3(0.,1.,0.):normalize(cameraPosition-world);
+    float d=isOrthographic?0.:distance(cameraPosition,world);
     vec2 uv=(world.xz+offset)/64.;
     float t=clock;
     vec2 ripple=vec2(sin(6.28318*dot(uv,vec2(7.,13.))+t),cos(6.28318*dot(uv,vec2(-8.,9.))-t));
@@ -220,8 +232,28 @@ export function createBoat({
   const pool = templates.map(() => []);
   let previous = null,
     active = [];
-  function coast() {
-    const { p } = journey;
+  // A distant landmark follows the bearing to the resort even after its
+  // collision cell leaves the local window. Compress only its render distance.
+  const home = templates[3];
+  home.traverse((o) => {
+    if (!o.material) return;
+    const clear = (m) => {
+      const copy = m.clone();
+      copy.fog = false;
+      return copy;
+    };
+    o.material = Array.isArray(o.material)
+      ? o.material.map(clear)
+      : clear(o.material);
+  });
+  scene.add(home);
+  const origin = island(0, 1);
+  function coast(p = journey.p, chart = false) {
+    home.position.set(-p.x, 0, origin.z - p.z);
+    const distance = home.position.length();
+    if (!chart) home.position.clampLength(0, 125);
+    home.scale.setScalar(origin.r);
+    home.visible = !chart || distance < 220;
     const u = Math.round(p.x / cell),
       v = Math.round(p.z / cell);
     chartOffset.set(p.x - cell * u, p.z - cell * v);
@@ -232,10 +264,11 @@ export function createBoat({
         ];
       depths.needsUpdate = true;
       previous = p.lands;
-      for (const o of active) o.visible = false;
+      for (const o of active) if (o) o.visible = false;
       const counts = [0, 0, 0, 0];
       active = p.lands.map((land) => {
-        const k = land.home ? 3 : land.kind,
+        if (land.home) return null;
+        const k = land.kind,
           i = counts[k]++;
         if (!pool[k][i]) {
           pool[k][i] = templates[k].clone();
@@ -244,14 +277,15 @@ export function createBoat({
         const m = pool[k][i];
         m.visible = true;
         m.scale.setScalar(land.r);
-        m.rotation.y = land.home ? 0 : land.x * 0.65;
+        m.rotation.y = land.x * 0.65;
         return m;
       });
     }
     active.forEach((o, i) => {
+      if (!o) return;
       const land = p.lands[i];
       o.position.set(land.x - p.x, 0, land.z - p.z);
-      o.visible = o.position.lengthSq() < 145 * 145;
+      o.visible = chart || o.position.lengthSq() < 145 * 145;
     });
   }
   let heading = 0,
@@ -291,15 +325,10 @@ export function createBoat({
     boat.position.y = 0.043 * sin(t * 1.6);
     oars.forEach((o, i) => {
       const s = i ? 1 : -1;
-      o.rotation.set(
-        0,
-        s * 0.48 * speed * sin(stroke),
-        -s * (0.29 + 0.28 * speed * cos(stroke)),
-        "YZX",
-      );
+      setOarPose(o.rotation, s, stroke, speed);
     });
     arms.forEach((arm, i) => {
-      arm.rotation.x = -0.82 + 0.34 * speed * sin(stroke);
+      arm.rotation.x = -0.82 - 0.34 * Math.abs(speed) * sin(stroke);
       arm.rotation.z = (i ? 1 : -1) * 0.61;
     });
     guest.visible = !first;
@@ -322,6 +351,16 @@ export function createBoat({
     scene,
     update,
     stop,
+    chart(x, z) {
+      const lands = nearby(x, z);
+      coast({ x, z, lands }, true);
+      boat.visible = false;
+      return lands;
+    },
+    resume() {
+      boat.visible = true;
+      coast();
+    },
     get heading() {
       return heading;
     },
