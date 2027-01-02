@@ -1,10 +1,11 @@
-import { populate, schools, schoolGoal } from "./wildlife.js";
+import { seedBottom, walkBottom } from "./crustaceans.js";
+import { populate, schools, schoolGoal, swimHull } from "./wildlife.js";
 import { reefPatch, biome, cell } from "./ocean.mjs";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // The reef has its own camera space. Surface navigation stays parked at
 // the entry point so leaving the reef cannot strand a swimmer behind props.
-export function createReef(tiles, sunlight, journey, renderer) {
+export function createReef(tiles, sunlight, journey) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x086b9c);
   scene.fog = new T.FogExp2(0x086b9c, 0.092);
@@ -32,24 +33,8 @@ export function createReef(tiles, sunlight, journey, renderer) {
   for (let i = 0; i < attr.count; i++)
     attr.setY(i, bedHeight(attr.getX(i), attr.getZ(i)));
   bed.computeVertexNormals();
-  // Project moving sunlight and soft shadows from the coral clusters.
-  const occlusion = document.createElement("canvas");
-  occlusion.width = occlusion.height = 512;
-  const ctx = occlusion.getContext("2d");
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, 512, 512);
-  function shadow(x, z, r) {
-    const u = 256 + (x + 0.34) * 12,
-      v = 256 + (z + 0.4) * 12;
-    const shade = ctx.createRadialGradient(u, v, 0, u, v, r * 12);
-    shade.addColorStop(0, "#1b464c");
-    shade.addColorStop(1, "#1b464c00");
-    ctx.fillStyle = shade;
-    ctx.fillRect(u - r * 12, v - r * 12, r * 24, r * 24);
-  }
   const shift = new T.Vector2();
   const sand = { value: null },
-    shadowMap = new T.CanvasTexture(occlusion),
     tide = { value: new T.Vector2() };
   const seafloor = [0x377994, 0x85c6ba, 0xffdfaa, 0xffecbc].map(
     (c) => new T.Color(c),
@@ -57,10 +42,8 @@ export function createReef(tiles, sunlight, journey, renderer) {
   const bottom = new T.MeshStandardMaterial({ color: 0xffdfaa, roughness: 1 });
   bottom.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, {
-      coralShade: { value: shadowMap },
       sand,
       tide,
-      shift: { value: shift },
     });
     shader.vertexShader =
       "varying vec2 sandPos;\n" +
@@ -69,26 +52,25 @@ export function createReef(tiles, sunlight, journey, renderer) {
         "#include <begin_vertex>\nsandPos=(modelMatrix*vec4(position,1.)).xz;",
       );
     shader.fragmentShader =
-      "varying vec2 sandPos; uniform vec2 tide; uniform vec2 shift; uniform sampler2D tiles,coralShade,sand; uniform float clock;\n" +
+      "varying vec2 sandPos; uniform vec2 tide; uniform sampler2D tiles,sand; uniform float clock;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
    #include <color_fragment>
-   vec3 shadowTint=texture2D(coralShade,vec2(.5)+(sandPos-shift)*vec2(12.,-12.)/512.).rgb;
    #ifdef USE_MAP
      vec3 shore=texture2D(sand,vMapUv).rgb*diffuse;
-     diffuseColor.rgb=mix(diffuseColor.rgb*1.38,shore*1.55,smoothstep(.28,1.,shadowTint.r)*.9);
+     diffuseColor.rgb=mix(diffuseColor.rgb*1.38,shore*1.55,.76+.11*sin(vMapUv.x*2.9+sin(5.*vMapUv.y)));
    #endif
    vec2 p=(sandPos+tide)*.084;
    vec2 warp=.016*vec2(sin(21.*p.y+clock),cos(17.*p.x-.85*clock));
    float sun=texture2D(tiles,p+warp+clock*.011).r+texture2D(tiles,p.yx-warp-clock*.014).r;
 
    diffuseColor.rgb*=vec3(.89,1.27,1.34)*(.82+.53*sun*sun);
-   diffuseColor.rgb*=shadowTint;`,
+`,
       );
   };
   const floor = new T.Mesh(bed, bottom);
-  floor.receiveShadow = true;
+
   scene.add(floor);
   uniforms.tide = tide;
   // Open-bottom photogrammetry needs a continuous substrate under each colony.
@@ -106,7 +88,7 @@ export function createReef(tiles, sunlight, journey, renderer) {
   const rock = new T.MeshStandardMaterial({ color: 0x90aba0, roughness: 0.98 });
   const foundations = new T.InstancedMesh(base, rock, 64 * 5);
   foundations.frustumCulled = false;
-  foundations.receiveShadow = true;
+
   let scans,
     shells = [],
     preview;
@@ -148,20 +130,6 @@ export function createReef(tiles, sunlight, journey, renderer) {
       scans = models;
       for (const [m] of layers) m.visible = false;
       patchGroup.add(...models, foundations);
-      light.castShadow = true;
-      light.shadow.mapSize.set(1024, 1024);
-      Object.assign(light.shadow.camera, {
-        left: -13,
-        right: 13,
-        top: 13,
-        bottom: -13,
-        near: 0.1,
-        far: 65,
-      });
-      light.shadow.camera.updateProjectionMatrix();
-      light.shadow.normalBias = 0.028;
-      light.shadow.bias = -0.00024;
-      scene.add(light.target);
       cx = Infinity;
     })
     .catch(console.warn);
@@ -349,16 +317,27 @@ export function createReef(tiles, sunlight, journey, renderer) {
   // Rebuild these bounds only when the reef window moves. Fish can
   // anticipate the top of a colony without raycasting its scan every frame.
   const crowns = [];
-  function clearance(p, pad) {
-    const x = p.x - shift.x,
-      z = p.z - shift.y;
+  let physics;
+  import("./reef-motion.js")
+    .then((m) => m.createReefPhysics())
+    .then((p) => {
+      physics = p;
+      physics.rebuild(crowns);
+    })
+    .catch(console.warn);
+  // Soft approach above the actual maximum extent of each colony.
+  function clearance(p, radius, pad) {
     let min = 0;
     for (const c of crowns) {
-      const d2 = (x - c.x) ** 2 + (z - c.z) ** 2;
-      if (d2 > c.outer) continue;
+      const dx = p.x - c.x,
+        dz = p.z - c.z;
+      const edge = c.radius + radius;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > (edge + 1.7) ** 2) continue;
       min = Math.max(
         min,
-        (c.top + pad) * (1 - T.MathUtils.smoothstep(d2, c.inner, c.outer)),
+        (c.top + pad + 0.055) *
+          (1 - T.MathUtils.smoothstep(Math.sqrt(d2), edge, edge + 1.7)),
       );
     }
     return min;
@@ -371,22 +350,17 @@ export function createReef(tiles, sunlight, journey, renderer) {
     tide.value.set(x % (1 / 0.084), z % (1 / 0.084));
     // Whole periods keep the local seabed anchored through origin shifts.
     floor.position.set(-(x % 8), 0, -(z % 8));
-    if (scans) {
-      light.target.position.copy(patchGroup.position);
-      light.position.copy(light.target.position).addScaledVector(sunlight, 30);
-    }
     if (cx === a && cz === b) return;
     crowns.length = 0;
     for (const m of shells) m.count = 0;
-    if (scans || shells.length) renderer.shadowMap.needsUpdate = true;
+
     if (scans) {
       foundations.count = 0;
       for (const m of scans) m.count = 0;
     }
     cx = a;
     cz = b;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, 512, 512);
+
     for (let i = a - 4; i < a + 4; i++)
       for (let j = b - 4; j < b + 4; j++) {
         const index = (i & 7) + 8 * (j & 7);
@@ -399,7 +373,7 @@ export function createReef(tiles, sunlight, journey, renderer) {
         dummy.rotation.set(0, rot, 0);
         dummy.updateMatrix();
         transforms[index].copy(dummy.matrix);
-        shadow(px, pz, 2.7 * k);
+
         if (
           shells.length &&
           i >= a - 2 &&
@@ -408,7 +382,7 @@ export function createReef(tiles, sunlight, journey, renderer) {
           j <= b + 2
         ) {
           // Leave the middle of each reef patch for living coral.
-          const sx = (i - a) * 5 + 0.56 * sin(rot * 3),
+          const sx = (i - a) * 5 + (i === 0 ? 1.22 : 0.56 * sin(rot * 3)),
             sz = (j - b) * 5 + 1.18 + 0.65 * cos(rot * 4);
           const shell = shells[(index + Math.round(4 + rot)) % shells.length];
           dummy.position.set(sx, bedHeight(sx + a * 5, sz + b * 5) - 0.013, sz);
@@ -422,7 +396,7 @@ export function createReef(tiles, sunlight, journey, renderer) {
           // Dense shelves flank a sandy channel, with branches rising
           // from the lower colonies rather than equally spaced rock piles.
           const bank = Math.abs(u + 2.5) > 1.25 && k > 0.69;
-          const count = bank && px * px + pz * pz < 13 * 13 ? 5 : 2;
+          const count = bank && px * px + pz * pz < 14 * 14 ? 5 : 2;
           for (let n = 0; n < count; n++) {
             const model = scans[(species + n) % scans.length];
             const angle = rot + n * 2.4;
@@ -437,7 +411,15 @@ export function createReef(tiles, sunlight, journey, renderer) {
               width,
               (2.25 - lift) / model.userData.height,
             );
-            const sx = px + radius * cos(angle),
+            // Preserve a continuous sandy run between the two reef banks.
+            const rawX = px + radius * cos(angle) + a * 5;
+            const sx =
+                Math.sign(rawX) *
+                  Math.max(
+                    Math.abs(rawX),
+                    1.42 + width * model.userData.radius,
+                  ) -
+                a * 5,
               sz = pz + radius * sin(angle);
             dummy.position.set(
               sx,
@@ -447,9 +429,11 @@ export function createReef(tiles, sunlight, journey, renderer) {
             crowns.push({
               x: sx,
               z: sz,
-              inner: (width * 0.37) ** 2,
-              outer: (width * 0.53 + 0.69) ** 2,
-              top: dummy.position.y + height * model.userData.height,
+              radius: width * model.userData.radius,
+              top: Math.max(
+                lift + width * 0.16,
+                dummy.position.y + height * model.userData.height,
+              ),
             });
             dummy.scale.set(width, height, width);
             dummy.rotation.set(0, angle, 0);
@@ -483,7 +467,8 @@ export function createReef(tiles, sunlight, journey, renderer) {
         );
         m.instanceMatrix.needsUpdate = true;
       }
-    shadowMap.needsUpdate = true;
+    physics?.rebuild(crowns);
+    seedBottom(bottomLife, crowns, cx, cz);
   }
   // Thin, overlapping shafts fan out along the same refracted sun direction.
   const shafts = new T.InstancedMesh(
@@ -524,6 +509,18 @@ export function createReef(tiles, sunlight, journey, renderer) {
     shafts.setMatrixAt(i, dummy.matrix);
   }
   scene.add(shafts);
+  const bottomLife = [];
+  for (const key of ["dungeness", "rockcrab", "bluecrab", "prawn"]) {
+    for (let i = 0; i < (key === "prawn" ? 24 : 8); i++) {
+      const mesh = new T.Group(),
+        phase = { value: 0 };
+      mesh.userData.benthic = true;
+      mesh.visible = false;
+      scene.add(mesh);
+      populate(mesh, key, phase, 0.86 + 0.14 * rand()).catch(console.warn);
+      bottomLife.push({ mesh, phase, key });
+    }
+  }
   const animals = [];
   for (const [key, count] of schools)
     for (let member = 0; member < count; member++) {
@@ -533,7 +530,14 @@ export function createReef(tiles, sunlight, journey, renderer) {
       populate(mesh, key, phase, count > 1 ? 0.88 + 0.23 * rand() : 1).catch(
         console.warn,
       );
-      animals.push({ mesh, key, member, phase, delta: new T.Vector3() });
+      animals.push({
+        mesh,
+        key,
+        member,
+        phase,
+        delta: new T.Vector3(),
+        velocity: new T.Vector3(),
+      });
     }
   const bubbles = new T.InstancedMesh(
     round,
@@ -568,7 +572,9 @@ export function createReef(tiles, sunlight, journey, renderer) {
       return true;
     }
     const hit = ray.intersectObjects(
-      animals.map((a) => a.mesh),
+      [...animals, ...bottomLife]
+        .filter((a) => a.mesh.visible)
+        .map((a) => a.mesh),
       true,
     )[0];
     const found = ray.intersectObjects(shells, false)[0];
@@ -591,11 +597,23 @@ export function createReef(tiles, sunlight, journey, renderer) {
       identify(shellNames[source.name] + " · 再点放回");
       return true;
     }
-    if (!hit) return false;
+    // Thin antennae and walking legs are difficult to hit on touch screens.
+    if (!hit) {
+      const nearby = bottomLife.find(
+        ({ mesh }) =>
+          mesh.visible &&
+          mesh.position.distanceTo(eye) < 7 &&
+          ray.ray.distanceToPoint(mesh.position) < 0.38,
+      );
+      if (!nearby) return false;
+      identify(nearby.mesh.name);
+      visitor = null;
+      return true;
+    }
     let m = hit.object;
     while (m.parent !== scene) m = m.parent;
     identify(m.name || (animals[0].mesh === m ? "海龟" : "热带鱼"));
-    visitor = m.name === "螃蟹" ? null : m;
+    visitor = m.userData.benthic ? null : m;
     visitTime = clock.value;
     return true;
   }
@@ -605,6 +623,9 @@ export function createReef(tiles, sunlight, journey, renderer) {
     clock.value = 0;
     visitor = null;
   }
+  const local = new T.Vector3(),
+    ahead = new T.Vector3(),
+    step = new T.Vector3();
   function swim(cam, dt, input, yaw, pitch) {
     clock.value += dt;
     const t = clock.value;
@@ -645,29 +666,22 @@ export function createReef(tiles, sunlight, journey, renderer) {
       preview.rotateY(t * 1.55);
       preview.position.copy(eye).addScaledVector(forward, 1.13);
     }
-    animals.forEach(({ mesh, key, member, phase, delta }, i) => {
+    for (const animal of bottomLife)
+      walkBottom(animal, t, shift, bedHeight, journey.p.x, journey.p.z);
+    animals.forEach(({ mesh, key, member, phase, delta, velocity }, i) => {
       phase.value = t + i * 1.38;
       const a = t * 0.43 + i * 2.4;
       schoolGoal(goal, key, member, t);
-      if (key === "crab") {
-        // Keep crabs anchored to sand channels. Recycle out of sight.
-        const ax = (member % 2) * 10,
-          az = Math.floor(member / 2) * 10;
-        goal.x += ax + 20 * Math.round((x - ax) / 20) - x;
-        goal.z += az + 20 * Math.round((z + 2.56 - az) / 20) - z;
-        goal.y = bedHeight(x + goal.x, z + goal.z) + 0.155;
-        mesh.position.copy(goal);
-        mesh.rotation.y = 0.22 * sin(t * 0.9);
-        return;
-      }
       if (visitor === mesh && t - visitTime < 4) {
         goal.copy(eye).addScaledVector(forward, i ? 1.6 : 2.65);
         goal.y = T.MathUtils.clamp(goal.y, 1.5, 2.38);
       }
-      const pad =
-        key === "turtle" || key === "lion" || key === "horse" ? 0.39 : 0.23;
-      goal.y = Math.max(goal.y, clearance(goal, pad));
-      if (t <= dt) mesh.position.copy(goal);
+      const turtle = key === "turtle";
+      const [radius, pad] = swimHull(key);
+      if (t <= dt) {
+        mesh.position.copy(goal);
+        velocity.set(0, 0, 0);
+      }
       // Replenish the school ahead, out of sight in the fog.
       else if (mesh.position.lengthSq() > 20 * 20) {
         mesh.position.set(16 * sin(a), goal.y, 16 * cos(a));
@@ -677,31 +691,74 @@ export function createReef(tiles, sunlight, journey, renderer) {
           mesh.position.z = dz * r + 3 * cos(a);
         }
       }
+      local.copy(mesh.position).sub(patchGroup.position);
+      // A newly loaded or recycled patch may appear around a swimmer.
+      if (!physics || t <= dt || physics.blocked(local, key)) {
+        const safe = clearance(local, radius, pad);
+        if (local.y < safe) {
+          mesh.position.y = local.y = safe;
+          velocity.y = 0;
+        }
+      }
       delta.subVectors(goal, mesh.position);
-      const face =
-        visitor === mesh && t - visitTime < 4 && delta.length() < 0.3
-          ? towardEye.subVectors(eye, mesh.position)
-          : delta;
-      if (face.lengthSq() > 0.000001) {
+      const speed = turtle
+        ? 1.12
+        : key === "horse"
+          ? 0.62
+          : key === "lion"
+            ? 1.08
+            : 2.42;
+      ahead
+        .copy(delta)
+        .setY(0)
+        .clampLength(0, turtle ? 1.45 : 1.1)
+        .add(local);
+      goal.y = Math.max(
+        goal.y,
+        clearance(ahead, radius, pad),
+        clearance(local, radius, pad),
+      );
+      if (mesh.position.distanceTo(eye) < (turtle ? 1.8 : 1.1))
+        goal.y = Math.max(clearance(local, radius, pad), 1.3);
+      delta.subVectors(goal, mesh.position);
+      const greet =
+        visitor === mesh && t - visitTime < 4 && delta.length() < 0.35;
+      const face = greet ? towardEye.subVectors(eye, mesh.position) : delta;
+      let alignment = 1;
+      if (
+        face.x ** 2 + face.z ** 2 > 0.001 &&
+        (key !== "horse" || (visitor === mesh && t - visitTime < 4))
+      ) {
         const diff = -Math.atan2(face.z, face.x) - mesh.rotation.y;
-        mesh.rotation.y +=
-          Math.atan2(sin(diff), cos(diff)) * Math.min(1, dt * 4);
+        const angle = Math.atan2(sin(diff), cos(diff));
+        mesh.rotation.y += angle * (1 - Math.exp(-dt * (turtle ? 2.3 : 5)));
+        alignment = Math.max(0.12, cos(angle));
       }
-      mesh.position.addScaledVector(
-        delta,
-        Math.min(1, dt * 2.8, (dt * 2.1) / (delta.length() || 1)),
-      );
-      if (mesh.position.distanceTo(eye) < (i ? 1.14 : 1.75)) {
-        mesh.position.y = T.MathUtils.damp(mesh.position.y, 1.05, 6, dt);
+      delta.multiplyScalar(2.3).clampLength(0, speed);
+      delta.x *= alignment;
+      delta.z *= alignment;
+      velocity.lerp(delta, 1 - Math.exp(-dt * (turtle ? 3 : 6)));
+      step.copy(velocity).multiplyScalar(dt);
+      step.y = Math.min(step.y, 2.85 - local.y);
+      // Sweep the whole body through the step. On contact, glide upward
+      // without advancing through the obstacle or teleporting onto it.
+      const allowed = physics?.sweep(local, step, key) ?? 1;
+      mesh.position.addScaledVector(step, allowed);
+      if (allowed < 1) {
+        local.addScaledVector(step, allowed);
+        step.set(0, Math.min(dt * 0.82, 2.85 - local.y), 0);
+        mesh.position.addScaledVector(step, physics.sweep(local, step, key));
+        velocity.y = Math.max(velocity.y, 0.45);
       }
-      mesh.position.y = Math.max(
-        mesh.position.y,
-        clearance(mesh.position, pad),
-      );
       if (key === "horse") {
         mesh.rotation.z = 0.09 * sin(t * 1.62);
         if (visitor !== mesh || t - visitTime > 4)
-          mesh.rotation.y = 0.46 * sin(t * 0.5);
+          mesh.rotation.y = T.MathUtils.damp(
+            mesh.rotation.y,
+            0.46 * sin(t * 0.5),
+            5,
+            dt,
+          );
       }
     });
     for (let i = 0; i < 72; i++) {

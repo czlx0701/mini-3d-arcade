@@ -90,6 +90,8 @@ test("schools stay grouped without locking all fish to the same path", () => {
 test("marine models embed license, geometry and texture resources for offline play", () => {
   const names = [
     ...schools.map(([key]) => key),
+    "bluecrab",
+    "prawn",
     "branch",
     "elkhorn",
     "pipe",
@@ -109,5 +111,65 @@ test("marine models embed license, geometry and texture resources for offline pl
         (image) => !image.uri && gltf.bufferViews[image.bufferView],
       ),
     );
+  }
+});
+
+test("Rapier 3D sweeps stop at reefs, clear overhead and follow recycled patches", async () => {
+  const { createReefPhysics } = await import("../games/regis/reef-motion.js");
+  const physics = await createReefPhysics();
+  const start = new Vector3(-3, 1, 0),
+    step = new Vector3(6, 0, 0);
+  physics.rebuild([{ x: 0, z: 0, radius: 1, top: 2 }]);
+  for (const [key] of schools) {
+    const allowed = physics.sweep(start, step, key);
+    assert.ok(allowed > 0 && allowed < 0.34, key);
+    const stop = start.clone().addScaledVector(step, allowed);
+    assert.equal(physics.blocked(stop, key), false);
+    assert.equal(physics.sweep(new Vector3(-3, 2.85, 0), step, key), 1);
+  }
+  assert.ok(
+    physics.sweep(start, step, "turtle") < physics.sweep(start, step, "clown"),
+  );
+  physics.rebuild([{ x: 0, z: 6, radius: 1, top: 2 }]);
+  assert.equal(physics.sweep(start, step, "turtle"), 1);
+});
+test("crabs and striped prawns stay on the sand and avoid reef bases", async () => {
+  const { seedBottom, walkBottom } =
+    await import("../games/regis/crustaceans.js");
+  const { Group } =
+    await import("../games/candy-tail-3d/vendor/three.module.min.js");
+  const keys = ["bluecrab", "rockcrab", "dungeness", "prawn"];
+  const pool = keys.flatMap((key) =>
+    Array.from({ length: 8 }, () => ({
+      key,
+      mesh: new Group(),
+      phase: { value: 0 },
+    })),
+  );
+  const rocks = [
+    { x: 2.8, z: -3, radius: 1 },
+    { x: -3, z: -6, radius: 1.25 },
+  ];
+  seedBottom(pool, rocks, 0, 0);
+  for (const key of keys)
+    assert.ok(
+      pool.some(
+        (a) =>
+          a.key === key &&
+          a.mesh.visible &&
+          Math.abs(a.x) < 1.4 &&
+          a.z < 0 &&
+          a.z > -6,
+      ),
+      key,
+    );
+  for (const a of pool.filter((a) => a.mesh.visible)) {
+    for (let t = 0; t < 15; t += 0.25) {
+      walkBottom(a, t, { x: 0, y: 0 }, () => 0, 0, 0);
+      const { x, y, z } = a.mesh.position;
+      assert.ok(y > 0 && y < 0.3);
+      for (const r of rocks)
+        assert.ok(Math.hypot(x - r.x, z - r.z) > r.radius + 0.37);
+    }
   }
 });

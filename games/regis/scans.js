@@ -71,7 +71,14 @@ export async function loadCorals(
       const mesh = new T.InstancedMesh(geo, material, 64);
       mesh.name = name;
       mesh.userData.height = size.y * scale;
-      mesh.castShadow = mesh.receiveShadow = true;
+      const vertices = geo.attributes.position;
+      let radius = 0.58;
+      for (let j = 0; j < vertices.count; j++)
+        radius = Math.max(
+          radius,
+          Math.hypot(vertices.getX(j), vertices.getZ(j)),
+        );
+      mesh.userData.radius = radius;
       mesh.frustumCulled = false;
       return mesh;
     }),

@@ -1,21 +1,33 @@
+import { buildCrab } from "./crustaceans.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // Models and redistribution credits in scans/marine-credits.txt.
 // Normalize each bind pose to unit length facing +X, except upright seahorses
 // and crabs (which face the swimmer and travel sideways).
 const species = {
-  turtle: ["海龟", Math.PI / 2, 1.75],
+  turtle: ["海龟", Math.PI / 2 + 0.35, 1.75],
   lion: ["狮子鱼", -Math.PI / 2, 1.05],
   clown: ["小丑鱼", Math.PI / 2, 0.51],
   horse: ["海马", 0, 0.76],
-  crab: ["螃蟹", 0, 0.82],
+  bluecrab: ["蓝蟹", 0, 0.91],
+  rockcrab: ["红岩蟹", 0, 0.83],
+  dungeness: ["珍宝蟹", 0, 0.94],
+  prawn: ["斑节虾", 0, 0.75],
   blue: ["粉蓝倒吊", Math.PI, 0.47],
   tang: ["黄吊鱼", 0, 0.44],
   copper: ["铜带蝴蝶鱼", Math.PI, 0.68],
   lined: ["蓝线蝴蝶鱼", 0, 0.58],
 };
+// Padded envelope of the animated model, including outstretched fins.
+const hulls = { turtle: [1.01, 0.51], lion: [0.61, 0.53], horse: [0.27, 0.42] };
+const fishHull = [0.46, 0.36];
+export function swimHull(key) {
+  return hulls[key] ?? fishHull;
+}
 const cache = new Map();
 async function load(key) {
+  if (key === "rockcrab" || key === "dungeness")
+    return [buildCrab(key === "rockcrab")];
   const { GLTFLoader } =
     await import("../animal-push/vendor/examples/jsm/loaders/GLTFLoader.js");
   const { scene } = await new GLTFLoader().loadAsync(
@@ -30,6 +42,7 @@ async function load(key) {
   for (const m of meshes) {
     const geo = m.geometry;
     geo.applyMatrix4(m.matrixWorld).rotateY(species[key][1]);
+    if (key === "bluecrab") geo.rotateX(-Math.PI / 2);
     geo.computeBoundingBox();
     bounds.union(geo.boundingBox);
   }
@@ -45,16 +58,29 @@ async function load(key) {
 }
 
 const motion = {
-  turtle:
-    "transformed.y+=smoothstep(.14,.43,abs(position.z))*.18*sin(phase*3.1-position.x*3.);",
+  turtle: `// Rotate only the low, outboard foreflippers at their shoulders.
+    float side=sign(position.z);
+    float span=abs(position.z)-.186;
+    float influence=smoothstep(.008,.065,span)*smoothstep(-.13,.055,position.x)*(1.-smoothstep(-.025,.014,position.y));
+    float angle=influence*(.29+.26*sin(phase*2.35));
+    vec2 arm=vec2(span,position.y+.073);
+    vec2 stroke=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*arm;
+    transformed.zy=vec2(side*(.186+stroke.x),stroke.y-.073);`,
+  prawn:
+    "transformed.y+=.033*sin(phase*4.+position.x*6.)*smoothstep(.08,.48,-position.x);",
   horse:
     "transformed.x+=.045*sin(phase*2.8+position.y*6.)*smoothstep(.0,.45,-position.y);",
-  crab: "transformed.y+=.046*max(0.,sin(phase*10.+position.z*48.+sign(position.x)*3.14))*smoothstep(.15,.39,abs(position.x));",
+  crab: "transformed.y+=.026*max(0.,sin(phase*8.+position.z*48.+sign(position.x)*1.57))*smoothstep(.26,.43,abs(position.x));",
   lion: "transformed.z+=.062*sin(phase*3.7+position.x*8.)*smoothstep(.0,.45,-position.x);transformed.y+=.06*sin(phase*2.7+position.z*4.)*smoothstep(.1,.4,abs(position.z));",
   fish: "transformed.z+=.15*sin(phase*8.4+position.x*7.)*smoothstep(.22,.98,.5-position.x);",
 };
 function skin(mat, key, phase) {
-  const style = motion[key] ? key : "fish";
+  const style =
+    key.endsWith("crab") || key === "dungeness"
+      ? "crab"
+      : motion[key]
+        ? key
+        : "fish";
   mat.customProgramCacheKey = () => style;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.phase = phase;
@@ -87,11 +113,18 @@ export async function populate(mesh, key, phase, size = 1) {
   mesh.name = species[key][0];
   for (const p of parts) {
     const mat = p.material.clone();
+    if (key === "bluecrab") mat.color.setRGB(0.75, 1.16, 1.75);
+    if (key === "prawn") mat.color.setRGB(1.65, 1.3, 1);
     if (key === "horse") mat.color.setRGB(2.2, 1.75, 1.15);
     if (key === "turtle") mat.color.setRGB(1.38, 1.49, 1.39);
     skin(mat, key, phase);
     const body = new T.Mesh(p.geometry, mat);
     body.scale.setScalar(species[key][2] * size);
+    if (!p.geometry.boundingBox) p.geometry.computeBoundingBox();
+    mesh.userData.bottom = Math.max(
+      mesh.userData.bottom || 0,
+      -p.geometry.boundingBox.min.y * body.scale.y,
+    );
     mesh.add(body);
   }
 }
@@ -100,7 +133,7 @@ export const schools = [
   ["turtle", 1],
   ["lion", 1],
   ["horse", 1],
-  ["crab", 4],
+
   ["clown", 2],
   ["blue", 8],
   ["tang", 6],
@@ -111,9 +144,9 @@ export function schoolGoal(goal, key, index, t) {
   const { sin, cos } = Math;
   if (key === "turtle")
     return goal.set(
-      4.1 * sin(t * 0.27),
-      1.94 + 0.26 * cos(t * 1.24),
-      -5.9 + 1.4 * cos(t * 0.27),
+      4.1 * sin(t * 0.21),
+      2.16 + 0.065 * cos(t * 0.84),
+      -5.9 + 1.8 * cos(t * 0.21),
     );
   if (key === "lion")
     return goal.set(
@@ -127,8 +160,7 @@ export function schoolGoal(goal, key, index, t) {
       1.51 + 0.19 * sin(1.73 * t),
       -2.87 + 0.32 * cos(0.6 * t),
     );
-  if (key === "crab")
-    return goal.set(0.83 * sin(t * 0.81), 0.15, -2.56 + 0.26 * cos(0.53 * t));
+
   if (key === "clown")
     return goal.set(
       -2.45 + 0.94 * sin(t + index * 0.63),

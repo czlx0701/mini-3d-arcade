@@ -1967,7 +1967,7 @@ function startDive() {
   if (!boating) journey.reset();
   $("#distance").hidden = false;
   rowButton.hidden = true;
-  reef ??= createReef(refracted, sunlight, journey, renderer);
+  reef ??= createReef(refracted, sunlight, journey);
   reef.reset();
   diving = true;
   setCabin(true);

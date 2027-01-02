@@ -1,0 +1,13 @@
+Marine models via Objaverse. Modified for realtime use: simplified geometry, texture conversion, materials, orientation and procedural animation.
+
+bluecrab.glb
+Cangrejo azul (Callinectes sapidus)
+Museo [UV] Historia Natural (https://sketchfab.com/MUVHN)
+https://sketchfab.com/3d-models/cangrejo-azul-callinectes-sapidus-fb448aab581f4c1382ab7fa840ded199
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+prawn.glb
+Tiger Prawns_ANIL
+aniljaco (https://sketchfab.com/aniljaco)
+https://sketchfab.com/3d-models/tiger-prawns-anil-9ea34d3bfbf24b13aa8a37115b1e6551
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
