@@ -20,6 +20,7 @@ float recess(vec2 uv, vec2 shift, float center) {
   return edge*smoothstep(0.012,0.16,a+b);
 }
 void mainImage(const in vec4 color,const in vec2 uv,const in float depth,out vec4 result) {
+  if(contactStrength==0.){result=color;return;}
   float z=getViewZ(depth);
   vec2 d=texelSize*clamp(resolution.y*0.11/max(1.0,-z),1.0,10.0);
   float shade=recess(uv,vec2(d.x,0.),z)+recess(uv,vec2(0.,d.y),z)
@@ -46,7 +47,9 @@ export function createEffects(renderer, scene, camera) {
   composer.addPass(new EffectPass(camera, shadows, glow, new FXAAEffect()));
   composer.selectScene = (world, underwater) => {
     composer.setMainScene(world);
-    strength.value = underwater ? 0.092 : 0.075;
+    // On receding sand, depth curvature/quantization produces false lines
+    // even on a continuous surface. The reef uses world-space bedContacts.
+    strength.value = underwater ? 0 : 0.075;
     glow.luminanceMaterial.threshold = underwater ? 0.95 : 0.86;
     glow.luminanceMaterial.smoothing = underwater ? 0.045 : 0.13;
     glow.intensity = underwater ? 0.105 : 0.16;

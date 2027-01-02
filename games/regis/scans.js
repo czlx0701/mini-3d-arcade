@@ -2,27 +2,57 @@ import { immerse } from "./submerged.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // CC BY scans and Poly Haven CC0 maps. See scans/credits.txt.
-export async function loadCorals(
-  uniforms,
-  names = [
-    "elkhorn",
-    "branch",
-    "pipe",
-    "thicket",
-    "feather",
-    "leaf",
-    "lettuce",
-  ],
-) {
-  const { GLTFLoader } =
-    await import("../animal-push/vendor/examples/jsm/loaders/GLTFLoader.js");
-  const loader = new GLTFLoader();
-  return Promise.all(
-    names.map(async (name) => {
-      const { scene } = await loader.loadAsync(
-        new URL("./scans/" + name + ".glb", import.meta.url).href,
+const species = [
+  "elkhorn",
+  "branch",
+  "pipe",
+  "thicket",
+  "feather",
+  "leaf",
+  "lettuce",
+];
+const scans = new Map();
+let loader,
+  gravel,
+  consuming = false;
+function sourceFor(name) {
+  if (!scans.has(name)) {
+    loader ??=
+      import("../animal-push/vendor/examples/jsm/loaders/GLTFLoader.js").then(
+        (m) => new m.GLTFLoader(),
       );
-      const source = scene.children[0];
+    scans.set(
+      name,
+      loader
+        .then((l) =>
+          l.loadAsync(
+            new URL("./scans/" + name + ".glb", import.meta.url).href,
+          ),
+        )
+        .then((g) => g.scene.children[0])
+        .catch((err) => {
+          scans.delete(name);
+          throw err;
+        }),
+    );
+  }
+  return scans.get(name);
+}
+// Warm only the reef when approaching the beach. Share the decoded
+// resources with the first dive and avoid concurrent large scan decodes.
+export async function warmReef() {
+  await Promise.all([gravelMaps(), ...species.slice(0, 3).map(sourceFor)]);
+  for (const name of species.slice(3)) {
+    if (consuming) return;
+    await sourceFor(name);
+  }
+}
+export async function loadCorals(uniforms, names = species, onReady) {
+  consuming = true;
+  return Promise.all(
+    names.map(async (name, index) => {
+      const source = await sourceFor(name);
+      scans.delete(name);
       const geo = source.geometry;
       geo.applyMatrix4(source.matrix);
       // The thin-leaf colony was scanned on a sloping reef.
@@ -66,14 +96,17 @@ export async function loadCorals(
         );
       mesh.userData.radius = radius;
       mesh.frustumCulled = false;
+      mesh.count = 0;
+      onReady?.(mesh, index, names.length);
       return mesh;
     }),
   );
 }
 
-export async function loadGravel(bottom) {
+function gravelMaps() {
+  if (gravel) return gravel;
   const loader = new T.TextureLoader();
-  const maps = await Promise.all(
+  return (gravel = Promise.all(
     ["diff", "nor_gl", "arm", "sand"].map(async (name) => {
       const map = await loader.loadAsync(
         new URL("./scans/" + name + ".webp", import.meta.url).href,
@@ -83,7 +116,13 @@ export async function loadGravel(bottom) {
       map.anisotropy = 4;
       return map;
     }),
-  );
+  ).catch((err) => {
+    gravel = null;
+    throw err;
+  }));
+}
+export async function loadGravel(bottom) {
+  const maps = await gravelMaps();
   maps[3].colorSpace = maps[0].colorSpace = T.SRGBColorSpace;
   Object.assign(bottom, {
     map: maps[0],

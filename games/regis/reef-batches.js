@@ -32,7 +32,16 @@ export function reefBatches() {
       let count = 0,
         changed = false;
       for (const row of rows) {
-        if (!frustum.intersectsSphere(row.bounds)) continue;
+        // The water shader reaches uniform haze at 15 horizontal metres.
+        // Reject only whole colonies beyond it; keep their collision shapes.
+        const { center, radius } = row.bounds;
+        const dx = center.x + patch.position.x - camera.position.x;
+        const dz = center.z + patch.position.z - camera.position.z;
+        if (
+          dx * dx + dz * dz > (15 + radius) ** 2 ||
+          !frustum.intersectsSphere(row.bounds)
+        )
+          continue;
         if (previous[count] !== row) {
           changed = true;
           previous[count] = row;

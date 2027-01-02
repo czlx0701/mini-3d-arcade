@@ -1284,6 +1284,7 @@ $("#sound").onclick = () => {
     muted ? "M16 9l6 6m0-6l-6 6" : "M16 8q4 4 0 8m3-11q7 7 0 14",
   );
   beep();
+  adjustSeaSound();
 };
 import { createStick } from "./input.js";
 const zone = $("#stick"),
@@ -1458,6 +1459,7 @@ const chart = atlas({
 $("#map").onclick = () => {
   stick.reset();
   chart.open();
+  adjustSeaSound();
 };
 function walk(dest, then = null) {
   if (ride || service) return;
@@ -1930,13 +1932,70 @@ function ensureBoat() {
   });
   return boat;
 }
+let warming = false;
+function warmLagoon() {
+  if (reef || warming) return;
+  warming = true;
+  import("./scans.js")
+    .then((m) => m.warmReef())
+    .catch((e) => {
+      warming = false;
+      console.warn(e);
+    });
+}
+// Reuse the existing sound switch and audio context. Only keep a short
+// filtered surf loop while in water, and stop on background or map exit.
+let wash, seaLoop;
+function adjustSeaSound() {
+  const on = audio && diving && !muted && !document.hidden && !chart.active;
+  if (!on && wash) {
+    wash.gain.gain.setTargetAtTime(0, audio.currentTime, 0.045);
+    wash.source.stop(audio.currentTime + 0.22);
+    wash = null;
+  }
+  if (!on || wash) return;
+  if (!seaLoop) {
+    seaLoop = audio.createBuffer(1, 2 * audio.sampleRate, audio.sampleRate);
+    const samples = seaLoop.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  const source = audio.createBufferSource(),
+    filter = audio.createBiquadFilter(),
+    gain = audio.createGain();
+  filter.type = "lowpass";
+  filter.frequency.value = 420;
+  source.buffer = seaLoop;
+  source.loop = true;
+  gain.gain.value = 0;
+  gain.gain.setTargetAtTime(0.09, audio.currentTime, 0.13);
+  source.connect(filter).connect(gain).connect(audio.destination);
+  source.start();
+  wash = { source, gain };
+}
+document.addEventListener("visibilitychange", adjustSeaSound);
+function waterline(enter) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const sheet = document.createElement("div");
+  sheet.className = "waterline";
+  document.body.appendChild(sheet);
+  const a = sheet.animate(
+    [
+      { opacity: 0.6, transform: "translateY(0)" },
+      { opacity: 0, transform: "translateY(" + (enter ? -55 : 55) + "vh)" },
+    ],
+    { duration: 360, easing: "ease-out" },
+  );
+  a.onfinish = a.oncancel = () => sheet.remove();
+}
 function boardBoat() {
+  warmLagoon();
   stop();
   stick.reset();
   ensureBoat();
   boat.stop(!boating);
   boating = true;
   diving = false;
+  adjustSeaSound();
   setCabin(true);
   lookPitch = desiredPitch = 0;
   setBoatView();
@@ -1952,6 +2011,7 @@ function boardBoat() {
 }
 function leaveOcean() {
   diving = boating = firstBoat = false;
+  adjustSeaSound();
   $("#distance").hidden = true;
   stick.reset();
   setCabin(false);
@@ -1985,9 +2045,12 @@ function startDive() {
   act.setAttribute("aria-label", "浮出水面");
   composer?.selectScene(reef.scene, true);
   document.body.classList.add("diving");
+  waterline(true);
   beep(385);
+  adjustSeaSound();
 }
 function endDive() {
+  waterline(false);
   document.body.classList.remove("diving");
   if (boating || Math.hypot(journey.p.x, journey.p.z) > 9) boardBoat();
   else leaveOcean();
@@ -2447,6 +2510,7 @@ function controls() {
   active = id;
   act.hidden =
     !!service || ride === "slide" || (!ride && (id < 0 || !!arrival));
+  if (pos.z < -12 && !ride) warmLagoon();
   diveButton.hidden = !!ride || !!service || !!arrival || pos.z >= -16;
   rowButton.hidden = diveButton.hidden;
   boost.hidden = ride !== "kart";
@@ -2492,11 +2556,13 @@ function update(dt) {
     lookYaw = T.MathUtils.damp(lookYaw, desiredYaw, 17, dt);
     lookPitch = T.MathUtils.damp(lookPitch, desiredPitch, 17, dt);
     const input = stick.direction(!diving && firstBoat ? 0 : lookYaw);
-    if (diving) reef.swim(cam, dt, input, lookYaw, lookPitch);
-    else boat.update(cam, dt, input, lookYaw, lookPitch, firstBoat);
+    if (diving) {
+      if (!wash && !muted && audio) adjustSeaSound();
+      reef.swim(cam, dt, input, lookYaw, lookPitch);
+    } else boat.update(cam, dt, input, lookYaw, lookPitch, firstBoat);
     const range = Math.round(Math.hypot(journey.p.x, journey.p.z));
     const label =
-      (diving ? "水深 " + Math.round(reef.depth) + " m · " : "") +
+      (diving ? "海床深 " + Math.round(reef.depth) + " m · " : "") +
       "距起点 " +
       range +
       " m";

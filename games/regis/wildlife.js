@@ -308,11 +308,48 @@ export function schoolGoal(goal, key, index, t) {
   const phase =
     t * [0.42, -0.36, 0.29, -0.27][group] + group * 1.64 - index * 0.133;
   const row = (index % 3) - 1;
+  const drift = sin(0.71 * t + index * 2.39);
   return goal.set(
-    [5.1, 4.7, 3.7, 4.1][group] * sin(phase) + row * 0.32,
+    [5.1, 4.7, 3.7, 4.1][group] * sin(phase) + row * 0.33 + 0.31 * drift,
     [2.21, 1.62, 1.88, 1.55][group] +
       0.18 * sin(phase * 3 + index) +
-      row * 0.13,
-    [-6.9, -5.55, 1.8, 4.7][group] + 2.25 * cos(phase) + row * 0.37,
+      row * 0.17 +
+      0.08 * drift,
+    [-6.9, -5.55, 4.1, 5.6][group] +
+      2.25 * cos(phase) +
+      row * 0.54 +
+      0.38 * cos(0.57 * t + index * 3.1),
   );
+}
+
+// Soft velocity corrections before the existing Rapier sweep. Use the
+// previous frame for all neighbours so iteration order cannot bias a school.
+export function steerShoal(fish, shoal, eye, velocity, invited) {
+  const p = fish.previous;
+  let x = 0,
+    z = 0;
+  for (const other of shoal) {
+    if (other === fish) continue;
+    const dx = p.x - other.previous.x,
+      dz = p.z - other.previous.z;
+    const d2 = dx * dx + dz * dz + (p.y - other.previous.y) ** 2;
+    const gap = fish.space + other.space;
+    if (d2 >= gap * gap || d2 < 1e-8) continue;
+    const repel = ((1 - d2 / (gap * gap)) * 2.1) / Math.sqrt(d2);
+    x += dx * repel;
+    z += dz * repel;
+  }
+  const dx = p.x - eye.x,
+    dz = p.z - eye.z;
+  const clearance = 1.85 + fish.space;
+  const d2 = dx * dx + dz * dz + (p.y - eye.y) ** 2;
+  if (!invited && d2 < clearance * clearance) {
+    const repel =
+      ((1 - d2 / (clearance * clearance)) * 3.2) / Math.sqrt(0.01 + d2);
+    x += dx * repel;
+    z += dz * repel;
+    velocity.y -= 0.7 * (1 - d2 / (clearance * clearance));
+  }
+  velocity.x += x;
+  velocity.z += z;
 }

@@ -8,7 +8,7 @@ export const optics = `
 uniform sampler2D tiles;
 uniform vec3 sunlight, sunRay, waterColor;
 uniform vec2 tide;
-uniform float clock, haze;
+uniform float clock;
 const float level=${waterLevel};
 vec2 waterUV(vec2 world) { return (world+tide)/${wavePeriod}.0; }
 vec2 swell(vec2 q) {
@@ -23,12 +23,14 @@ float focusLight(vec2 q) {
   float cb=texture2D(tiles,b+.018*ca.y).r;
   return ca.x*(.62+.76*cb)+.54*cb;
 }
-// One view path: absorption removes red faster, scattering replaces
-// radiance with the local water colour. No second Three fog pass.
-vec3 throughWater(vec3 c,float d){
-  float mist=haze*d;
-  vec3 trans=exp(-vec3(.061,.019,.009)*d-mist*mist);
-  return c*trans+waterColor*(1.-exp(-mist*mist-.026*d));
+// Beer-Lambert over the actual eye segment. The source of scattered
+// light is brighter near the surface, sampled at the segment midpoint.
+vec3 throughWater(vec3 c,float d,float depth){
+  float eyeDepth=max(0.,level-cameraPosition.y);
+  vec3 trans=exp(-d*vec3(.102,.043,.028));
+  float middle=.5*(depth+eyeDepth);
+  vec3 scatter=waterColor*exp(-vec3(.094,.046,.026)*middle);
+  return c*trans+scatter*(1.-trans);
 }
 `;
 // Apply the same shoulder in linear light before both LDR render paths.
@@ -95,32 +97,27 @@ export function immerse(material, uniforms, kind = "coral") {
     `
         : ""
     }
-    float contrast=lit*exp(-.13*sunPath)*(1.-smoothstep(5.,14.,viewPath));
-    float caustic=1.+contrast*(1.37*focusLight(focusUV)-.34);
-    // Below the sunlit reef both skylight and the direct beam lose energy.
-    float below=max(0.,level-submergedPoint.y-5.);
-    vec3 deepLight=exp(-vec3(.31,.18,.092)*below);
-    reflectedLight.indirectDiffuse*=deepLight;
-    reflectedLight.indirectSpecular*=deepLight;
-    vec3 direct=deepLight*exp(-vec3(.093,.032,.016)*sunPath)*caustic;
-    reflectedLight.directDiffuse*=direct;
-    reflectedLight.directSpecular*=direct;
-    reflectedLight.indirectDiffuse*=${kind === "sand" ? "1." : "mix(.54,1.,smoothstep(-.05,.48,submergedPoint.y))"};
+    float depthM=max(0.,level-submergedPoint.y);
+    float contrast=lit*exp(-.082*sunPath)*(1.-smoothstep(10.,27.,viewPath));
+    float caustic=1.+contrast*(2.03*focusLight(focusUV)-.49);
+    // Each lighting component travels one incident path, then one eye path.
+    vec3 skyLight=exp(-vec3(.096,.044,.032)*depthM);
+    vec3 beam=exp(-vec3(.107,.038,.022)*sunPath)*caustic;
+    reflectedLight.indirectDiffuse*=skyLight;
+    reflectedLight.indirectSpecular*=skyLight;
+    reflectedLight.directDiffuse*=beam;
+    reflectedLight.directSpecular*=beam;
     `,
         )
         .replace(
           "#include <opaque_fragment>",
           `
-      outgoingLight*= ${kind === "sand" ? "vec3(2.10,2.22,2.34)" : kind === "coral" ? "vec3(1.95,1.69,1.55)" : "vec3(1.54,1.38,1.24)"};
-      outgoingLight=mix(lagoonTone(throughWater(outgoingLight,viewPath)),waterColor,smoothstep(11.,19.,viewPath));
-      // Deep downward sightlines scatter very little skylight. At the
-      // horizontal visibility limit fade back to the same open-water haze.
-      float down=clamp((cameraPosition.y-submergedPoint.y)/max(.01,viewPath),0.,1.);
-      // Beyond visibility use the same optical depth along the ray for all
-      // surfaces, so a distant rock cannot silhouette against the seafloor.
-      float column=mix(below, max(0.,down*20.-4.),smoothstep(10.,19.,viewPath));
-      float abyss=smoothstep(.16,.88,down)*smoothstep(0.,15.,column);
-      outgoingLight*=mix(vec3(1.),vec3(.012,.026,.071),abyss);
+      outgoingLight*= ${kind === "sand" ? "vec3(2.33,2.39,2.4)" : kind === "coral" ? "vec3(1.95,1.69,1.55)" : "vec3(1.54,1.38,1.24)"};
+      outgoingLight=lagoonTone(throughWater(outgoingLight,viewPath,depthM));
+      // Only the sliding geometry boundary needs a fade. A downward
+      // sightline can exceed the patch radius without crossing that edge.
+      float rangeXZ=length(cameraPosition.xz-submergedPoint.xz);
+      outgoingLight=mix(outgoingLight,waterColor,smoothstep(${kind === "sand" ? "19.,34." : "10.,15."},rangeXZ));
       // Reserve the top of the LDR bloom range for surface glints.
       outgoingLight*=.94/max(.94,max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)));
       #include <opaque_fragment>`,
@@ -142,16 +139,21 @@ void main(){
  vec2 q=waterUV(world.xz);
  vec2 baseWave=swell(q);
  vec2 ripples=texture2D(tiles,q*5.+clock*.017+.042*baseWave).gb-.5;
- vec2 n=.046*baseWave+.047*swell(q*3.+.021*ripples)+.078*ripples;
- n+=(1.-smoothstep(1.,4.,d))*(.033*swell(q*12.+.025*ripples)+.019*swell(q*29.+.036*baseWave));
- n+=.083*(texture2D(tiles,q*6.+clock*.015).gb-texture2D(tiles,q.yx*8.-clock*.019).bg);
+ vec2 n=.041*baseWave+.031*swell(q*3.+.011*ripples)+.038*ripples;
+ n+=(1.-smoothstep(1.,4.,d))*(.028*swell(q*13.+.014*ripples)+.017*swell(q*27.+.009*baseWave));
+ n+=.052*(texture2D(tiles,q*6.+clock*.015).gb-texture2D(tiles,q.yx*8.-clock*.019).bg);
  vec3 N=normalize(vec3(n.x,-1.,n.y));
  float cosine=max(0.,-dot(ray,N));
  float k=1.-(1.-cosine*cosine)/(.75*.75);
  float edge=clamp(fwidth(k),.012,.09);
  float window=smoothstep(-edge,edge,k);
  vec3 air=refract(ray,N,1./.75);
- float fres=.0204+.9796*pow(1.-sqrt(max(0.,k)),5.);
+ // Unpolarised water-to-air Fresnel. Approach total reflection
+ // continuously at the critical angle, including a pixel footprint.
+ float ct=sqrt(max(0.,k));
+ vec2 reflectedAmp=(vec2(cosine,.75*cosine)-vec2(.75*ct,ct))
+   /max(vec2(.001),vec2(cosine,.75*cosine)+vec2(.75*ct,ct));
+ float fres=.5*dot(reflectedAmp,reflectedAmp);
  float alignment=max(dot(air,sunlight),0.);
  vec2 crest=2.*ripples;
  vec3 sky=mix(vec3(.75,.94,.98),vec3(.135,.56,.94),max(air.y,0.));
@@ -159,8 +161,8 @@ void main(){
  sky+=vec3(1.,.96,.8)*(.20*pow(alignment,12.)+.54*pow(alignment,86.)+6.*pow(alignment,850.));
  vec3 mirror=reflect(ray,N);
  float glint=focusLight(q+mirror.xz*.105);
- vec3 reflected=mix(waterColor,vec3(.038,.53,.56),clamp(-mirror.y,0.,1.))*(.82+.27*glint+.78*n.y+.14*crest.x);
+ vec3 reflected=mix(waterColor,vec3(.038,.53,.56),clamp(-mirror.y,0.,1.))*(.84+.21*glint+.6*n.y+.09*crest.x);
  vec3 col=mix(reflected,sky,window*(1.-fres));
- gl_FragColor=vec4(mix(lagoonTone(throughWater(col,d)),waterColor,smoothstep(11.,19.,d)),1.);
+ gl_FragColor=vec4(mix(lagoonTone(throughWater(col,d,0.)),waterColor,smoothstep(11.,19.,d)),1.);
  #include <colorspace_fragment>
 }`;

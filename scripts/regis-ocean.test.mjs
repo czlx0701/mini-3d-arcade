@@ -520,3 +520,72 @@ test("offshore schools and solitary shark patrol independently, with no shallow 
   patrol.reset();
   assert.ok(patrol.lanes.every((l) => !l.active));
 });
+
+import { createSwimMotion } from "../games/regis/swim-motion.js";
+import { steerShoal } from "../games/regis/wildlife.js";
+test("surface stick eases in, glides to a stop, and resets at different frame rates", () => {
+  for (const fps of [30, 60, 120]) {
+    const motion = createSwimMotion();
+    let x = 0,
+      z = 0;
+    const journey = {
+      move(dx, dz) {
+        x += dx;
+        z += dz;
+      },
+    };
+    const advance = (n, input) => {
+      for (let i = 0; i < n; i++) motion.advance(input, 1 / fps, journey);
+    };
+    advance(fps, { x: 0.5, z: 0 });
+    assert.ok(x > 0.7 && x < 1 && z === 0);
+    motion.reset();
+    advance(5 * fps, { x: 0, z: -1 });
+    assert.ok(-z > 14 && -z < 15);
+    const end = z;
+    advance(fps, null);
+    assert.ok(end - z > 0.18 && end - z < 0.28);
+    const rest = z;
+    advance(fps, null);
+    assert.equal(z, rest);
+    advance(3, { x: 0, z: -1 });
+    const atExit = z;
+    motion.reset();
+    advance(fps, null);
+    assert.equal(z, atExit);
+  }
+});
+test("neighbour separation is symmetric and a tapped fish may approach the swimmer", () => {
+  const pair = [-0.15, 0.15].map((x) => ({
+    previous: new Vector3(x, 2, -1),
+    space: 0.4,
+  }));
+  const eye = new Vector3(0, 2, 0);
+  const [a, b] = pair.map((f) => {
+    const target = new Vector3();
+    steerShoal(f, pair, eye, target, true);
+    return target;
+  });
+  assert.ok(a.x < 0 && b.x > 0 && a.x === -b.x);
+  assert.equal(a.z, 0);
+  const target = new Vector3();
+  steerShoal(pair[0], pair, eye, target, false);
+  assert.ok(target.z < 0 && target.y < 0);
+});
+test("water uses an independent eye path without a fixed 19 m seabed cutoff", async () => {
+  const { immerse } = await import("../games/regis/submerged.js");
+  const T = await import("../games/candy-tail-3d/vendor/three.module.min.js");
+  const mat = new T.MeshStandardMaterial();
+  immerse(mat, {}, "sand");
+  const shader = { ...T.ShaderLib.standard, uniforms: {} };
+  mat.onBeforeCompile(shader);
+  assert.match(
+    shader.fragmentShader,
+    /throughWater\(outgoingLight,viewPath,depthM\)/,
+  );
+  assert.match(shader.fragmentShader, /level-cameraPosition.y/);
+  assert.doesNotMatch(
+    shader.fragmentShader,
+    /abyss|smoothstep\(11\.,19\.,viewPath\)/,
+  );
+});
