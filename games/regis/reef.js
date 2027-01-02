@@ -1,4 +1,12 @@
-import { immerse } from "./submerged.js";
+import { seaGrass, plankton } from "./reef-life.js";
+import { reefBatches, bedContacts } from "./reef-batches.js";
+import {
+  immerse,
+  waterLevel,
+  wavePeriod,
+  surfaceFragment,
+  optics,
+} from "./submerged.js";
 import { seedBottom, walkBottom } from "./crustaceans.js";
 import { populate, schools, schoolGoal, swimHull } from "./wildlife.js";
 import { reefPatch, biome, cell } from "./ocean.mjs";
@@ -8,17 +16,20 @@ import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 // the entry point so leaving the reef cannot strand a swimmer behind props.
 export function createReef(tiles, sunlight, journey) {
   const scene = new T.Scene();
-  scene.background = new T.Color(0x086b9c);
-  scene.fog = new T.FogExp2(0x086b9c, 0.092);
-  const light = new T.DirectionalLight(0xfff5c9, 2.25);
+  scene.background = new T.Color(0x087ea2);
+  scene.fog = new T.FogExp2(0x087ea2, 0.092);
+  const light = new T.DirectionalLight(0xfff6df, 2.65);
   light.position.copy(sunlight).multiplyScalar(0.75);
   light.position.y = Math.sqrt(
     1 - light.position.x ** 2 - light.position.z ** 2,
   );
-  scene.add(light, new T.HemisphereLight(0xb6ecff, 0x87b6ac, 1.78));
+  scene.add(light, new T.HemisphereLight(0xcaf5ff, 0xaccfc0, 2.14));
   const clock = { value: 0 },
     uniforms = {
       clock,
+      sunRay: { value: light.position },
+      waterColor: { value: scene.background },
+      haze: { value: 0.085 },
       tiles: { value: tiles },
       sunlight: { value: sunlight },
     };
@@ -54,6 +65,7 @@ export function createReef(tiles, sunlight, journey) {
       : attr.getY(i + stride + 1) * (u + v - 1) + b * (1 - v) + c * (1 - u);
   }
   const shift = new T.Vector2();
+  const contacts = bedContacts();
   const sand = { value: null },
     tide = { value: new T.Vector2() };
   const seafloor = [0x377994, 0x85c6ba, 0xffdfaa, 0xffecbc].map(
@@ -63,16 +75,12 @@ export function createReef(tiles, sunlight, journey) {
   bottom.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, {
       sand,
+      occlusion: { value: contacts.map },
+      patchShift: { value: shift },
       tide,
     });
-    shader.vertexShader =
-      "varying vec2 sandPos;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nsandPos=(modelMatrix*vec4(position,1.)).xz;",
-      );
     shader.fragmentShader =
-      "varying vec2 sandPos; uniform vec2 tide; uniform sampler2D tiles,sand; uniform float clock;\n" +
+      "uniform sampler2D sand,occlusion;uniform vec2 patchShift;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `
@@ -81,14 +89,13 @@ export function createReef(tiles, sunlight, journey) {
      vec3 shore=texture2D(sand,vMapUv).rgb*diffuse;
      diffuseColor.rgb=mix(diffuseColor.rgb*1.38,shore*1.55,.76+.11*sin(vMapUv.x*2.9+sin(5.*vMapUv.y)));
    #endif
-   vec2 p=(sandPos+tide)*.084;
-   vec2 warp=.016*vec2(sin(21.*p.y+clock),cos(17.*p.x-.85*clock));
-   float sun=texture2D(tiles,p+warp+clock*.011).r+texture2D(tiles,p.yx-warp-clock*.014).r;
-
-   diffuseColor.rgb*=vec3(.89,1.27,1.34)*(.82+.53*sun*sun);
+   vec2 uvBed=(submergedPoint.xz-patchShift)/40.+.5;
+   float contact=texture2D(occlusion,uvBed).r;
+   diffuseColor.rgb*=1.-.67*contact;
 `,
       );
   };
+  immerse(bottom, uniforms, "sand");
   const floor = new T.Mesh(bed, bottom);
 
   scene.add(floor);
@@ -105,7 +112,7 @@ export function createReef(tiles, sunlight, journey) {
     verts.setXYZ(i, x * f, y * f, z * f);
   }
   base.computeVertexNormals();
-  const rock = new T.MeshStandardMaterial({ color: 0x90aba0, roughness: 0.98 });
+  const rock = new T.MeshStandardMaterial({ color: 0x90aba0, roughness: 0.89 });
   immerse(rock, uniforms);
   const foundations = new T.InstancedMesh(base, rock, 64 * 5);
   foundations.frustumCulled = false;
@@ -135,6 +142,7 @@ export function createReef(tiles, sunlight, journey) {
             map.repeat.set(2, 1);
             map.needsUpdate = true;
           }
+          rock.normalScale.setScalar(0.53);
           rock.needsUpdate = true;
         })
         .catch(console.warn);
@@ -160,22 +168,11 @@ export function createReef(tiles, sunlight, journey) {
       uniforms,
       vertexShader: `varying vec3 world;
    void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-      fragmentShader: `uniform sampler2D tiles;uniform vec3 sunlight;uniform float clock;varying vec3 world;
-   void main(){
-     vec3 ray=world-cameraPosition;float d=length(ray);ray=normalize(ray);
-     vec2 p=world.xz*.085;
-     vec2 n=texture2D(tiles,p+.012*clock).gb-texture2D(tiles,p.yx-.018*clock).gb;
-     float wave=texture2D(tiles,p+.05*n).r;
-     float window=smoothstep(.56,.82,ray.y+n.y*.27);
-     vec3 col=mix(vec3(.01,.32,.42),vec3(.49,.93,1.),window);
-     col+=wave*vec3(.23,.37,.38)+vec3(1.,.95,.8)*pow(max(0.,dot(ray,sunlight)),21.);
-     gl_FragColor=vec4(mix(col,vec3(.00243,.147,.332),smoothstep(3.,16.,d)),1.);
-     #include <colorspace_fragment>
-   }`,
+      fragmentShader: surfaceFragment,
     }),
   );
   ceiling.rotation.x = PI / 2;
-  ceiling.position.y = 3.45;
+  ceiling.position.y = waterLevel;
   scene.add(ceiling);
   // Eight-by-eight rolling window. A patch keeps its template while
   // onscreen; its slot is recycled only after it has passed into the fog.
@@ -316,7 +313,12 @@ export function createReef(tiles, sunlight, journey) {
   }
   const patchGroup = new T.Group(),
     layers = [];
-  scene.add(patchGroup);
+  const grass = seaGrass(uniforms);
+  patchGroup.add(grass);
+  scene.add(patchGroup, plankton(uniforms));
+  const scanBatches = reefBatches();
+  scene.onBeforeRender = (_renderer, _scene, camera) =>
+    scanBatches.select(camera, patchGroup);
   for (const [geo, list] of batches) {
     const m = new T.InstancedMesh(
       geo,
@@ -368,10 +370,12 @@ export function createReef(tiles, sunlight, journey) {
       b = Math.round(z / 5);
     patchGroup.position.set(a * 5 - x, 0, b * 5 - z);
     shift.set(patchGroup.position.x, patchGroup.position.z);
-    tide.value.set(x % (1 / 0.084), z % (1 / 0.084));
+    tide.value.set(x % wavePeriod, z % wavePeriod);
     // Whole periods keep the local seabed anchored through origin shifts.
     floor.position.set(-(x % 8), 0, -(z % 8));
     if (cx === a && cz === b) return;
+    grass.count = 0;
+    contacts.clear();
     crowns.length = 0;
     for (const m of shells) m.count = 0;
 
@@ -394,6 +398,21 @@ export function createReef(tiles, sunlight, journey) {
         dummy.rotation.set(0, rot, 0);
         dummy.updateMatrix();
         transforms[index].copy(dummy.matrix);
+        if (k > 0.46 && px * px + pz * pz < 13 * 13) {
+          const gx = px + 1.86 * k * cos(rot + 1.4),
+            gz = pz + 1.86 * k * sin(rot + 1.4);
+          if (Math.abs(gx + a * 5) > 1.55) {
+            dummy.position.set(
+              gx,
+              sandHeight(gx + a * 5, gz + b * 5) - 0.026,
+              gz,
+            );
+            dummy.scale.setScalar(0.8 + 0.48 * k);
+            dummy.updateMatrix();
+            grass.setMatrixAt(grass.count++, dummy.matrix);
+            contacts.stamp(gx, gz, 0.34);
+          }
+        }
 
         if (
           shells.length &&
@@ -410,6 +429,7 @@ export function createReef(tiles, sunlight, journey) {
           dummy.rotation.set(0, rot, 0);
           dummy.scale.setScalar(0.54 + 0.11 * cos(rot * 2));
           dummy.updateMatrix();
+          contacts.stamp(sx, sz, 0.43);
           shell.setMatrixAt(shell.count++, dummy.matrix);
         }
         if (scans && px * px + pz * pz < 18 * 18) {
@@ -468,19 +488,17 @@ export function createReef(tiles, sunlight, journey) {
             dummy.position.y = -0.07;
             dummy.scale.set(width * 0.48, lift + width * 0.13, width * 0.45);
             dummy.updateMatrix();
+            contacts.stamp(sx, sz, width * 0.71);
             foundations.setMatrixAt(foundations.count++, dummy.matrix);
           }
         }
       }
+    grass.instanceMatrix.needsUpdate = true;
     for (const m of shells) {
       m.instanceMatrix.needsUpdate = true;
       m.computeBoundingSphere();
     }
-    if (scans)
-      for (const m of [...scans, foundations]) {
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      }
+    if (scans) scanBatches.rebuild([...scans, foundations]);
     else
       for (const [m, list] of layers) {
         list.forEach(([matrix, , id], i) =>
@@ -500,36 +518,50 @@ export function createReef(tiles, sunlight, journey) {
       depthWrite: false,
       side: T.DoubleSide,
       blending: T.AdditiveBlending,
-      vertexShader: `varying vec2 v; varying float dist; uniform vec3 sunlight;
-    void main(){
-      v=uv;
-      vec4 p=instanceMatrix*vec4(position,1.);
-      vec3 ray=-refract(-sunlight,vec3(0.,1.,0.),.75);
-      p.xz+=ray.xz*p.y/ray.y;
-      dist=distance(cameraPosition,p.xyz);
-      gl_Position=projectionMatrix*viewMatrix*p;
-    }`,
-      fragmentShader: `varying vec2 v; varying float dist; uniform float clock;
-    void main(){
-      float u=v.x+.023*sin(6.*v.y+clock*.8);
-      float fade=smoothstep(0.,.88,v.y)*smoothstep(.7,3.,dist)*(1.-smoothstep(10.,20.,dist));
-      float beam=(1.-smoothstep(0.,.5,abs(u-.5)))*(.68+.21*cos(u*33.+clock)+.11*sin(u*64.));
-      gl_FragColor=vec4(.43,.95,1.,.105*fade*beam);
-    }`,
+      vertexShader:
+        optics +
+        `varying vec2 v;varying float fade;varying float pulsePhase;
+      void main(){
+       vec4 p=instanceMatrix*vec4(position,1.);
+       vec2 center=mod(instanceMatrix[3].xz-tide+16.,32.)-16.;
+       p.xz+=center-instanceMatrix[3].xz;
+       vec2 crest=swell(waterUV(center+level*sunRay.xz/sunRay.y));
+       pulsePhase=crest.x+crest.y;
+       p.xz+=sunRay.xz*p.y/sunRay.y+crest*.08*uv.y;
+       vec3 dir=p.xyz-cameraPosition;
+       float dist=length(dir);
+       float facing=dot(dir/max(.01,dist),sunRay);
+       fade=(1.-smoothstep(6.,13.,dist))*smoothstep(.5,2.,dist)*(.46+.54*facing*facing);
+       v=uv;
+       gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+      fragmentShader:
+        optics +
+        `
+      varying vec2 v; varying float fade;varying float pulsePhase;
+      void main(){
+        float t=clock*.57+pulsePhase;
+        float x=v.x+.029*sin(6.*v.y+t);
+        float feather=sin(3.141593*v.x);
+        float pulse=.5+.5*sin(17.*x+t+1.8*sin(8.*x-t));
+        float opacity=feather*feather*smoothstep(.0,.86,v.y)*(1.-smoothstep(.88,1.,v.y))*fade;
+        gl_FragColor=vec4(.56,.96,1.,opacity*(.024+.104*pulse));
+      }`,
     }),
     36,
   );
   for (let i = 0; i < 36; i++) {
     dummy.position.set(
       i === 0 ? -1 : rand() * 30 - 15,
-      1.725,
+      waterLevel / 2,
       i === 0 ? -5 : rand() * 30 - 15,
     );
     dummy.rotation.set(0, rand() * 0.7, 0);
-    dummy.scale.set(0.8 + rand() * 2.3, 3.45, 1);
+    dummy.scale.set(0.8 + rand() * 2.3, waterLevel, 1);
     dummy.updateMatrix();
     shafts.setMatrixAt(i, dummy.matrix);
   }
+  shafts.frustumCulled = false;
   scene.add(shafts);
   const bottomLife = [];
   for (const key of ["dungeness", "rockcrab", "bluecrab", "prawn"]) {
@@ -574,7 +606,7 @@ export function createReef(tiles, sunlight, journey) {
       depthWrite: false,
       blending: T.AdditiveBlending,
       vertexShader: `varying vec3 norm; void main(){norm=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 norm;void main(){float edge=pow(1.-abs(norm.z),1.6);gl_FragColor=vec4(.59,.93,1.,.12+.64*edge+.7*smoothstep(.91,1.,dot(norm,normalize(vec3(-.4,.7,.6)))));}`,
+      fragmentShader: `varying vec3 norm;void main(){float edge=pow(1.-min(1.,abs(normalize(norm).z)),1.65);gl_FragColor=vec4(.59,.93,1.,.038+.55*edge+.7*smoothstep(.91,1.,dot(norm,normalize(vec3(-.4,.7,.6)))));}`,
     }),
     72,
   );
@@ -621,6 +653,7 @@ export function createReef(tiles, sunlight, journey) {
           roughness: 0.42,
         }),
       );
+      immerse(preview.material, uniforms, "shell");
       scene.add(preview);
       identify(shellNames[source.name] + " · 再点放回");
       return true;
@@ -675,6 +708,7 @@ export function createReef(tiles, sunlight, journey) {
       2,
       dt,
     );
+    uniforms.haze.value = scene.fog.density;
     const dx = journey.p.x - x,
       dz = journey.p.z - z;
     for (const { mesh } of animals) {
@@ -796,10 +830,10 @@ export function createReef(tiles, sunlight, journey) {
       const [x, z] = clusters[Math.floor(i / 8) * 7];
       dummy.position.set(
         (origin?.x ?? x + patchGroup.position.x) + 0.28 * sin(t + i * 5),
-        origin ? origin.y + p * 1.6 : 0.36 + p * 3.1,
+        origin ? origin.y + p * 1.6 : 0.36 + p * (waterLevel - 0.36),
         (origin?.z ?? z + patchGroup.position.z) + 0.2 * cos(t * 0.8 + i),
       );
-      dummy.scale.setScalar(0.02 + (0.046 * (i % 5)) / 5);
+      dummy.scale.setScalar(0.013 + (0.038 * (i % 5)) / 5);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       bubbles.setMatrixAt(i, dummy.matrix);

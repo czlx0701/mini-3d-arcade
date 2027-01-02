@@ -42,7 +42,10 @@ export async function loadCorals(
       const material = new T.MeshStandardMaterial({
         map,
         side: T.DoubleSide,
-        roughness: 0.84,
+        roughness:
+          name === "macro" || name === "scallop" || name === "colorful"
+            ? 0.38
+            : 0.8,
       });
       material.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -89,6 +92,6 @@ export async function loadGravel(bottom) {
     roughnessMap: maps[2],
     needsUpdate: true,
   });
-  bottom.normalScale.setScalar(0.64);
+  bottom.normalScale.setScalar(0.47);
   return maps;
 }

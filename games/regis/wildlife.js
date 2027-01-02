@@ -153,13 +153,21 @@ export async function populate(mesh, key, phase, size = 1, uniforms) {
           ? 0.34
           : key.endsWith("crab") || key === "dungeness"
             ? 0.49
-            : 0.41;
+            : 0.39;
     if (key === "bluecrab") mat.color.setRGB(0.93, 1.13, 1.4);
     if (key === "prawn") mat.color.setRGB(1.65, 1.3, 1);
     if (key === "horse") mat.color.setRGB(2.2, 1.75, 1.15);
     if (key === "turtle") mat.color.setRGB(1.38, 1.49, 1.39);
     skin(mat, key, phase);
-    if (uniforms) immerse(mat, uniforms, true);
+    if (uniforms)
+      immerse(
+        mat,
+        uniforms,
+        (!motion[key] && key !== "dungeness" && !key.endsWith("crab")) ||
+          key === "lion"
+          ? "scales"
+          : "animal",
+      );
     const body = new T.Mesh(p.geometry, mat);
     body.scale.setScalar(species[key][2] * size);
     if (!p.geometry.boundingBox) p.geometry.computeBoundingBox();
@@ -170,7 +178,7 @@ export async function populate(mesh, key, phase, size = 1, uniforms) {
     if (key === "horse") addSeahorseFins(body, phase);
     if (key === "dungeness" || key.endsWith("crab")) {
       const limbs = attachLegs(body, key);
-      if (uniforms) immerse(limbs.material, uniforms, true);
+      if (uniforms) immerse(limbs.material, uniforms, "animal");
     }
     mesh.add(body);
   }

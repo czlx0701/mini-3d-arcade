@@ -335,3 +335,79 @@ test("a newly loaded coral invalidates a previously clear crab path", async () =
   seedBottom([crab], [{ x: crab.x + 1.45, z: crab.z, radius: 0.3 }], 0, 0);
   assert.equal(crab.route, null);
 });
+
+test("reef culling restores the same coral and tint when the viewer turns back", async () => {
+  const { reefBatches } = await import("../games/regis/reef-batches.js");
+  const T = await import("../games/candy-tail-3d/vendor/three.module.min.js");
+  const group = new T.Group(),
+    camera = new T.PerspectiveCamera(68, 1, 0.1, 50);
+  const batch = reefBatches(),
+    mesh = new T.InstancedMesh(
+      new T.BoxGeometry(),
+      new T.MeshStandardMaterial(),
+      2,
+    );
+  group.add(mesh);
+  for (const i of [0, 1]) {
+    mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(4, 0, i ? 5 : -5));
+    mesh.setColorAt(i, new T.Color(i ? 0xff0000 : 0x00ff00));
+  }
+  batch.rebuild([mesh]);
+  group.position.x = -4;
+  group.updateMatrixWorld();
+  for (const yaw of [0, Math.PI, 0]) {
+    camera.rotation.y = yaw;
+    camera.updateMatrixWorld();
+    batch.select(camera, group);
+    assert.equal(mesh.count, 1);
+    const color = new T.Color();
+    mesh.getColorAt(0, color);
+    assert.equal(color.getHex(), yaw ? 0xff0000 : 0x00ff00);
+    const version = mesh.instanceMatrix.version;
+    batch.select(camera, group);
+    assert.equal(mesh.instanceMatrix.version, version);
+  }
+  group.position.x = 22;
+  group.updateMatrixWorld();
+  batch.select(camera, group);
+  assert.equal(mesh.count, 0);
+});
+
+test("sand contact footprints fade, overlap without stacking, and clear on patch reuse", async () => {
+  const { bedContacts } = await import("../games/regis/reef-batches.js");
+  const ao = bedContacts(),
+    { data, width } = ao.map.image;
+  ao.clear();
+  ao.stamp(0, 0, 1);
+  const center = ((width + 1) * width) / 2;
+  assert.ok(data[center] > data[center + 4] && data[center + 4] > 0);
+  assert.equal(data[center + 10], 0);
+  const before = data.slice();
+  ao.stamp(0, 0, 1);
+  assert.deepEqual(data, before);
+  ao.clear();
+  assert.ok(!data.some(Boolean));
+});
+
+test("moving and instanced PBR surfaces share one water path without a second fog pass", async () => {
+  const { immerse, optics, surfaceFragment } =
+    await import("../games/regis/submerged.js");
+  const T = await import("../games/candy-tail-3d/vendor/three.module.min.js");
+  const u = { clock: { value: 1.2 }, tide: { value: new T.Vector2() } };
+  assert.ok(surfaceFragment.includes(optics));
+  for (const kind of ["scales", "coral", "sand", "animal"]) {
+    const mat = new T.MeshStandardMaterial();
+    immerse(mat, u, kind);
+    const shader = { ...T.ShaderLib.standard, uniforms: {} };
+    mat.onBeforeCompile(shader);
+    assert.equal(mat.fog, false);
+    assert.equal(shader.uniforms.clock, u.clock);
+    assert.equal(shader.uniforms.tide, u.tide);
+    assert.ok(shader.fragmentShader.includes(optics));
+    assert.match(shader.vertexShader, /instanceMatrix\*waterVertex/);
+    assert.equal(
+      shader.fragmentShader.includes("scaleAxis"),
+      kind === "scales",
+    );
+  }
+});

@@ -1302,7 +1302,12 @@ import("./kart.js")
   .then((p) => (physics = p))
   .catch((e) => console.warn("自动驾驶模式", e));
 
+function activeScene() {
+  return diving ? reef.scene : boating ? boat.scene : scene;
+}
 function setEffects(enabled) {
+  // The asynchronous import can finish after a scene change.
+  if (enabled) composer.selectScene(activeScene(), diving);
   enhanced = enabled;
   fx.setAttribute("aria-pressed", String(enabled));
   renderer.autoClear = !enabled;
@@ -1941,7 +1946,7 @@ function boardBoat() {
   act.textContent = "🏖️ 返岸";
   act.setAttribute("aria-label", "返回沙滩");
   document.body.classList.add("boating");
-  composer?.setMainScene(boat.scene);
+  composer?.selectScene(boat.scene, false);
   beep(465);
 }
 function leaveOcean() {
@@ -1949,7 +1954,7 @@ function leaveOcean() {
   $("#distance").hidden = true;
   stick.reset();
   setCabin(false);
-  composer?.setMainScene(scene);
+  composer?.selectScene(scene, false);
   document.body.classList.remove("diving", "boating");
 }
 rowButton.onclick = () => {
@@ -1976,7 +1981,7 @@ function startDive() {
   act.hidden = false;
   act.textContent = "↑ 上浮";
   act.setAttribute("aria-label", "浮出水面");
-  composer?.setMainScene(reef.scene);
+  composer?.selectScene(reef.scene, true);
   document.body.classList.add("diving");
   beep(385);
 }
@@ -2626,7 +2631,6 @@ renderer.setAnimationLoop((ms) => {
     update(dt);
     if (!diving && !boating) projectShadows(pos, enhanced);
     if (enhanced) composer.render(dt);
-    else
-      renderer.render(diving ? reef.scene : boating ? boat.scene : scene, cam);
+    else renderer.render(activeScene(), cam);
   }
 });
