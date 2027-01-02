@@ -25,7 +25,7 @@ export function createEncounters(random = Math.random) {
   let next, active, index;
   function reset() {
     active = null;
-    index = Math.floor(random() * visitors.length);
+    index = 0;
     next = 8 + random() * 12;
   }
   reset();
@@ -34,21 +34,24 @@ export function createEncounters(random = Math.random) {
       // A short dive out of view also covers swimmers following alongside.
       if (time < active.start + 30) return active;
       active = null;
-      next = time + 42 + random() * 54;
+      next = time + 16 + random() * 16;
     }
-    if (time < next || profileDepth(p.x, p.z) < 18) return null;
-    const path = route(p, yaw, speed);
+    if (time < next) return null;
+    const depth = profileDepth(p.x, p.z);
+    if (depth < 10) return null;
+    const key = depth < 18 ? "manta" : visitors[index];
+    const path = route(p, yaw, speed, key === "manta" ? 9 : 20, 14, 6);
     if (!path) {
       next = time + 2;
       return null;
     }
     active = {
       ...path,
-      key: visitors[index],
+      key,
       start: time,
       sign: random() < 0.5 ? -1 : 1,
     };
-    index = (index + 1) % visitors.length;
+    index = key === "manta" ? 1 : 0;
     return active;
   }
   return { reset, update };
@@ -60,24 +63,56 @@ export function crossingGoal(goal, visit, t, p) {
     visit.x + visit.c * along - p.x,
     (visit.key === "manta" ? -0.35 : -1.32) +
       0.42 * Math.sin(u * 0.37) -
-      Math.max(0, u - 24) ** 2 * 0.42,
+      Math.max(0, u - 24) ** 2 * (visit.key === "manta" ? 0.09 : 0.32),
     visit.z - visit.s * along - p.z,
   );
 }
 
 // Separate clocks let the shark cruise below passing schools without
 // replacing a rare visitor. All paths remain fixed in world coordinates.
+// Rotate species within each habitat so a long swim sees the whole set
+// without drawing a pod of large animals at once.
+const whales = [
+  "humpback",
+  "pilot",
+  "orca",
+  "humpback",
+  "bluewhale",
+  "pilot",
+  "sperm",
+];
+const sharks = ["blacktip", "hammer", "whitetip"];
 export const patrols = [
-  { key: "blacktip", count: 1, minimum: 18, y: -1.65, speed: 1.9, offset: 4.4 },
+  {
+    cycle: sharks,
+    key: "blacktip",
+    count: 1,
+    minimum: 18,
+    y: -1.65,
+    speed: 1.9,
+    offset: 4.4,
+  },
   { key: "mackerel", count: 7, minimum: 9, y: 1.21, speed: 1.95, offset: 4.6 },
   { key: "tuna", count: 3, minimum: 15, y: 0.1, speed: 2.55, offset: 4.3 },
   { key: "mahi", count: 2, minimum: 12, y: 1.05, speed: 2.15, offset: 5.2 },
+  { key: "moon", count: 3, minimum: 8, y: 1.25, speed: 0.32, offset: 4 },
+  {
+    cycle: whales,
+    key: "humpback",
+    count: 1,
+    minimum: 22,
+    y: -3.2,
+    speed: 2.05,
+    offset: 7,
+  },
 ];
 export function createPatrols(random = Math.random) {
   const lanes = patrols.map((spec) => ({ spec }));
   function reset() {
     for (const [i, lane] of lanes.entries()) {
-      lane.next = [4, 10, 30, 40][i] + random() * 4;
+      lane.next = [4, 10, 30, 40, 6, 12][i] + random() * 4;
+      lane.cycle = lane.spec.cycle;
+      lane.index = lane.cycle ? Math.floor(random() * lane.cycle.length) : 0;
       lane.active = null;
     }
   }
@@ -92,22 +127,28 @@ export function createPatrols(random = Math.random) {
         lane.next = time + 16 + random() * 18;
       }
       if (time < lane.next || depthBand < spec.minimum) continue;
-      const half = 24 / spec.speed;
+      const jelly = spec.key === "moon";
+      const half = jelly ? 12 : 24 / spec.speed;
       const path = route(
         p,
         yaw,
         approach,
         spec.minimum,
-        half * 0.85,
+        jelly ? 2 : half * 0.94,
         spec.offset,
       );
       if (!path) {
         lane.next = time + 2;
         continue;
       }
+      const key = lane.cycle ? lane.cycle[lane.index] : spec.key;
+      if (lane.cycle) lane.index = (lane.index + 1) % lane.cycle.length;
       lane.active = {
         ...path,
         ...spec,
+        key,
+        y: key === "bluewhale" ? -4.8 : spec.y,
+        label: !!lane.cycle,
         start: time,
         end: time + half * 2,
         sign: random() < 0.5 ? -1 : 1,
@@ -119,6 +160,20 @@ export function createPatrols(random = Math.random) {
 export function patrolPose(mesh, pass, member, t, p) {
   const u = t - pass.start,
     row = (member % 3) - 1;
+  if (pass.key === "moon") {
+    const drift = (u - 12) * pass.speed * pass.sign + row * 1.38;
+    const sway = 0.37 * Math.sin(0.4 * u + member * 2);
+    mesh.position.set(
+      pass.x + pass.c * drift - pass.s * sway - p.x,
+      pass.y +
+        row * 0.55 +
+        0.24 * Math.sin(0.5 * u + member * 3) -
+        0.018 * (u - 12) ** 2,
+      pass.z - pass.s * drift - pass.c * sway - p.z,
+    );
+    mesh.scale.setScalar(Math.min(1, u / 3, (pass.end - t) / 3));
+    return;
+  }
   const along =
     pass.sign *
     (u * pass.speed -

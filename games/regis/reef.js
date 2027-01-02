@@ -18,6 +18,7 @@ import {
 } from "./submerged.js";
 import { seedBottom, walkBottom } from "./crustaceans.js";
 import {
+  separateTurtle,
   steerShoal,
   populate,
   schools,
@@ -517,7 +518,9 @@ export function createReef(tiles, sunlight, journey) {
   for (const [key, count] of [
     ...schools,
     ...visitors.map((key) => [key, 1]),
-    ...patrol.lanes.map(({ spec }) => [spec.key, spec.count]),
+    ...patrol.lanes.flatMap(({ spec, cycle }) =>
+      [...new Set(cycle ?? [spec.key])].map((key) => [key, spec.count]),
+    ),
   ])
     for (let member = 0; member < count; member++) {
       const mesh = new T.Group(),
@@ -530,7 +533,9 @@ export function createReef(tiles, sunlight, journey) {
         count > 1 ? 0.88 + 0.23 * rand() : 1,
         uniforms,
       ).catch(console.warn);
-      const lane = patrol.lanes.find((l) => l.spec.key === key);
+      const lane = patrol.lanes.find(
+        (l) => l.spec.key === key || l.cycle?.includes(key),
+      );
       const rare = visitors.includes(key) || !!lane;
       mesh.userData.rare = rare;
       mesh.visible = !rare;
@@ -673,17 +678,26 @@ export function createReef(tiles, sunlight, journey) {
     for (const animal of bottomLife)
       walkBottom(animal, t, shift, sandHeight, journey.p.x, journey.p.z);
     const approach =
-      dt > 0 ? Math.max(0, (dx * forward.x + dz * forward.z) / dt) : 0;
+      dt > 0 ? Math.max(0, (-dx * sin(yaw) - dz * cos(yaw)) / dt) : 0;
     patrol.update(t, yaw, journey.p, approach);
     const visit = encounters.update(t, yaw, journey.p, approach);
     for (const a of shoal) a.previous.copy(a.mesh.position);
     animals.forEach(
       ({ mesh, key, member, phase, delta, velocity, rare, lane }, i) => {
         if (lane) {
-          mesh.visible = !!lane.active;
+          mesh.visible = lane.active?.key === key;
           if (mesh.visible) {
             patrolPose(mesh, lane.active, member, t, journey.p);
             phase.value = t + member * 0.81;
+            const pass = lane.active;
+            if (pass.label && !pass.announced && t > labelUntil) {
+              towardEye.subVectors(mesh.position, eye);
+              const d = towardEye.length();
+              if (d < 14 && towardEye.dot(forward) > 0.75 * d) {
+                identify(mesh.name);
+                pass.announced = true;
+              }
+            }
           }
           return;
         }
@@ -807,6 +821,14 @@ export function createReef(tiles, sunlight, journey) {
           step.set(0, Math.min(dt * 0.82, 2.85 - local.y), 0);
           mesh.position.addScaledVector(step, physics.sweep(local, step, key));
           velocity.y = Math.max(velocity.y, 0.45);
+        }
+        if (turtle) {
+          separateTurtle(mesh.position, velocity, eye, yaw);
+          local.copy(mesh.position).sub(patchGroup.position);
+          mesh.position.y = Math.max(
+            mesh.position.y,
+            clearance(local, radius, pad),
+          );
         }
         if (key === "horse") {
           mesh.rotation.z = 0.09 * sin(t * 1.62);

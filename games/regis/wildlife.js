@@ -1,3 +1,4 @@
+import { oceanLife, addPelagic } from "./pelagic.js";
 import { immerse } from "./submerged.js";
 import { addSeahorseFins } from "./fins.js";
 import { attachLegs, freeBlueLegs, buildCrab } from "./crustaceans.js";
@@ -194,6 +195,7 @@ function skin(mat, key, phase) {
   };
 }
 export async function populate(mesh, key, phase, size = 1, uniforms) {
+  if (oceanLife[key]) return addPelagic(mesh, key, phase, size, uniforms);
   if (!cache.has(key)) cache.set(key, load(key));
   const parts = await cache.get(key);
   mesh.clear();
@@ -343,6 +345,17 @@ export function steerShoal(fish, shoal, eye, velocity, invited) {
     dz = p.z - eye.z;
   const clearance = 1.85 + fish.space;
   const d2 = dx * dx + dz * dz + (p.y - eye.y) ** 2;
+  // Begin a consistent sideways turn before the hard camera boundary.
+  if (
+    fish.key === "turtle" &&
+    d2 < 3.2 ** 2 &&
+    dx * velocity.x + dz * velocity.z < 0
+  ) {
+    const turn =
+      ((3.2 - Math.sqrt(d2)) * 1.65) / Math.max(0.1, Math.hypot(dx, dz));
+    x -= dz * turn;
+    z += dx * turn;
+  }
   if (!invited && d2 < clearance * clearance) {
     const repel =
       ((1 - d2 / (clearance * clearance)) * 3.2) / Math.sqrt(0.01 + d2);
@@ -352,4 +365,21 @@ export function steerShoal(fish, shoal, eye, velocity, invited) {
   }
   velocity.x += x;
   velocity.z += z;
+}
+
+// The reef sweep protects against rocks, not the camera. Project the turtle
+// outside the swimmer even if the swimmer moves faster than it can turn.
+export function separateTurtle(p, velocity, eye, forward) {
+  const x = p.x - eye.x,
+    z = p.z - eye.z;
+  const d = Math.hypot(x, z);
+  const gap = 1.48;
+  if (d >= gap) return;
+  const nx = d > 1e-6 ? x / d : Math.cos(forward),
+    nz = d > 1e-6 ? z / d : -Math.sin(forward);
+  p.x = eye.x + gap * nx;
+  p.z = eye.z + gap * nz;
+  const inward = Math.min(0, velocity.x * nx + velocity.z * nz);
+  velocity.x -= nx * inward;
+  velocity.z -= nz * inward;
 }

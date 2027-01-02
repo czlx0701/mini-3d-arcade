@@ -15,6 +15,10 @@ export function setOarPose(rotation, side, stroke, speed) {
   );
 }
 
+export function resortScale(distance, chart = false) {
+  return chart ? 1 : 125 / Math.max(125, distance);
+}
+
 export function createBoat({
   journey,
   girl,
@@ -248,7 +252,7 @@ export function createBoat({
     home.position.set(-p.x, 0, origin.z - p.z);
     const distance = home.position.length();
     if (!chart) home.position.clampLength(0, 125);
-    home.scale.setScalar(origin.r);
+    home.scale.setScalar(origin.r * resortScale(distance, chart));
     home.visible = !chart || distance < 220;
     const u = Math.round(p.x / cell),
       v = Math.round(p.z / cell);

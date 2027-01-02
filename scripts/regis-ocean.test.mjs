@@ -91,7 +91,7 @@ test("marine models embed license, geometry and texture resources for offline pl
   const names = [
     ...schools.map(([key]) => key),
     ...visitors,
-    ...patrols.map(({ key }) => key),
+    ...patrols.map(({ key }) => key).filter((key) => !oceanLife[key]),
     "bluecrab",
     "prawn",
     "branch",
@@ -477,7 +477,7 @@ test("visitors cross deep water on fixed routes and leave a quiet interval", () 
   const p = { x: -280, z: -20 },
     v = new Vector3();
   assert.equal(encounters.update(30, 0, { x: 0, z: 0 }), null);
-  assert.equal(encounters.update(31, 0, { x: -145, z: -10 }), null);
+  assert.equal(encounters.update(31, 0, { x: -85, z: -6 }), null);
   const visit = encounters.update(32, 0, p);
   assert.equal(visit.key, "manta");
   for (let t = 32; t < 62; t += 0.25) {
@@ -485,14 +485,14 @@ test("visitors cross deep water on fixed routes and leave a quiet interval", () 
     assert.ok(v.y - relief(p.x + v.x, p.z + v.z) > 2);
   }
   assert.equal(encounters.update(62, 0, p), null);
-  assert.equal(encounters.update(103, 0, p), null);
-  assert.equal(encounters.update(104, 0, p).key, "whaleshark");
+  assert.equal(encounters.update(77, 0, p), null);
+  assert.equal(encounters.update(78, 0, p).key, "whaleshark");
 });
 
 test("offshore schools and solitary shark patrol independently, with no shallow spawns", () => {
   const patrol = createPatrols(() => 0);
   const p = { x: -280, z: -20 },
-    mesh = { position: new Vector3(), rotation: {} };
+    mesh = { position: new Vector3(), rotation: {}, scale: new Vector3() };
   patrol.update(60, 0, { x: -77, z: -34 });
   assert.ok(patrol.lanes.every((l) => !l.active));
   patrol.update(61, 0, p);
@@ -504,6 +504,7 @@ test("offshore schools and solitary shark patrol independently, with no shallow 
         const a = mesh.position.clone();
         assert.ok(a.y < 3 && a.y > relief(p.x + a.x, p.z + a.z) + 1, spec.key);
         patrolPose(mesh, active, m, t + 0.01, p);
+        if (spec.key === "moon") continue;
         const v = mesh.position.clone().sub(a).setY(0).normalize();
         assert.ok(
           v.dot(
@@ -588,4 +589,53 @@ test("water uses an independent eye path without a fixed 19 m seabed cutoff", as
     shader.fragmentShader,
     /abyss|smoothstep\(11\.,19\.,viewPath\)/,
   );
+});
+
+import { separateTurtle } from "../games/regis/wildlife.js";
+import { resortScale } from "../games/regis/voyage.js";
+import { Group } from "../games/candy-tail-3d/vendor/three.module.min.js";
+import { oceanLife, addPelagic } from "../games/regis/pelagic.js";
+test("resort retains angular size proportional to inverse distance beyond camera range", () => {
+  for (const d of [40, 125, 126, 250, 500, 2000]) {
+    assert.ok(Math.abs(resortScale(d) / Math.min(125, d) - 1 / d) < 1e-8);
+    assert.equal(resortScale(d, true), 1);
+  }
+});
+test("passive turtle cannot cross the swimmer even on a head-on approach", () => {
+  const eye = new Vector3(0, 2.68, 0),
+    p = new Vector3(0, 2.2, -4),
+    v = new Vector3();
+  for (let i = 0; i < 180; i++) {
+    p.z += 0.08;
+    v.set(0, 0, 1);
+    separateTurtle(p, v, eye, 0);
+    assert.ok(p.z <= -1.48);
+  }
+  p.copy(eye);
+  separateTurtle(p, v, eye, 0);
+  assert.ok(p.distanceTo(eye) > 1.4);
+});
+test("manta visits the outer reef before whale shark depth", () => {
+  const e = createEncounters(() => 0.9),
+    p = { x: -145, z: -10 };
+  assert.equal(e.update(22, 1.5, p, 3).key, "manta");
+  assert.equal(e.update(53, 1.5, p), null);
+  assert.equal(e.update(86, 1.5, p).key, "manta");
+});
+test("open ocean rotation reaches all species with a bounded draw budget", () => {
+  const patrol = createPatrols(() => 0),
+    seen = new Set();
+  for (let i = 0; i < 500; i++) {
+    patrol.update(i, 1.5, { x: -310, z: -22 });
+    for (const l of patrol.lanes) if (l.active) seen.add(l.active.key);
+  }
+  for (const key in oceanLife) {
+    assert.ok(seen.has(key), key);
+    const g = new Group();
+    addPelagic(g, key, { value: 0 }, 1);
+    assert.equal(g.children.length, 1);
+    const geo = g.children[0].geometry;
+    assert.ok(geo.index.count < 24000);
+    assert.ok(geo.attributes.position.array.every(Number.isFinite));
+  }
 });
