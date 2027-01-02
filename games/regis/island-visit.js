@@ -1,3 +1,4 @@
+import { shoreAnimal } from "./natural-history.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 const { sin, cos, PI, hypot } = Math;
 export function landing(p) {
@@ -29,7 +30,6 @@ export function createVisit({
   feet,
   ball,
   group,
-  pack,
   cyl,
   beep,
   shade,
@@ -48,80 +48,8 @@ export function createVisit({
   const arms = hero.children.filter(
     (o) => o.userData.animated && Math.abs(o.position.y - 0.97) < 0.01,
   );
-  const black = 0x241a29,
-    cream = 0xfff3d0;
-  function resident(kind) {
-    const animal = group(root),
-      parts = [];
-    if (kind === 1) {
-      ball(animal, cream, 0, 0.41, 0, 0.22, 0.21, 0.41);
-      ball(animal, cream, 0, 0.61, 0.28, 0.19);
-      ball(animal, black, 0, 0.686, 0.26, 0.188, 0.13, 0.195);
-      ball(animal, 0xff9329, 0, 0.58, 0.51, 0.079, 0.062, 0.208);
-      for (const s of [-1, 1]) {
-        ball(animal, black, s * 0.155, 0.612, 0.374, 0.032);
-        cyl(animal, 0xef7029, s * 0.085, 0.15, 0, 0.022, 0.28);
-        ball(animal, 0xef7029, s * 0.085, 0.033, 0.042, 0.06, 0.029, 0.12);
-        const wing = group(animal, s * 0.12, 0.47, 0);
-        ball(wing, 0xe5f2f9, s * 0.34, 0, -0.11, 0.42, 0.053, 0.19);
-        ball(
-          wing,
-          0x354257,
-          s * 0.79,
-          0,
-          -0.25,
-          0.29,
-          0.036,
-          0.112,
-        ).rotation.y = 0.26 * s;
-        parts.push(wing);
-      }
-    } else {
-      const shell = kind === 0,
-        red = shell ? 0xcd4826 : 0xe39e48;
-      ball(animal, red, 0, 0.17, 0, 0.28, 0.14, 0.22);
-      if (shell)
-        for (let i = 0; i < 5; i++) {
-          const r = 0.29 - 0.045 * i;
-          ball(
-            animal,
-            i % 2 ? 0xf0bb6c : 0x98512f,
-            -0.06 * i,
-            0.32 + 0.075 * i,
-            -0.13 - 0.042 * i,
-            r,
-            r,
-            r,
-          );
-        }
-      for (const s of [-1, 1]) {
-        cyl(animal, red, 0.12 * s, 0.306, 0.15, 0.022, 0.21);
-        ball(animal, black, 0.12 * s, 0.402, 0.15, 0.049);
-        for (let j = 0; j < 3; j++) {
-          const leg = group(animal, s * 0.18, 0.155, j * 0.13 - 0.13);
-          ball(leg, red, s * 0.13, -0.038, 0, 0.2, 0.045, 0.042).rotation.z =
-            -0.43 * s;
-          parts.push(leg);
-        }
-        ball(animal, red, 0.248 * s, 0.16, 0.26, 0.11, 0.092, 0.137);
-        for (const n of [-1, 1])
-          ball(
-            animal,
-            red,
-            0.248 * s + n * 0.055,
-            0.17,
-            0.382,
-            0.037,
-            0.054,
-            0.086,
-          );
-      }
-    }
-    for (const o of parts) o.userData.animated = true;
-    pack(animal);
-    return { animal, parts };
-  }
-  const wildlife = [0, 1, 2].map(resident);
+  const wildlife = [0, 1, 2].map((kind) => shoreAnimal(root, kind, cyl, ball));
+  const animalShadow = shade(root, 0, 0, 0, 1.14, 0.91);
   const fruit = group(root);
   // A green fibrous husk enclosing a brown shell, white flesh and clear juice.
   const skin = new T.SphereGeometry(1, 12, 16, 0, PI * 0.5);
@@ -173,7 +101,7 @@ export function createVisit({
     land,
     trees,
     animal,
-    parts,
+    pose,
     start,
     mode,
     goal,
@@ -205,7 +133,7 @@ export function createVisit({
       .filter((o) => o.userData.tree !== undefined)
       .map((o) => {
         const p = o.getWorldPosition(new T.Vector3());
-        const crown = o.localToWorld(new T.Vector3(0.45, 4.68, 0));
+        const crown = o.localToWorld(new T.Vector3(0.82, 10.1, 0));
         return { p, crown };
       });
     const center = island.position,
@@ -220,7 +148,7 @@ export function createVisit({
     }
     hero.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
     wildlife.forEach(({ animal }, i) => (animal.visible = i === l.kind));
-    ({ animal, parts } = wildlife[l.kind]);
+    ({ animal, pose } = wildlife[l.kind]);
     start = heroPos.clone().lerp(center, 0.36);
     start.x += dir.z * 1.32;
     start.z -= dir.x * 1.32;
@@ -340,12 +268,18 @@ export function createVisit({
     }
     const climbing = ["up", "pick", "down"].includes(mode);
     if (climbing) {
-      const u = T.MathUtils.smoothstep(elapsed, 0, 1.85);
+      const reach = tree.crown.y - base.y - 1.74;
+      const u = T.MathUtils.smoothstep(
+        elapsed,
+        0,
+        mode === "down" ? 2.05 : 2.8 + reach * 0.094,
+      );
       const f = mode === "pick" ? 1 : mode === "up" ? u : 1 - u;
       heroPos.copy(base);
-      heroPos.y += Math.max(0, tree.crown.y - base.y - 1.74) * f;
-      heroPos.x += (tree.crown.x - tree.p.x) * f * f;
-      heroPos.z += (tree.crown.z - tree.p.z) * f * f;
+      heroPos.y += reach * f;
+      const bend = (reach / (tree.crown.y - tree.p.y)) ** 2 * f * f;
+      heroPos.x += (tree.crown.x - tree.p.x) * bend;
+      heroPos.z += (tree.crown.z - tree.p.z) * bend;
       hero.rotation.y = Math.atan2(tree.p.x - base.x, tree.p.z - base.z);
       if (u === 1 && mode !== "pick") change(mode === "up" ? "pick" : "peel");
     }
@@ -370,6 +304,8 @@ export function createVisit({
         reply ? 0.39 * beat : 0,
       );
     }
+    if (climbing) scene.userData.climber.copy(heroPos);
+    else scene.userData.climber.set(0, -80, 0);
     nut.visible = climbing;
     if (climbing) {
       nut.position.copy(tree.crown);
@@ -398,36 +334,53 @@ export function createVisit({
     else {
       animal.position.x += 0.34 * sin(clock * 1.5);
       animal.position.y = height(animal.position.x, animal.position.z);
-      if (land.kind === 0) animal.scale.y = 1 - wave * 0.51;
-      else animal.position.y -= wave * 0.38;
+      // Match the slope of the exposed sand; only duck at the end of the greeting.
+      const { x, y, z } = animal.position;
+      groundNormal
+        .set(
+          height(x - 0.17, z) - height(x + 0.17, z),
+          0.34,
+          height(x, z - 0.17) - height(x, z + 0.17),
+        )
+        .normalize();
+      if (land.kind === 2) animal.position.y -= 0.074 * wave ** 6;
     }
-    animal.rotation.y = Math.atan2(
+    const heading = Math.atan2(
       heroPos.x - animal.position.x,
       heroPos.z - animal.position.z,
     );
-    parts.forEach(
-      (p, i) =>
-        (p.rotation[land.kind === 1 ? "z" : "y"] =
-          (i % 2 ? 1 : -1) *
-          (land.kind === 1
-            ? 0.13 + wave * 0.86 * sin(clock * 15)
-            : 0.38 * sin(clock * 7 + i))),
-    );
+    if (land.kind === 1) animal.rotation.set(0, heading, 0);
+    else {
+      animal.quaternion.setFromUnitVectors(up, groundNormal);
+      animal.rotateY(heading);
+      animalShadow.quaternion.setFromUnitVectors(up, groundNormal);
+      animalShadow.rotateX(-PI / 2);
+    }
+    pose(clock, wave);
+    animalShadow.position.copy(animal.position);
+    animalShadow.position.y =
+      height(animal.position.x, animal.position.z) + 0.027;
+    animalShadow.visible = land.kind !== 1 || wave < 0.52;
+    if (land.kind === 1) animalShadow.rotation.set(-PI / 2, 0, 0);
     if (mode === "watch" && !reply) change("walk");
     const close = mode === "watch";
     focus.copy(heroPos);
     focus.y += 1.03;
-    if (close) focus.lerp(animal.position, 0.54);
-    const radius = (cam.aspect < 1 ? 6.5 : 5.35) * (close ? 0.77 : 1);
+    if (close) focus.lerp(animal.position, 0.7);
+    const radius =
+      (cam.aspect < 1 ? 6.5 : 5.35) * (close ? 0.56 : climbing ? 1.12 : 1);
     // Keep the trunk beside the climber, not between the face and the eye.
     if (climbing || close) {
-      const target = climbing ? tree.p : start;
+      // The base is no longer directly under a climber on a curved trunk.
       const side =
-        Math.atan2(target.x - heroPos.x, target.z - heroPos.z) + PI / 2;
+        (climbing
+          ? hero.rotation.y
+          : Math.atan2(start.x - heroPos.x, start.z - heroPos.z)) +
+        PI / 2;
       const diff = side - yaw;
       yaw += Math.atan2(sin(2 * diff), cos(2 * diff)) * 0.5;
     }
-    const angle = climbing ? 0.025 : T.MathUtils.clamp(0.4 - pitch, 0.08, 1.28);
+    const angle = climbing ? -0.12 : T.MathUtils.clamp(0.4 - pitch, 0.08, 1.28);
     dest
       .set(
         sin(yaw) * radius * cos(angle),

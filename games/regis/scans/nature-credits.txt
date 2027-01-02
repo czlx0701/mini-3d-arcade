@@ -1,0 +1,61 @@
+Wildlife and palm models via Objaverse. All CC BY 4.0. Adapted for the game: geometry simplification, bind poses, orientation, texture resizing, material adjustments and procedural animation. The coconut palm uses the taller tree in the original pair.
+
+orca.glb
+ORCA
+Cenker Turhan (https://sketchfab.com/cenkerturhan1)
+https://sketchfab.com/3d-models/orca-db32f6164828462eaf8d3fe87c0aad85
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+humpback.glb
+Humpback Whale (Swimming)
+Connlan_Immure (https://sketchfab.com/Connlan_Immure)
+https://sketchfab.com/3d-models/humpback-whale-swimming-f4912be9163a4f45b2480df8ccb8b2c6
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+bluewhale.glb
+Blue Whale - Textured
+Bohdan Lvov (https://sketchfab.com/ostapblendercg)
+https://sketchfab.com/3d-models/blue-whale-textured-d24d19021c724c3a9134eebcb76b0e0f
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+hammer.glb
+Hammerhead Shark
+EstebanSalazar (https://sketchfab.com/EstebanSalazar)
+https://sketchfab.com/3d-models/hammerhead-shark-b47d3411a85444fca9a5d28878a453a3
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+tiger.glb
+Tiger Shark
+cebraVFX (https://sketchfab.com/intervirtual)
+https://sketchfab.com/3d-models/tiger-shark-8a19770317984b4a9628934acd587a67
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+sperm.glb
+Sperm Whale
+Christian Gentry (https://sketchfab.com/christianjgentry)
+https://sketchfab.com/3d-models/sperm-whale-68ae06c65d65410f87b0c50347c7898d
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+ghost.glb
+スナガニ Ghost Crab, Ocypode stimpsoni
+ffish.asia / floraZia.com (https://sketchfab.com/ffishAsia-and-floraZia)
+https://sketchfab.com/3d-models/ghost-crab-ocypode-stimpsoni-475ef1770bba4955ab1c979509d853c5
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+tern.glb
+Common Tern - Sterna hirundo
+MooreLab (https://sketchfab.com/MooreLab)
+https://sketchfab.com/3d-models/common-tern-sterna-hirundo-d279e445f5c04e74837e1ae7f9c0271a
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+hermit.glb
+Hermit crab  Cycles Ready
+Blaast (https://sketchfab.com/Blaast)
+https://sketchfab.com/3d-models/hermit-crab-cycles-ready-90fea18c13d44375bec15e094c3bdcd6
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+palm.glb
+Coconut Palm
+evolveduk (https://sketchfab.com/evolveduk)
+https://sketchfab.com/3d-models/coconut-palm-26e787f2ff2e4c0fb004c3b0210805a3
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

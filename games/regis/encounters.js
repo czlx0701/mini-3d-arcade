@@ -81,7 +81,7 @@ const whales = [
   "pilot",
   "sperm",
 ];
-const sharks = ["blacktip", "hammer", "whitetip"];
+const sharks = ["blacktip", "hammer", "whitetip", "tiger"];
 export const patrols = [
   {
     cycle: sharks,
@@ -188,7 +188,15 @@ export function patrolPose(mesh, pass, member, t, p) {
     y,
     pass.z - pass.s * along - pass.c * across - p.z,
   );
-  mesh.rotation.y =
+  const heading =
     pass.yaw +
     Math.atan2(0.78 * 0.42 * Math.cos(angle), pass.sign * pass.speed);
+  if (pass.cycle && mesh.rotation.set) {
+    const bank = 0.073 * pass.sign * Math.sin(angle);
+    const pitch = Math.atan2(
+      0.24 * 0.7 * 0.42 * Math.cos(0.7 * angle + member),
+      pass.speed,
+    );
+    mesh.rotation.set(bank, heading, pitch, "YZX");
+  } else mesh.rotation.y = heading;
 }

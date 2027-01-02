@@ -2055,7 +2055,6 @@ function disembark() {
     group,
     ball,
     cyl,
-    pack,
     beep,
     shade,
   });

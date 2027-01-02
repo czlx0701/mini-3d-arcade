@@ -91,6 +91,11 @@ test("marine models embed license, geometry and texture resources for offline pl
   const names = [
     ...schools.map(([key]) => key),
     ...visitors,
+    ...Object.keys(cruise),
+    "palm",
+    "ghost",
+    "hermit",
+    "tern",
     ...patrols.map(({ key }) => key).filter((key) => !oceanLife[key]),
     "bluecrab",
     "prawn",
@@ -699,4 +704,58 @@ test("island props and walkable palm bases reproduce after mesh reuse", () => {
   const initial = sample(lands[0]);
   for (const l of lands.slice(1)) sample(l);
   assert.deepEqual(sample(lands[0]), initial);
+});
+
+import { cruise } from "../games/regis/natural-history.js";
+test("detailed swimmers face along the length axis with embedded attribution and bounded textures", () => {
+  const credits = readFileSync(
+    new URL("../games/regis/scans/nature-credits.txt", import.meta.url),
+    "utf8",
+  );
+  let total = 0;
+  for (const key of [
+    ...Object.keys(cruise),
+    "palm",
+    "hermit",
+    "ghost",
+    "tern",
+  ]) {
+    const bytes = readFileSync(
+      new URL("../games/regis/scans/" + key + ".glb", import.meta.url),
+    );
+    total += bytes.length;
+    const model = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
+    for (const field of ["author", "source", "license"])
+      assert.ok(credits.includes(model.asset.extras[field]));
+    const prim = model.meshes[0].primitives;
+    const triangles = prim.reduce(
+      (n, p) => n + model.accessors[p.indices].count / 3,
+      0,
+    );
+    assert.ok(triangles <= 10000, key);
+    if (key !== "sperm") assert.ok(model.images.length);
+    if (cruise[key]) {
+      const points = prim.map((p) => model.accessors[p.attributes.POSITION]);
+      const span =
+        Math.max(...points.map((a) => a.max[0])) -
+        Math.min(...points.map((a) => a.min[0]));
+      assert.ok(span > 0.97 && span < 1.03, key);
+    }
+  }
+  assert.ok(total < 3 * 1024 * 1024);
+  assert.ok(
+    cruise.bluewhale < cruise.humpback && cruise.humpback < cruise.orca,
+  );
+});
+test("the harvest point stays at least nine metres up each variation of coconut palm", () => {
+  const root = new Group(),
+    palm = new Group(),
+    shore = shoreMesh();
+  palm.userData.tree = 0;
+  root.add(palm, shore);
+  for (const land of nearby(0, 0, 10).filter((l) => !l.home)) {
+    sculpt(shore, land);
+    const height = palm.scale.y * land.r * 10.1;
+    assert.ok(height > 9 && height < 14);
+  }
 });

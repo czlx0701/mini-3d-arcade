@@ -84,7 +84,8 @@ export function sculpt(mesh, land) {
     const j = 8 + Math.round(2 * (1 + Math.sin(tree * 5 + p)));
     part.position.fromBufferAttribute(position, i + sides * j);
     part.position.y -= 0.018;
-    part.scale.setScalar(0.069 + 0.022 * Math.cos(p + tree * 2));
+    // Keep the crown about 10–14 m above its own beach even on small islands.
+    part.scale.setScalar((1.16 + 0.19 * Math.cos(p + tree * 2)) / land.r);
   }
   const detail = mesh.children[0],
     dummy = new T.Object3D();

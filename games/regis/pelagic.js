@@ -10,6 +10,7 @@ export const oceanLife = {
   pilot: ["短肢领航鲸", 5, 0x26313e],
   sperm: ["抹香鲸", 11, 0x56616b],
   hammer: ["路氏双髻鲨", 3.2, 0x807f74],
+  tiger: ["虎鲨", 3.7, 0x777774],
   whitetip: ["远洋白鳍鲨", 2.7, 0x807970],
   moon: ["海月水母", 0.48, 0xc0e7fa],
 };
@@ -21,7 +22,7 @@ function shape(key) {
   const [, length, tint] = oceanLife[key],
     dark = new T.Color(tint),
     white = new T.Color(0xe8eee9);
-  const shark = key === "hammer" || key === "whitetip",
+  const shark = key === "tiger" || key === "hammer" || key === "whitetip",
     orca = key === "orca",
     hump = key === "humpback",
     sperm = key === "sperm",
@@ -231,7 +232,7 @@ export function addPelagic(group, key, phase, size, uniforms) {
   if (!cache.has(key)) cache.set(key, shape(key));
   const [name, length] = oceanLife[key],
     jelly = key === "moon",
-    shark = key === "hammer" || key === "whitetip";
+    shark = key === "tiger" || key === "hammer" || key === "whitetip";
   group.name = name;
   const mat = new T.MeshStandardMaterial({
     vertexColors: true,

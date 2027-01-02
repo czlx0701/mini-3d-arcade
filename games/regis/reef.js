@@ -1,3 +1,5 @@
+import { cruise, fitSwimmer } from "./natural-history.js";
+import { oceanLife } from "./pelagic.js";
 import {
   patrolPose,
   createPatrols,
@@ -575,6 +577,19 @@ export function createReef(tiles, sunlight, journey) {
         velocity: new T.Vector3(),
       });
     }
+  const offshoreModels = animals.filter((a) => cruise[a.key]);
+  let loading = false;
+  async function prepareOffshore() {
+    loading = true;
+    for (const animal of offshoreModels) {
+      const { mesh, key, phase } = animal;
+      try {
+        await fitSwimmer(mesh, key, phase, oceanLife[key][1], uniforms);
+      } catch (error) {
+        console.warn(error);
+      }
+    }
+  }
   const shoal = animals.filter((a) => !a.rare);
   const bubbles = new T.InstancedMesh(
     round,
@@ -706,6 +721,7 @@ export function createReef(tiles, sunlight, journey) {
       walkBottom(animal, t, shift, sandHeight, journey.p.x, journey.p.z);
     const approach =
       dt > 0 ? Math.max(0, (-dx * sin(yaw) - dz * cos(yaw)) / dt) : 0;
+    if (!loading && openWater > 0.22) prepareOffshore();
     patrol.update(t, yaw, journey.p, approach);
     const visit = encounters.update(t, yaw, journey.p, approach);
     for (const a of shoal) a.previous.copy(a.mesh.position);

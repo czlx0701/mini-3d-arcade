@@ -1,3 +1,4 @@
+import { palmGrove } from "./natural-history.js";
 import { shoreMesh, sculpt } from "./islet.js";
 import { biome, cell, nearby, island } from "./ocean.mjs";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
@@ -201,6 +202,7 @@ export function createBoat({
     return p;
   });
   // Pool scenery, reshaping the terrain only on reassignment.
+  const grove = palmGrove(scene, clock);
   const templates = [];
   for (let k = 0; k < 4; k++) {
     const island = new T.Group();
@@ -217,7 +219,15 @@ export function createBoat({
     if (k === 2 || k === 3) pack(island);
     if (k === 2) for (const part of island.children) part.userData.tower = true;
     for (let j = 0; j < [3, 6, 2, 6][k]; j++) {
-      const palm = palms[j].clone();
+      const simple = palms[j].clone();
+      simple.visible = true;
+      const palm = k === 3 ? simple : new T.Group();
+      if (k !== 3) {
+        simple.scale.set(0.97, 2.11, 0.97);
+        simple.rotation.y = 0;
+        palm.add(simple);
+        palm.rotation.y = j * 2.4;
+      }
       palm.visible = true;
       palm.userData.tree = j;
       palm.position.set(
@@ -304,6 +314,7 @@ export function createBoat({
         return m;
       });
     }
+    grove.begin();
     active.forEach((o, i) => {
       if (!o) return;
       const land = p.lands[i];
@@ -311,6 +322,7 @@ export function createBoat({
       o.children.at(-1).children[0].visible =
         !chart && o.position.lengthSq() < 46 * 46;
       o.visible = chart || o.position.lengthSq() < 145 * 145;
+      grove.place(o, !chart && o.visible);
     });
   }
   let moored = false;
@@ -380,6 +392,7 @@ export function createBoat({
     dock(land) {
       stop(false);
       moored = !!land;
+      scene.userData.climber.set(0, -80, 0);
       coast();
       guest.visible = !moored;
       return active[journey.p.lands.indexOf(land)];
