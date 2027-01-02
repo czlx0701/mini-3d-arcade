@@ -419,6 +419,7 @@ import {
   createSeabed,
   relief,
   transectYaw,
+  shelfLength,
   transectLength,
 } from "../games/regis/seabed.js";
 import {
@@ -430,10 +431,11 @@ import {
   crossingGoal,
 } from "../games/regis/encounters.js";
 test("Hanauma transect retains measured depth, rolling sand and exact return heights", () => {
-  assert.equal(transectLength, 85);
+  assert.equal(shelfLength, 85);
+  assert.ok(Math.abs(transectLength - (14 * 85) / 3) < 1e-9);
   assert.deepEqual(
-    [0, 4, 10, 14].map((i) => bayDepth((i * 85) / 14)),
-    [4, 10.32, 31.51, 35.9],
+    [0, 3, 4, 10, 14].map((i) => Number(bayDepth((i * 85) / 3).toFixed(2))),
+    [4, 6.54, 10.32, 31.51, 35.9],
   );
   const terrain = createSeabed(),
     floor = { position: new Vector3() };
@@ -458,18 +460,24 @@ test("Hanauma transect retains measured depth, rolling sand and exact return hei
       sample().forEach((v, i) => assert.ok(Math.abs(v - start[i]) < 1e-10));
   }
   const journey = createVoyage();
-  for (let i = 0; i <= 85; i++) {
+  for (let i = 0; i <= transectLength; i++) {
     const { x, z } = journey.p;
     assert.ok(Math.abs(Math.hypot(x, z) - i) < 1e-7);
     assert.ok(Math.abs(3.45 - relief(x, z) - bayDepth(i)) < 1.8);
+    assert.ok(bayDepth(i + 1) - bayDepth(i) < 0.19);
+    if (i <= shelfLength) {
+      assert.ok(3.45 - relief(x, z) < 8);
+      assert.ok(bayDepth(i + 1) - bayDepth(i) < 0.06 || i === shelfLength);
+    }
     journey.move(-Math.sin(transectYaw), -Math.cos(transectYaw));
   }
 });
 test("visitors cross deep water on fixed routes and leave a quiet interval", () => {
   const encounters = createEncounters(() => 0);
-  const p = { x: -154, z: -70 },
+  const p = { x: -280, z: -20 },
     v = new Vector3();
   assert.equal(encounters.update(30, 0, { x: 0, z: 0 }), null);
+  assert.equal(encounters.update(31, 0, { x: -145, z: -10 }), null);
   const visit = encounters.update(32, 0, p);
   assert.equal(visit.key, "manta");
   for (let t = 32; t < 62; t += 0.25) {
@@ -483,9 +491,9 @@ test("visitors cross deep water on fixed routes and leave a quiet interval", () 
 
 test("offshore schools and solitary shark patrol independently, with no shallow spawns", () => {
   const patrol = createPatrols(() => 0);
-  const p = { x: -77, z: -34 },
+  const p = { x: -280, z: -20 },
     mesh = { position: new Vector3(), rotation: {} };
-  patrol.update(60, 0, { x: 0, z: 0 });
+  patrol.update(60, 0, { x: -77, z: -34 });
   assert.ok(patrol.lanes.every((l) => !l.active));
   patrol.update(61, 0, p);
   for (const { spec, active } of patrol.lanes) {

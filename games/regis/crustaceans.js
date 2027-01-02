@@ -1,3 +1,4 @@
+import { waterLevel } from "./submerged.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
 // Original models. Compare the pale fingertips of Metacarcinus magister
@@ -128,7 +129,7 @@ export function seedBottom(pool, crowns, cx, cz, bed) {
     const group = groups[key],
       entry = group[counts[keys[key]]];
     if (!entry) return;
-    if (bed && bed(x + cx * 5, z + cz * 5) < -1.9) return;
+    if (bed && waterLevel - bed(x + cx * 5, z + cz * 5) > 7.5) return;
     const margin = key === 3 ? 0.72 : 0.84;
     if (
       crowns.some(

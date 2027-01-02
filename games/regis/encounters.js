@@ -1,8 +1,9 @@
-import { profileDistance } from "./seabed.js";
+import { profileDepth } from "./seabed.js";
 export const visitors = ["manta", "whaleshark"];
+// Use water depth in metres so changing the shelf length preserves habitats.
 // Pick a fixed transect across open water. Include both ends of the body
 // when testing the corridor. Tapping identifies a visitor but cannot lure it ashore.
-function route(p, yaw, speed, minimum = 44, lead = 10, offset = 7) {
+function route(p, yaw, speed, minimum = 20, lead = 10, offset = 7) {
   for (const angle of [yaw, yaw + 0.52, yaw - 0.52, yaw + 1.05, yaw - 1.05]) {
     const c = Math.cos(angle),
       s = Math.sin(angle);
@@ -11,7 +12,7 @@ function route(p, yaw, speed, minimum = 44, lead = 10, offset = 7) {
         z = p.z - distance * c;
       let clear = true;
       for (let i = -28; i <= 28; i += 2) {
-        if (profileDistance(x + c * i, z - s * i) < minimum) {
+        if (profileDepth(x + c * i, z - s * i) < minimum) {
           clear = false;
           break;
         }
@@ -35,7 +36,7 @@ export function createEncounters(random = Math.random) {
       active = null;
       next = time + 42 + random() * 54;
     }
-    if (time < next || profileDistance(p.x, p.z) < 40) return null;
+    if (time < next || profileDepth(p.x, p.z) < 18) return null;
     const path = route(p, yaw, speed);
     if (!path) {
       next = time + 2;
@@ -67,10 +68,10 @@ export function crossingGoal(goal, visit, t, p) {
 // Separate clocks let the shark cruise below passing schools without
 // replacing a rare visitor. All paths remain fixed in world coordinates.
 export const patrols = [
-  { key: "blacktip", count: 1, minimum: 40, y: -1.65, speed: 1.9, offset: 4.4 },
-  { key: "mackerel", count: 7, minimum: 22, y: 1.21, speed: 1.95, offset: 4.6 },
-  { key: "tuna", count: 3, minimum: 33, y: 0.1, speed: 2.55, offset: 4.3 },
-  { key: "mahi", count: 2, minimum: 29, y: 1.05, speed: 2.15, offset: 5.2 },
+  { key: "blacktip", count: 1, minimum: 18, y: -1.65, speed: 1.9, offset: 4.4 },
+  { key: "mackerel", count: 7, minimum: 9, y: 1.21, speed: 1.95, offset: 4.6 },
+  { key: "tuna", count: 3, minimum: 15, y: 0.1, speed: 2.55, offset: 4.3 },
+  { key: "mahi", count: 2, minimum: 12, y: 1.05, speed: 2.15, offset: 5.2 },
 ];
 export function createPatrols(random = Math.random) {
   const lanes = patrols.map((spec) => ({ spec }));
@@ -82,7 +83,7 @@ export function createPatrols(random = Math.random) {
   }
   reset();
   function update(time, yaw, p, approach = 0) {
-    const depthBand = profileDistance(p.x, p.z);
+    const depthBand = profileDepth(p.x, p.z);
     for (const lane of lanes) {
       const { spec, active } = lane;
       if (active) {

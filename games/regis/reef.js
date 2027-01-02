@@ -387,16 +387,20 @@ export function createReef(tiles, sunlight, journey) {
     for (let i = a - 4; i < a + 4; i++)
       for (let j = b - 4; j < b + 4; j++) {
         const index = (i & 7) + 8 * (j & 7);
-        const [u, v, k, rot] = reefPatch(i, j);
+        const [u, v, density, rot] = reefPatch(i, j);
         const px = u + 2.5 - a * 5,
           pz = v + 2.5 - b * 5;
-        clusters[index] = [px, pz, k];
         dummy.position.set(px, sandHeight(u + 2.5, v + 2.5), pz);
-        dummy.scale.setScalar(dummy.position.y < -2 ? 0 : k);
+        // Continue the reef across the shelf, thinning colonies on the slope.
+        const depth = waterLevel - dummy.position.y;
+        const cover = 1 - T.MathUtils.smoothstep(depth, 7, 11);
+        const k = Math.max(0.44, density) * cover;
+        clusters[index] = [px, pz, k];
+        dummy.scale.setScalar(k);
         dummy.rotation.set(0, rot, 0);
         dummy.updateMatrix();
         transforms[index].copy(dummy.matrix);
-        if (dummy.position.y < -2) continue;
+        if (k < 0.13) continue;
         if (k > 0.46 && px * px + pz * pz < 13 * 13) {
           const gx = px + 1.86 * k * cos(rot + 1.4),
             gz = pz + 1.86 * k * sin(rot + 1.4);
@@ -466,7 +470,7 @@ export function createReef(tiles, sunlight, journey) {
                 a * 5,
               sz = pz + radius * sin(angle);
             const ground = sandHeight(sx + a * 5, sz + b * 5);
-            if (ground < -2) continue;
+            if (waterLevel - ground > 11) continue;
             const X = sx + a * 5,
               Z = sz + b * 5,
               r = width * 0.4;

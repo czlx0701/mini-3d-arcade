@@ -11,8 +11,10 @@ const smooth = T.MathUtils.smoothstep;
 
 // A shallow nursery at the entry joins the fringing reef of each island.
 // The nearest-cell neighbourhood covers even the widest reef plus its slope.
-export const transectLength = 85;
-export const transectYaw = 1.15;
+export const shelfLength = 85;
+const sampleSpacing = shelfLength / 3;
+// Keep the whole transect clear of the island fringe at the 273 m mark.
+export const transectYaw = 1.5;
 const neighbourhoods = new Map();
 export function profileDistance(x, z) {
   const i = Math.round(x / cell),
@@ -42,23 +44,24 @@ export function profileDistance(x, z) {
 // Islands Multibeam Bathymetry Synthesis (50 m). Hanauma Bay transect:
 // https://pae-paha.pacioos.hawaii.edu/thredds/dodsC/hmrg_bathytopo_50m_mhi
 // -z[8542-i][8610+i], i=0..14, from (21.271,-157.695) southeast.
-// Depth in metres. Compress ~76 m horizontal steps to 85/14 game metres.
+// Depth in metres. Map the first three intervals (~228 m) to 85 m
+// and keep that same horizontal scale for all 14 intervals.
 // Reuse the profile around island margins. For play only, not navigation.
 const bay = [
   4.0, 4.68, 5.16, 6.54, 10.32, 13.92, 17.04, 19.56, 23.25, 26.24, 31.51, 33.97,
   34.81, 35.94, 35.9,
 ];
+export const transectLength = (bay.length - 1) * sampleSpacing;
 export function bayDepth(d) {
-  const u = T.MathUtils.clamp(
-    (d * (bay.length - 1)) / transectLength,
-    0,
-    bay.length - 1,
-  );
+  const u = T.MathUtils.clamp(d / sampleSpacing, 0, bay.length - 1);
   const i = Math.min(Math.floor(u), bay.length - 2);
   return T.MathUtils.lerp(bay[i], bay[i + 1], u - i);
 }
+export function profileDepth(x, z) {
+  return bayDepth(profileDistance(x, z));
+}
 export function offshore(x, z) {
-  return smooth(bayDepth(profileDistance(x, z)), 5, 21);
+  return smooth(profileDepth(x, z), 6.54, 21);
 }
 // Reef spurs separated by broad, meandering sand channels. The entrance
 // follows the first channel. Offshore the banks break up into separate knolls.
