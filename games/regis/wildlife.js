@@ -3,10 +3,15 @@ import { addSeahorseFins } from "./fins.js";
 import { attachLegs, freeBlueLegs, buildCrab } from "./crustaceans.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
-// Models and redistribution credits in scans/marine-credits.txt.
+// Models and redistribution credits in scans/marine-credits.txt and scans/reef-visitors.txt.
 // Normalize each bind pose to unit length facing +X, except upright seahorses
 // and crabs (which face the swimmer and travel sideways).
 const species = {
+  palette: ["蓝倒吊", Math.PI / 2, 0.48],
+  regal: ["锦纹神仙鱼", Math.PI / 2, 0.52],
+  yellowfin: ["黄鳍刺尾鱼", Math.PI, 0.56],
+  manta: ["蝠鲼", -Math.PI / 2, 4.6],
+  whaleshark: ["鲸鲨", 0, 6.8],
   turtle: ["海龟", Math.PI / 2 + 0.35, 1.75],
   lion: ["狮子鱼", -Math.PI / 2, 1.05],
   clown: ["小丑鱼", Math.PI / 2, 0.51],
@@ -21,7 +26,13 @@ const species = {
   lined: ["蓝线蝴蝶鱼", 0, 0.58],
 };
 // Padded envelope of the animated model, including outstretched fins.
-const hulls = { turtle: [1.01, 0.51], lion: [0.61, 0.53], horse: [0.27, 0.42] };
+const hulls = {
+  manta: [2.4, 0.72],
+  whaleshark: [3.5, 1.32],
+  turtle: [1.01, 0.51],
+  lion: [0.61, 0.53],
+  horse: [0.27, 0.42],
+};
 const fishHull = [0.46, 0.36];
 export function swimHull(key) {
   return hulls[key] ?? fishHull;
@@ -38,12 +49,17 @@ async function load(key) {
   const meshes = [];
   scene.updateMatrixWorld();
   scene.traverse((o) => {
-    if (o.isMesh) meshes.push(o);
+    // The source scene also contains a detached trail of bubbles.
+    if (o.isMesh && (key !== "yellowfin" || o.material.map)) meshes.push(o);
   });
   const bounds = new T.Box3();
   for (const m of meshes) {
     const geo = m.geometry;
-    geo.applyMatrix4(m.matrixWorld).rotateY(species[key][1]);
+    geo.applyMatrix4(m.matrixWorld);
+    if (key === "palette") geo.rotateX(-Math.PI / 2);
+    if (key === "yellowfin") geo.rotateZ(0.27);
+    geo.rotateY(species[key][1]);
+    if (key === "manta") geo.rotateX(Math.PI);
     if (key === "bluecrab") geo.rotateX(-Math.PI / 2 + 0.5).rotateY(Math.PI);
     geo.computeBoundingBox();
     bounds.union(geo.boundingBox);
@@ -61,6 +77,17 @@ async function load(key) {
 }
 
 const motion = {
+  manta: `
+    float span=abs(position.z);
+    float wing=smoothstep(.056,.30,span);
+    float beat=phase*2.13-span*5.8;
+    transformed.y+=wing*(.102*sin(beat)+.018);
+    transformed.z*=1.-.065*wing*abs(sin(beat));
+    transformed.z+=.038*sin(phase*1.65+position.x*8.)*smoothstep(.0,.45,-position.x);`,
+  whaleshark: `
+    float tail=smoothstep(.0,.87,.45-position.x);
+    transformed.z+=tail*.123*sin(phase*2.85+position.x*6.4);
+    transformed.y+=.012*sin(phase*2.85+position.x*5.)*smoothstep(.12,.21,abs(position.z));`,
   turtle: `// Rotate only the low, outboard foreflippers at their shoulders.
     float side=sign(position.z);
     float span=abs(position.z)-.186;
@@ -194,6 +221,9 @@ export const schools = [
   ["tang", 6],
   ["copper", 3],
   ["lined", 3],
+  ["palette", 5],
+  ["regal", 2],
+  ["yellowfin", 3],
 ];
 export function schoolGoal(goal, key, index, t) {
   const { sin, cos } = Math;
@@ -222,6 +252,30 @@ export function schoolGoal(goal, key, index, t) {
       1.55 + 0.33 * index + 0.18 * sin(t * 2.3),
       -3.21 + 0.53 * cos(t + index),
     );
+  if (key === "palette") {
+    const a = 0.34 * t - 0.18 * index;
+    return goal.set(
+      5.8 * sin(a),
+      1.65 + 0.24 * cos(a * 2.4 + index),
+      -9.2 + 2.1 * cos(a) + 0.36 * (index % 2),
+    );
+  }
+  if (key === "regal") {
+    const a = 0.46 * t + 0.29 * index;
+    return goal.set(
+      2.24 + 1.17 * cos(a),
+      1.26 + 0.24 * sin(2 * a + index),
+      -3.54 + 1.84 * sin(a) - 0.49 * index,
+    );
+  }
+  if (key === "yellowfin") {
+    const a = 0.39 * t + 0.2 * index;
+    return goal.set(
+      -3.15 + 1.94 * cos(a),
+      1.17 + 0.25 * sin(1.8 * a + index),
+      -6.23 + 2.17 * sin(a) - 0.4 * index,
+    );
+  }
   const group = ["blue", "tang", "copper", "lined"].indexOf(key);
   const phase =
     t * [0.42, -0.36, 0.29, -0.27][group] + group * 1.64 - index * 0.133;

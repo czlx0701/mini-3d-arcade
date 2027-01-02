@@ -79,7 +79,7 @@ export async function loadGravel(bottom) {
         new URL("./scans/" + name + ".webp", import.meta.url).href,
       );
       map.wrapS = map.wrapT = T.RepeatWrapping;
-      map.repeat.setScalar(22);
+      map.repeat.setScalar(14);
       map.anisotropy = 4;
       return map;
     }),

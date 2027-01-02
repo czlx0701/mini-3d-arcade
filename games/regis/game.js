@@ -1881,6 +1881,7 @@ cam.position.set(0, 4.55, 7.54);
 // Keep tap detection on the canvas. Controls handles damping and orbit math.
 const orbit = new CameraControls(cam);
 orbit.smoothTime = 0.16;
+import { transectYaw } from "./seabed.js";
 import { createReef } from "./reef.js";
 import { createBoat } from "./voyage.js";
 import { createVoyage } from "./ocean.mjs";
@@ -1976,6 +1977,7 @@ function startDive() {
   reef.reset();
   diving = true;
   setCabin(true);
+  if (!boating) lookYaw = desiredYaw = transectYaw;
   lookPitch = desiredPitch = -0.48;
   diveButton.hidden = true;
   act.hidden = false;
@@ -2493,7 +2495,11 @@ function update(dt) {
     if (diving) reef.swim(cam, dt, input, lookYaw, lookPitch);
     else boat.update(cam, dt, input, lookYaw, lookPitch, firstBoat);
     const range = Math.round(Math.hypot(journey.p.x, journey.p.z));
-    const label = "距起点 " + range + " m";
+    const label =
+      (diving ? "水深 " + Math.round(reef.depth) + " m · " : "") +
+      "距起点 " +
+      range +
+      " m";
     if (distanceLabel.textContent !== label) distanceLabel.textContent = label;
     bearing.hidden = range < 4;
     if (range >= 4) {

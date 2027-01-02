@@ -1,3 +1,5 @@
+import { visitors, createEncounters, crossingGoal } from "./encounters.js";
+import { createSeabed, offshore } from "./seabed.js";
 import { seaGrass, plankton } from "./reef-life.js";
 import { reefBatches, bedContacts } from "./reef-batches.js";
 import {
@@ -17,6 +19,8 @@ import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 export function createReef(tiles, sunlight, journey) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x087ea2);
+  const lagoon = scene.background.clone(),
+    blueWater = new T.Color(0x06548c);
   scene.fog = new T.FogExp2(0x087ea2, 0.092);
   const light = new T.DirectionalLight(0xfff6df, 2.65);
   light.position.copy(sunlight).multiplyScalar(0.75);
@@ -36,34 +40,8 @@ export function createReef(tiles, sunlight, journey) {
   const { sin, cos, PI } = Math;
   let seed = 182;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const bed = new T.PlaneGeometry(88, 88, 176, 176);
-  bed.rotateX(-PI / 2);
-  const attr = bed.attributes.position;
-  function bedHeight(x, z) {
-    return (
-      0.04 * sin((x * PI) / 2 + (z * PI) / 4) +
-      0.035 * cos((z * PI) / 2 - (PI / 4) * x)
-    );
-  }
-  for (let i = 0; i < attr.count; i++)
-    attr.setY(i, bedHeight(attr.getX(i), attr.getZ(i)));
-  bed.computeVertexNormals();
-  // Sample the rendered triangles in the repeating 8 m patch beneath each foot.
-  function sandHeight(x, z) {
-    const gx = (x % 8) * 2,
-      gz = (z % 8) * 2;
-    const ix = Math.floor(gx),
-      iz = Math.floor(gz);
-    const u = gx - ix,
-      v = gz - iz;
-    const stride = bed.parameters.widthSegments + 1;
-    const i = (attr.count - 1) / 2 + iz * stride + ix;
-    const b = attr.getY(i + 1),
-      c = attr.getY(i + stride);
-    return u + v <= 1
-      ? attr.getY(i) * (1 - u - v) + b * u + c * v
-      : attr.getY(i + stride + 1) * (u + v - 1) + b * (1 - v) + c * (1 - u);
-  }
+  const terrain = createSeabed();
+  const { bed, height: sandHeight } = terrain;
   const shift = new T.Vector2();
   const contacts = bedContacts();
   const sand = { value: null },
@@ -87,7 +65,7 @@ export function createReef(tiles, sunlight, journey) {
    #include <color_fragment>
    #ifdef USE_MAP
      vec3 shore=texture2D(sand,vMapUv).rgb*diffuse;
-     diffuseColor.rgb=mix(diffuseColor.rgb*1.38,shore*1.55,.76+.11*sin(vMapUv.x*2.9+sin(5.*vMapUv.y)));
+     diffuseColor.rgb=mix(diffuseColor.rgb*1.38,shore*1.55,.76+.11*sin(vMapUv.x*3.14159265+sin(6.2831853*vMapUv.y)));
    #endif
    vec2 uvBed=(submergedPoint.xz-patchShift)/40.+.5;
    float contact=texture2D(occlusion,uvBed).r;
@@ -350,7 +328,18 @@ export function createReef(tiles, sunlight, journey) {
     .catch(console.warn);
   // Soft approach above the actual maximum extent of each colony.
   function clearance(p, radius, pad) {
-    let min = 0;
+    const x = p.x + cx * 5,
+      z = p.z + cz * 5;
+    let min =
+      Math.max(
+        sandHeight(x, z),
+        sandHeight(x + radius, z),
+        sandHeight(x - radius, z),
+        sandHeight(x, z + radius),
+        sandHeight(x, z - radius),
+      ) +
+      pad +
+      0.12;
     for (const c of crowns) {
       const dx = p.x - c.x,
         dz = p.z - c.z;
@@ -359,8 +348,11 @@ export function createReef(tiles, sunlight, journey) {
       if (d2 > (edge + 1.7) ** 2) continue;
       min = Math.max(
         min,
-        (c.top + pad + 0.055) *
-          (1 - T.MathUtils.smoothstep(Math.sqrt(d2), edge, edge + 1.7)),
+        T.MathUtils.lerp(
+          min,
+          c.top + pad + 0.055,
+          1 - T.MathUtils.smoothstep(Math.sqrt(d2), edge, edge + 1.7),
+        ),
       );
     }
     return min;
@@ -372,7 +364,7 @@ export function createReef(tiles, sunlight, journey) {
     shift.set(patchGroup.position.x, patchGroup.position.z);
     tide.value.set(x % wavePeriod, z % wavePeriod);
     // Whole periods keep the local seabed anchored through origin shifts.
-    floor.position.set(-(x % 8), 0, -(z % 8));
+    terrain.update(x, z, floor);
     if (cx === a && cz === b) return;
     grass.count = 0;
     contacts.clear();
@@ -393,11 +385,12 @@ export function createReef(tiles, sunlight, journey) {
         const px = u + 2.5 - a * 5,
           pz = v + 2.5 - b * 5;
         clusters[index] = [px, pz, k];
-        dummy.position.set(px, 0, pz);
-        dummy.scale.setScalar(k);
+        dummy.position.set(px, sandHeight(u + 2.5, v + 2.5), pz);
+        dummy.scale.setScalar(dummy.position.y < -2 ? 0 : k);
         dummy.rotation.set(0, rot, 0);
         dummy.updateMatrix();
         transforms[index].copy(dummy.matrix);
+        if (dummy.position.y < -2) continue;
         if (k > 0.46 && px * px + pz * pz < 13 * 13) {
           const gx = px + 1.86 * k * cos(rot + 1.4),
             gz = pz + 1.86 * k * sin(rot + 1.4);
@@ -425,8 +418,16 @@ export function createReef(tiles, sunlight, journey) {
           const sx = (i - a) * 5 + (i === 0 ? 1.22 : 0.56 * sin(rot * 3)),
             sz = (j - b) * 5 + 1.18 + 0.65 * cos(rot * 4);
           const shell = shells[(index + Math.round(4 + rot)) % shells.length];
-          dummy.position.set(sx, bedHeight(sx + a * 5, sz + b * 5) - 0.013, sz);
-          dummy.rotation.set(0, rot, 0);
+          const X = sx + a * 5,
+            Z = sz + b * 5;
+          dummy.position.set(sx, sandHeight(X, Z) - 0.015, sz);
+          const normal = new T.Vector3(
+            sandHeight(X - 0.16, Z) - sandHeight(X + 0.16, Z),
+            0.32,
+            sandHeight(X, Z - 0.16) - sandHeight(X, Z + 0.16),
+          ).normalize();
+          dummy.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), normal);
+          dummy.rotateY(rot);
           dummy.scale.setScalar(0.54 + 0.11 * cos(rot * 2));
           dummy.updateMatrix();
           contacts.stamp(sx, sz, 0.43);
@@ -448,10 +449,6 @@ export function createReef(tiles, sunlight, journey) {
               (n === 0 ? 3.6 : 1.55 + 0.8 * Math.abs(cos(angle))) *
               (branch ? 0.66 : 1);
             const lift = bank ? (n === 0 ? 0.46 : 0.23) * k : 0;
-            const height = Math.min(
-              width,
-              (2.25 - lift) / model.userData.height,
-            );
             // Preserve a continuous sandy run between the two reef banks.
             const rawX = px + radius * cos(angle) + a * 5;
             const sx =
@@ -462,17 +459,40 @@ export function createReef(tiles, sunlight, journey) {
                   ) -
                 a * 5,
               sz = pz + radius * sin(angle);
+            const ground = sandHeight(sx + a * 5, sz + b * 5);
+            if (ground < -2) continue;
+            const X = sx + a * 5,
+              Z = sz + b * 5,
+              r = width * 0.4;
+            const skirt =
+              0.55 *
+              Math.max(
+                0,
+                ground -
+                  Math.min(
+                    sandHeight(X + r, Z),
+                    sandHeight(X - r, Z),
+                    sandHeight(X, Z + r),
+                    sandHeight(X, Z - r),
+                  ),
+              );
+            if (skirt > width * 0.45) continue;
+            const height = Math.min(
+              width,
+              (2.25 - ground - lift) / model.userData.height,
+            );
             dummy.position.set(
               sx,
-              lift - 0.065 - height * (branch ? 0.04 : 0.085),
+              ground + lift - 0.065 - height * (branch ? 0.04 : 0.085),
               sz,
             );
             crowns.push({
               x: sx,
               z: sz,
               radius: width * model.userData.radius,
+              bottom: ground - width * 0.36,
               top: Math.max(
-                lift + width * 0.16,
+                ground + lift + width * 0.16,
                 dummy.position.y + height * model.userData.height,
               ),
             });
@@ -485,8 +505,12 @@ export function createReef(tiles, sunlight, journey) {
                 ? [0xff9058, 0xffb7cd, 0xffed98, 0x85ffdd]
                 : [0xffe5bd, 0xa5edff, 0xff96ae, 0xe6ffaf];
             model.setColorAt(model.count++, new T.Color(tint[(index + n) % 4]));
-            dummy.position.y = -0.07;
-            dummy.scale.set(width * 0.48, lift + width * 0.13, width * 0.45);
+            dummy.position.y = ground - 0.07 - skirt;
+            dummy.scale.set(
+              width * 0.48,
+              lift + width * 0.13 + skirt,
+              width * 0.45,
+            );
             dummy.updateMatrix();
             contacts.stamp(sx, sz, width * 0.71);
             foundations.setMatrixAt(foundations.count++, dummy.matrix);
@@ -507,7 +531,7 @@ export function createReef(tiles, sunlight, journey) {
         m.instanceMatrix.needsUpdate = true;
       }
     physics?.rebuild(crowns);
-    seedBottom(bottomLife, crowns, cx, cz);
+    seedBottom(bottomLife, crowns, cx, cz, sandHeight);
   }
   // Thin, overlapping shafts fan out along the same refracted sun direction.
   const shafts = new T.InstancedMesh(
@@ -577,8 +601,9 @@ export function createReef(tiles, sunlight, journey) {
       bottomLife.push({ mesh, phase, key });
     }
   }
+  const encounters = createEncounters();
   const animals = [];
-  for (const [key, count] of schools)
+  for (const [key, count] of [...schools, ...visitors.map((key) => [key, 1])])
     for (let member = 0; member < count; member++) {
       const mesh = new T.Group(),
         phase = { value: 0 };
@@ -590,7 +615,11 @@ export function createReef(tiles, sunlight, journey) {
         count > 1 ? 0.88 + 0.23 * rand() : 1,
         uniforms,
       ).catch(console.warn);
+      const rare = visitors.includes(key);
+      mesh.userData.rare = rare;
+      mesh.visible = !rare;
       animals.push({
+        rare,
         mesh,
         key,
         member,
@@ -674,7 +703,7 @@ export function createReef(tiles, sunlight, journey) {
     let m = hit.object;
     while (m.parent !== scene) m = m.parent;
     identify(m.name || (animals[0].mesh === m ? "海龟" : "热带鱼"));
-    visitor = m.userData.benthic ? null : m;
+    visitor = m.userData.benthic || m.userData.rare ? null : m;
     visitTime = clock.value;
     return true;
   }
@@ -682,6 +711,7 @@ export function createReef(tiles, sunlight, journey) {
     putBack();
     eye.set(0, 2.68, 0);
     clock.value = 0;
+    encounters.reset();
     visitor = null;
   }
   const local = new T.Vector3(),
@@ -694,6 +724,9 @@ export function createReef(tiles, sunlight, journey) {
     if (input) journey.move(input.x * dt * 3.65, input.z * dt * 3.65);
     refresh(journey.p.x, journey.p.z);
     const type = biome(Math.round(x / cell), Math.round(z / cell));
+    const openWater = offshore(journey.p.x, journey.p.z);
+    scene.background.lerpColors(lagoon, blueWater, openWater);
+    scene.fog.color.copy(scene.background);
     const depth = [0.72, 0.28, 0, 0.05][type];
     bottom.color.lerp(seafloor[type], 1 - Math.exp(-dt * 1.4));
     light.intensity = T.MathUtils.damp(
@@ -704,7 +737,7 @@ export function createReef(tiles, sunlight, journey) {
     );
     scene.fog.density = T.MathUtils.damp(
       scene.fog.density,
-      [0.12, 0.096, 0.082, 0.075][type],
+      T.MathUtils.lerp([0.12, 0.096, 0.082, 0.075][type], 0.067, openWater),
       2,
       dt,
     );
@@ -730,99 +763,133 @@ export function createReef(tiles, sunlight, journey) {
     }
     for (const animal of bottomLife)
       walkBottom(animal, t, shift, sandHeight, journey.p.x, journey.p.z);
-    animals.forEach(({ mesh, key, member, phase, delta, velocity }, i) => {
-      phase.value = key === "horse" ? t : t + i * 1.38;
-      const a = t * 0.43 + i * 2.4;
-      schoolGoal(goal, key, member, t);
-      if (visitor === mesh && t - visitTime < 4) {
-        goal.copy(eye).addScaledVector(forward, i ? 1.6 : 2.65);
-        goal.y = T.MathUtils.clamp(goal.y, 1.5, 2.38);
-      }
-      const turtle = key === "turtle";
-      const [radius, pad] = swimHull(key);
-      if (t <= dt) {
-        mesh.position.copy(goal);
-        velocity.set(0, 0, 0);
-      }
-      // Replenish the school ahead, out of sight in the fog.
-      else if (mesh.position.lengthSq() > 20 * 20) {
-        mesh.position.set(16 * sin(a), goal.y, 16 * cos(a));
-        if (dx || dz) {
-          const r = 16 / Math.hypot(dx, dz);
-          mesh.position.x = dx * r + 3 * sin(a);
-          mesh.position.z = dz * r + 3 * cos(a);
+    const approach =
+      dt > 0 ? Math.max(0, (dx * forward.x + dz * forward.z) / dt) : 0;
+    const visit = encounters.update(t, yaw, journey.p, approach);
+    animals.forEach(
+      ({ mesh, key, member, phase, delta, velocity, rare }, i) => {
+        if (rare) {
+          if (visit?.key !== key) {
+            mesh.visible = false;
+
+            return;
+          }
+          mesh.visible = true;
+          crossingGoal(mesh.position, visit, t, journey.p);
+          mesh.rotation.y = visit.yaw + (visit.sign < 0 ? Math.PI : 0);
+          phase.value = t;
+          towardEye.subVectors(mesh.position, eye);
+          const distance = towardEye.length();
+          if (
+            !visit.announced &&
+            mesh.name &&
+            distance < 13 &&
+            towardEye.dot(forward) > 0.83 * distance &&
+            t > labelUntil
+          ) {
+            identify("稀有访客 · " + mesh.name);
+            visit.announced = true;
+          }
+          return;
         }
-      }
-      local.copy(mesh.position).sub(patchGroup.position);
-      // A newly loaded or recycled patch may appear around a swimmer.
-      if (!physics || t <= dt || physics.blocked(local, key)) {
-        const safe = clearance(local, radius, pad);
-        if (local.y < safe) {
-          mesh.position.y = local.y = safe;
-          velocity.y = 0;
+        schoolGoal(goal, key, member, t);
+        // Reef residents descend with the bank, leaving a few open-water schools.
+        if (key !== "turtle" && key !== "blue" && key !== "yellowfin") {
+          goal.y -= openWater * 17;
         }
-      }
-      delta.subVectors(goal, mesh.position);
-      const speed = turtle
-        ? 1.12
-        : key === "horse"
-          ? 0.62
-          : key === "lion"
-            ? 1.08
-            : 2.42;
-      ahead
-        .copy(delta)
-        .setY(0)
-        .clampLength(0, turtle ? 1.45 : 1.1)
-        .add(local);
-      goal.y = Math.max(
-        goal.y,
-        clearance(ahead, radius, pad),
-        clearance(local, radius, pad),
-      );
-      if (mesh.position.distanceTo(eye) < (turtle ? 1.8 : 1.1))
-        goal.y = Math.max(clearance(local, radius, pad), 1.3);
-      delta.subVectors(goal, mesh.position);
-      const greet =
-        visitor === mesh && t - visitTime < 4 && delta.length() < 0.35;
-      const face = greet ? towardEye.subVectors(eye, mesh.position) : delta;
-      let alignment = 1;
-      if (
-        face.x ** 2 + face.z ** 2 > 0.001 &&
-        (key !== "horse" || (visitor === mesh && t - visitTime < 4))
-      ) {
-        const diff = -Math.atan2(face.z, face.x) - mesh.rotation.y;
-        const angle = Math.atan2(sin(diff), cos(diff));
-        mesh.rotation.y += angle * (1 - Math.exp(-dt * (turtle ? 2.3 : 5)));
-        alignment = Math.max(0.12, cos(angle));
-      }
-      delta.multiplyScalar(2.3).clampLength(0, speed);
-      delta.x *= alignment;
-      delta.z *= alignment;
-      velocity.lerp(delta, 1 - Math.exp(-dt * (turtle ? 3 : 6)));
-      step.copy(velocity).multiplyScalar(dt);
-      step.y = Math.min(step.y, 2.85 - local.y);
-      // Sweep the whole body through the step. On contact, glide upward
-      // without advancing through the obstacle or teleporting onto it.
-      const allowed = physics?.sweep(local, step, key) ?? 1;
-      mesh.position.addScaledVector(step, allowed);
-      if (allowed < 1) {
-        local.addScaledVector(step, allowed);
-        step.set(0, Math.min(dt * 0.82, 2.85 - local.y), 0);
-        mesh.position.addScaledVector(step, physics.sweep(local, step, key));
-        velocity.y = Math.max(velocity.y, 0.45);
-      }
-      if (key === "horse") {
-        mesh.rotation.z = 0.09 * sin(t * 1.62);
-        if (visitor !== mesh || t - visitTime > 4)
-          mesh.rotation.y = T.MathUtils.damp(
-            mesh.rotation.y,
-            0.46 * sin(t * 0.5),
-            5,
-            dt,
-          );
-      }
-    });
+        phase.value = key === "horse" ? t : t + i * 1.38;
+        const a = t * 0.43 + i * 2.4;
+
+        if (visitor === mesh && t - visitTime < 4) {
+          goal.copy(eye).addScaledVector(forward, i ? 1.6 : 2.65);
+          goal.y = T.MathUtils.clamp(goal.y, 1.5, 2.38);
+        }
+        const turtle = key === "turtle";
+        const [radius, pad] = swimHull(key);
+        if (t <= dt) {
+          mesh.position.copy(goal);
+          velocity.set(0, 0, 0);
+        }
+        // Replenish the school ahead, out of sight in the fog.
+        else if (mesh.position.x ** 2 + mesh.position.z ** 2 > 20 * 20) {
+          mesh.position.set(16 * sin(a), goal.y, 16 * cos(a));
+          if (dx || dz) {
+            const r = 16 / Math.hypot(dx, dz);
+            mesh.position.x = dx * r + 3 * sin(a);
+            mesh.position.z = dz * r + 3 * cos(a);
+          }
+        }
+        local.copy(mesh.position).sub(patchGroup.position);
+        // A newly loaded or recycled patch may appear around a swimmer.
+        if (!physics || t <= dt || physics.blocked(local, key)) {
+          const safe = clearance(local, radius, pad);
+          if (local.y < safe) {
+            mesh.position.y = local.y = safe;
+            velocity.y = 0;
+          }
+        }
+        delta.subVectors(goal, mesh.position);
+        const speed = turtle
+          ? 1.12
+          : key === "horse"
+            ? 0.62
+            : key === "lion"
+              ? 1.08
+              : 2.42;
+        ahead
+          .copy(delta)
+          .setY(0)
+          .clampLength(0, turtle ? 1.45 : 1.1)
+          .add(local);
+        goal.y = Math.max(
+          goal.y,
+          clearance(ahead, radius, pad),
+          clearance(local, radius, pad),
+        );
+        if (goal.y > 0 && mesh.position.distanceTo(eye) < (turtle ? 1.8 : 1.1))
+          goal.y = Math.max(clearance(local, radius, pad), 1.3);
+        delta.subVectors(goal, mesh.position);
+        const greet =
+          visitor === mesh && t - visitTime < 4 && delta.length() < 0.35;
+        const face = greet ? towardEye.subVectors(eye, mesh.position) : delta;
+        let alignment = 1;
+        if (
+          face.x ** 2 + face.z ** 2 > 0.001 &&
+          (key !== "horse" || (visitor === mesh && t - visitTime < 4))
+        ) {
+          const diff = -Math.atan2(face.z, face.x) - mesh.rotation.y;
+          const angle = Math.atan2(sin(diff), cos(diff));
+          mesh.rotation.y += angle * (1 - Math.exp(-dt * (turtle ? 2.3 : 5)));
+          alignment = Math.max(0.12, cos(angle));
+        }
+        delta.multiplyScalar(2.3).clampLength(0, speed);
+        delta.x *= alignment;
+        delta.z *= alignment;
+        velocity.lerp(delta, 1 - Math.exp(-dt * (turtle ? 3 : 6)));
+        step.copy(velocity).multiplyScalar(dt);
+        step.y = Math.min(step.y, 2.85 - local.y);
+        // Sweep the whole body through the step. On contact, glide upward
+        // without advancing through the obstacle or teleporting onto it.
+        const allowed = physics?.sweep(local, step, key) ?? 1;
+        mesh.position.addScaledVector(step, allowed);
+        if (allowed < 1) {
+          local.addScaledVector(step, allowed);
+          step.set(0, Math.min(dt * 0.82, 2.85 - local.y), 0);
+          mesh.position.addScaledVector(step, physics.sweep(local, step, key));
+          velocity.y = Math.max(velocity.y, 0.45);
+        }
+        if (key === "horse") {
+          mesh.rotation.z = 0.09 * sin(t * 1.62);
+          if (visitor !== mesh || t - visitTime > 4)
+            mesh.rotation.y = T.MathUtils.damp(
+              mesh.rotation.y,
+              0.46 * sin(t * 0.5),
+              5,
+              dt,
+            );
+        }
+      },
+    );
     for (let i = 0; i < 72; i++) {
       const p = (t * 0.24 + i * 0.618) % 1;
       const origin =
@@ -830,7 +897,13 @@ export function createReef(tiles, sunlight, journey) {
       const [x, z] = clusters[Math.floor(i / 8) * 7];
       dummy.position.set(
         (origin?.x ?? x + patchGroup.position.x) + 0.28 * sin(t + i * 5),
-        origin ? origin.y + p * 1.6 : 0.36 + p * (waterLevel - 0.36),
+        origin
+          ? origin.y + p * 1.6
+          : T.MathUtils.lerp(
+              sandHeight(x + cx * 5, z + cz * 5) + 0.38,
+              waterLevel,
+              p,
+            ),
         (origin?.z ?? z + patchGroup.position.z) + 0.2 * cos(t * 0.8 + i),
       );
       dummy.scale.setScalar(0.013 + (0.038 * (i % 5)) / 5);
@@ -840,5 +913,13 @@ export function createReef(tiles, sunlight, journey) {
     }
     bubbles.instanceMatrix.needsUpdate = true;
   }
-  return { scene, swim, tap, reset };
+  return {
+    scene,
+    swim,
+    tap,
+    reset,
+    get depth() {
+      return waterLevel - sandHeight(journey.p.x, journey.p.z);
+    },
+  };
 }

@@ -1,0 +1,31 @@
+Marine models via Objaverse. Modified for realtime use: simplified geometry, texture conversion, materials, orientation and procedural animation.
+
+yellowfin.glb
+Tropical Fish Acanthurus Xanthopterus
+mRiot (https://sketchfab.com/malgorzatariot)
+https://sketchfab.com/3d-models/tropical-fish-acanthurus-xanthopterus-5d3bbc2aa3174b5b8f6753989b122d82
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+palette.glb
+BlueTang
+bronze82 (https://sketchfab.com/bronze82)
+https://sketchfab.com/3d-models/bluetang-d06263fcde564bbc90af26a914d18b44
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+regal.glb
+Regal angelfish
+rubykamen (https://sketchfab.com/rubykamen)
+https://sketchfab.com/3d-models/regal-angelfish-9d803acdd8dd4e4ca00d3f2dfff1e318
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+manta.glb
+Manta Ray Test
+mikoala (https://sketchfab.com/mikoala)
+https://sketchfab.com/3d-models/manta-ray-test-4987fe343a9749028678ef45115b2739
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+whaleshark.glb
+Whale Shark
+JDunnG69 (https://sketchfab.com/JDunnG69)
+https://sketchfab.com/3d-models/whale-shark-3a57299641524f07afff5b10bf550701
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

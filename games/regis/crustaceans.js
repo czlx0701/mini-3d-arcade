@@ -115,7 +115,7 @@ export function buildCrab(rock) {
 
 // Pick permanent sandy runs around reef edges, in patch-local coordinates.
 // Reserve room for every foot and antenna through the whole walking cycle.
-export function seedBottom(pool, crowns, cx, cz) {
+export function seedBottom(pool, crowns, cx, cz, bed) {
   const occupied = [];
   const routes = new Map(
     pool.filter((a) => a.mesh.visible).map((a) => [a.id, a.route]),
@@ -128,6 +128,7 @@ export function seedBottom(pool, crowns, cx, cz) {
     const group = groups[key],
       entry = group[counts[keys[key]]];
     if (!entry) return;
+    if (bed && bed(x + cx * 5, z + cz * 5) < -1.9) return;
     const margin = key === 3 ? 0.72 : 0.84;
     if (
       crowns.some(

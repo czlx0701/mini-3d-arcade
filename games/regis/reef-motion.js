@@ -13,12 +13,12 @@ export async function createReefPhysics() {
     world?.free();
     world = new R.World({ x: 0, y: 0, z: 0 });
     for (const c of crowns) {
+      const bottom = c.bottom ?? 0;
       world.createCollider(
-        R.ColliderDesc.cylinder(c.top * 0.5, c.radius).setTranslation(
-          c.x,
-          c.top * 0.5,
-          c.z,
-        ),
+        R.ColliderDesc.cylinder(
+          (c.top - bottom) * 0.5,
+          c.radius,
+        ).setTranslation(c.x, (c.top + bottom) * 0.5, c.z),
       );
     }
     world.step();

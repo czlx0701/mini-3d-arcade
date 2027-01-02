@@ -90,6 +90,7 @@ test("schools stay grouped without locking all fish to the same path", () => {
 test("marine models embed license, geometry and texture resources for offline play", () => {
   const names = [
     ...schools.map(([key]) => key),
+    ...visitors,
     "bluecrab",
     "prawn",
     "branch",
@@ -410,4 +411,68 @@ test("moving and instanced PBR surfaces share one water path without a second fo
       kind === "scales",
     );
   }
+});
+
+import {
+  bayDepth,
+  createSeabed,
+  relief,
+  transectYaw,
+  transectLength,
+} from "../games/regis/seabed.js";
+import {
+  visitors,
+  createEncounters,
+  crossingGoal,
+} from "../games/regis/encounters.js";
+test("Hanauma transect retains measured depth, rolling sand and exact return heights", () => {
+  assert.equal(transectLength, 85);
+  assert.deepEqual(
+    [0, 4, 10, 14].map((i) => bayDepth((i * 85) / 14)),
+    [4, 10.32, 31.51, 35.9],
+  );
+  const terrain = createSeabed(),
+    floor = { position: new Vector3() };
+  const sample = () =>
+    Array.from({ length: 81 }, (_, i) =>
+      terrain.height((i % 9) - 4.17, Math.floor(i / 9) - 4.71),
+    );
+  terrain.update(0, 0, floor);
+  const start = sample();
+  assert.ok(Math.max(...start) - Math.min(...start) > 1.25);
+  assert.equal(
+    terrain.height(0.25, 0.25),
+    (terrain.height(0.5, 0) + terrain.height(0, 0.5)) / 2,
+  );
+  for (const [x, z] of [
+    [8, -8],
+    [1301, -400],
+    [0, 0],
+  ]) {
+    terrain.update(x, z, floor);
+    if (x < 10)
+      sample().forEach((v, i) => assert.ok(Math.abs(v - start[i]) < 1e-10));
+  }
+  const journey = createVoyage();
+  for (let i = 0; i <= 85; i++) {
+    const { x, z } = journey.p;
+    assert.ok(Math.abs(Math.hypot(x, z) - i) < 1e-7);
+    assert.ok(Math.abs(3.45 - relief(x, z) - bayDepth(i)) < 1.8);
+    journey.move(-Math.sin(transectYaw), -Math.cos(transectYaw));
+  }
+});
+test("visitors cross deep water on fixed routes and leave a quiet interval", () => {
+  const encounters = createEncounters(() => 0);
+  const p = { x: -154, z: -70 },
+    v = new Vector3();
+  assert.equal(encounters.update(30, 0, { x: 0, z: 0 }), null);
+  const visit = encounters.update(32, 0, p);
+  assert.equal(visit.key, "manta");
+  for (let t = 32; t < 62; t += 0.25) {
+    crossingGoal(v, visit, t, p);
+    assert.ok(v.y - relief(p.x + v.x, p.z + v.z) > 2);
+  }
+  assert.equal(encounters.update(62, 0, p), null);
+  assert.equal(encounters.update(103, 0, p), null);
+  assert.equal(encounters.update(104, 0, p).key, "whaleshark");
 });

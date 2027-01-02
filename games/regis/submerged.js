@@ -97,7 +97,12 @@ export function immerse(material, uniforms, kind = "coral") {
     }
     float contrast=lit*exp(-.13*sunPath)*(1.-smoothstep(5.,14.,viewPath));
     float caustic=1.+contrast*(1.37*focusLight(focusUV)-.34);
-    vec3 direct=exp(-vec3(.093,.032,.016)*sunPath)*caustic;
+    // Below the sunlit reef both skylight and the direct beam lose energy.
+    float below=max(0.,level-submergedPoint.y-5.);
+    vec3 deepLight=exp(-vec3(.31,.18,.092)*below);
+    reflectedLight.indirectDiffuse*=deepLight;
+    reflectedLight.indirectSpecular*=deepLight;
+    vec3 direct=deepLight*exp(-vec3(.093,.032,.016)*sunPath)*caustic;
     reflectedLight.directDiffuse*=direct;
     reflectedLight.directSpecular*=direct;
     reflectedLight.indirectDiffuse*=${kind === "sand" ? "1." : "mix(.54,1.,smoothstep(-.05,.48,submergedPoint.y))"};
@@ -108,6 +113,14 @@ export function immerse(material, uniforms, kind = "coral") {
           `
       outgoingLight*= ${kind === "sand" ? "vec3(2.10,2.22,2.34)" : kind === "coral" ? "vec3(1.95,1.69,1.55)" : "vec3(1.54,1.38,1.24)"};
       outgoingLight=mix(lagoonTone(throughWater(outgoingLight,viewPath)),waterColor,smoothstep(11.,19.,viewPath));
+      // Deep downward sightlines scatter very little skylight. At the
+      // horizontal visibility limit fade back to the same open-water haze.
+      float down=clamp((cameraPosition.y-submergedPoint.y)/max(.01,viewPath),0.,1.);
+      // Beyond visibility use the same optical depth along the ray for all
+      // surfaces, so a distant rock cannot silhouette against the seafloor.
+      float column=mix(below, max(0.,down*20.-4.),smoothstep(10.,19.,viewPath));
+      float abyss=smoothstep(.16,.88,down)*smoothstep(0.,15.,column);
+      outgoingLight*=mix(vec3(1.),vec3(.012,.026,.071),abyss);
       // Reserve the top of the LDR bloom range for surface glints.
       outgoingLight*=.94/max(.94,max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b)));
       #include <opaque_fragment>`,
