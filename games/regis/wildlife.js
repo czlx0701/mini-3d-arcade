@@ -3,10 +3,14 @@ import { addSeahorseFins } from "./fins.js";
 import { attachLegs, freeBlueLegs, buildCrab } from "./crustaceans.js";
 import * as T from "../candy-tail-3d/vendor/three.module.min.js";
 
-// Models and redistribution credits in scans/marine-credits.txt and scans/reef-visitors.txt.
+// Models and redistribution credits in scans/marine-credits.txt, scans/reef-visitors.txt and scans/pelagic-credits.txt.
 // Normalize each bind pose to unit length facing +X, except upright seahorses
 // and crabs (which face the swimmer and travel sideways).
 const species = {
+  blacktip: ["黑鳍礁鲨", 0, 2.2],
+  mahi: ["鲯鳅", Math.PI / 2, 1.18],
+  tuna: ["金枪鱼", Math.PI / 2, 1.23],
+  mackerel: ["鲭鱼", -Math.PI / 2, 0.48],
   palette: ["蓝倒吊", Math.PI / 2, 0.48],
   regal: ["锦纹神仙鱼", Math.PI / 2, 0.52],
   yellowfin: ["黄鳍刺尾鱼", Math.PI, 0.56],
@@ -77,6 +81,13 @@ async function load(key) {
 }
 
 const motion = {
+  blacktip: `
+   float wave=phase*4.2+position.x*6.1;
+   float bend=smoothstep(.1,.99,.5-position.x);
+   transformed.z+=.122*bend*sin(wave);
+   transformed.y+=.009*sin(phase*2.1)*smoothstep(.07,.16,abs(position.z));`,
+  tuna: "transformed.z+=.103*sin(phase*9.1+position.x*6.8)*smoothstep(.42,.98,.5-position.x);",
+  mahi: "transformed.z+=.106*sin(phase*6.3+position.x*6.4)*smoothstep(.25,.98,.5-position.x);",
   manta: `
     float span=abs(position.z);
     float wing=smoothstep(.056,.30,span);
@@ -149,6 +160,23 @@ function skin(mat, key, phase) {
         "#include <begin_vertex>",
         "#include <begin_vertex>\nlocalPoint=position;" + motion[style],
       );
+    if (key === "mahi")
+      shader.fragmentShader =
+        "varying vec3 localPoint;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `
+        #include <color_fragment>
+        vec2 p=localPoint.xy;
+        vec2 grid=p*vec2(32.,43.);
+        vec2 dots=fract(grid)-.5+.31*sin(floor(grid.yx)*13.72);
+        float speckle=1.-smoothstep(.056,.13,length(dots));
+        vec3 flank=mix(vec3(.83,.73,.13),vec3(.014,.37,.42),smoothstep(-.09,.08,p.y));
+        flank=mix(flank,vec3(.01,.085,.25),smoothstep(.068,.153,p.y));
+        flank=mix(flank,vec3(.01,.12,.24),.8*speckle);
+        diffuseColor.rgb=mix(diffuseColor.rgb,flank,.85*smoothstep(.01,.19,diffuseColor.g)*smoothstep(-.37,-.26,p.x));
+      `,
+        );
     if (key === "lion")
       shader.fragmentShader =
         "varying vec3 localPoint;\n" +

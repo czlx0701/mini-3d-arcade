@@ -91,6 +91,7 @@ test("marine models embed license, geometry and texture resources for offline pl
   const names = [
     ...schools.map(([key]) => key),
     ...visitors,
+    ...patrols.map(({ key }) => key),
     "bluecrab",
     "prawn",
     "branch",
@@ -422,6 +423,9 @@ import {
 } from "../games/regis/seabed.js";
 import {
   visitors,
+  createPatrols,
+  patrols,
+  patrolPose,
   createEncounters,
   crossingGoal,
 } from "../games/regis/encounters.js";
@@ -475,4 +479,36 @@ test("visitors cross deep water on fixed routes and leave a quiet interval", () 
   assert.equal(encounters.update(62, 0, p), null);
   assert.equal(encounters.update(103, 0, p), null);
   assert.equal(encounters.update(104, 0, p).key, "whaleshark");
+});
+
+test("offshore schools and solitary shark patrol independently, with no shallow spawns", () => {
+  const patrol = createPatrols(() => 0);
+  const p = { x: -77, z: -34 },
+    mesh = { position: new Vector3(), rotation: {} };
+  patrol.update(60, 0, { x: 0, z: 0 });
+  assert.ok(patrol.lanes.every((l) => !l.active));
+  patrol.update(61, 0, p);
+  for (const { spec, active } of patrol.lanes) {
+    assert.ok(active, spec.key);
+    for (let m = 0; m < spec.count; m++) {
+      for (let t = 61; t < active.end; t += 0.3) {
+        patrolPose(mesh, active, m, t, p);
+        const a = mesh.position.clone();
+        assert.ok(a.y < 3 && a.y > relief(p.x + a.x, p.z + a.z) + 1, spec.key);
+        patrolPose(mesh, active, m, t + 0.01, p);
+        const v = mesh.position.clone().sub(a).setY(0).normalize();
+        assert.ok(
+          v.dot(
+            new Vector3(
+              Math.cos(mesh.rotation.y),
+              0,
+              -Math.sin(mesh.rotation.y),
+            ),
+          ) > 0.99,
+        );
+      }
+    }
+  }
+  patrol.reset();
+  assert.ok(patrol.lanes.every((l) => !l.active));
 });

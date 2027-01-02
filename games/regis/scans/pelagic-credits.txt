@@ -1,0 +1,25 @@
+Marine models via Objaverse. Modified for realtime use: simplified geometry, texture conversion, materials, orientation and procedural animation.
+
+blacktip.glb
+Blacktip Reef Shark
+Lais.Marques (https://sketchfab.com/Lais.Marques)
+https://sketchfab.com/3d-models/blacktip-reef-shark-a52bb96c5a0c4157b49982471f8902b0
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+mahi.glb
+Mahi Mahi
+JuanyIgual (https://sketchfab.com/JuanyIgual)
+https://sketchfab.com/3d-models/mahi-mahi-dcd7466709b44bae9127c0fd0265a16b
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+tuna.glb
+Tuna Fish
+GoldenZtuff (https://sketchfab.com/dhjwdwd)
+https://sketchfab.com/3d-models/tuna-fish-c5fad940863f47f784d792ca95e16b42
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+mackerel.glb
+Atlantic Mackerel
+NewViStudios (https://sketchfab.com/newvistudios)
+https://sketchfab.com/3d-models/atlantic-mackerel-e4a92741c16448e38a0be59845ab369b
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,4 +1,10 @@
-import { visitors, createEncounters, crossingGoal } from "./encounters.js";
+import {
+  patrolPose,
+  createPatrols,
+  visitors,
+  createEncounters,
+  crossingGoal,
+} from "./encounters.js";
 import { createSeabed, offshore } from "./seabed.js";
 import { seaGrass, plankton } from "./reef-life.js";
 import { reefBatches, bedContacts } from "./reef-batches.js";
@@ -602,8 +608,13 @@ export function createReef(tiles, sunlight, journey) {
     }
   }
   const encounters = createEncounters();
+  const patrol = createPatrols();
   const animals = [];
-  for (const [key, count] of [...schools, ...visitors.map((key) => [key, 1])])
+  for (const [key, count] of [
+    ...schools,
+    ...visitors.map((key) => [key, 1]),
+    ...patrol.lanes.map(({ spec }) => [spec.key, spec.count]),
+  ])
     for (let member = 0; member < count; member++) {
       const mesh = new T.Group(),
         phase = { value: 0 };
@@ -615,11 +626,13 @@ export function createReef(tiles, sunlight, journey) {
         count > 1 ? 0.88 + 0.23 * rand() : 1,
         uniforms,
       ).catch(console.warn);
-      const rare = visitors.includes(key);
+      const lane = patrol.lanes.find((l) => l.spec.key === key);
+      const rare = visitors.includes(key) || !!lane;
       mesh.userData.rare = rare;
       mesh.visible = !rare;
       animals.push({
         rare,
+        lane,
         mesh,
         key,
         member,
@@ -712,6 +725,7 @@ export function createReef(tiles, sunlight, journey) {
     eye.set(0, 2.68, 0);
     clock.value = 0;
     encounters.reset();
+    patrol.reset();
     visitor = null;
   }
   const local = new T.Vector3(),
@@ -765,9 +779,18 @@ export function createReef(tiles, sunlight, journey) {
       walkBottom(animal, t, shift, sandHeight, journey.p.x, journey.p.z);
     const approach =
       dt > 0 ? Math.max(0, (dx * forward.x + dz * forward.z) / dt) : 0;
+    patrol.update(t, yaw, journey.p, approach);
     const visit = encounters.update(t, yaw, journey.p, approach);
     animals.forEach(
-      ({ mesh, key, member, phase, delta, velocity, rare }, i) => {
+      ({ mesh, key, member, phase, delta, velocity, rare, lane }, i) => {
+        if (lane) {
+          mesh.visible = !!lane.active;
+          if (mesh.visible) {
+            patrolPose(mesh, lane.active, member, t, journey.p);
+            phase.value = t + member * 0.81;
+          }
+          return;
+        }
         if (rare) {
           if (visit?.key !== key) {
             mesh.visible = false;
